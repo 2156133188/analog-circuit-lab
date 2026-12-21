@@ -1,0 +1,98 @@
+{
+  "course": "01",
+  "title": "分线和样品夹",
+  "asset": "game/assets/real-case/kits/01.glb",
+  "width": 0.168,
+  "depth": 0.088,
+  "components": [
+    {
+      "ref": "VD1",
+      "component_type": "diode",
+      "value": "1N4007",
+      "terminals": "A|B"
+    },
+    {
+      "ref": "VT1",
+      "component_type": "sample",
+      "value": "NPN",
+      "terminals": "1|2|3"
+    }
+  ],
+  "ports": [
+    {
+      "id": "KIT.SIG",
+      "net": "in",
+      "label": "SIG",
+      "x": -0.02025,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.COM",
+      "net": "gnd",
+      "label": "COM",
+      "x": -0.00675,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.A",
+      "net": "A",
+      "label": "A",
+      "x": 0.00675,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.B",
+      "net": "B",
+      "label": "B",
+      "x": 0.02025,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.1",
+      "net": "1",
+      "label": "1",
+      "x": -0.0135,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.2",
+      "net": "2",
+      "label": "2",
+      "x": 0.0,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.3",
+      "net": "3",
+      "label": "3",
+      "x": 0.0135,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    }
+  ],
+  "defaultPatches": [
+    [
+      "KIT.SIG",
+      "UA.1"
+    ],
+    [
+      "KIT.COM",
+      "GND.1"
+    ]
+  ],
+  "instructions": [
+    "信号源接附件 SIG / COM，示波器探头可从 UA 的 1 号插孔并联取样，地夹接箱上 GND。",
+    "交流毫伏表并联取样。二极管档交换 A / B 表笔测 1N4007，逐对测量 1、2、3 判断三极管管脚。"
+  ],
+  "controls": [],
+  "chip": null,
+  "caseConnections": {},
+  "supply": "信号分接及器件测试无需外置直流供电。",
+  "configurations": {}
+}

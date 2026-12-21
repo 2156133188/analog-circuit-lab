@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模拟电子技术实验室</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="game/style.css?v=workbench-documents-3">
+</head>
+<body>
+<div id="view"></div>
+<div id="boot" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#191d1c;color:#e4ece5;font:18px Microsoft YaHei,sans-serif;pointer-events:none">正在打开实验台…</div>
+<script>
+  const boot = document.getElementById('boot');
+  if (location.protocol === 'file:') {
+    boot.textContent = '请双击同目录的「启动实验台.cmd」打开实验台。';
+  } else {
+    window.menuBootTimeout = setTimeout(() => {
+      if (!boot.hidden) boot.textContent = '页面模块未能加载。请关闭后，从「启动实验台.cmd」重新打开。';
+    }, 12000);
+  }
+</script>
+<main id="menu" hidden>
+  <section id="cover">
+    <div class="cover-content">
+      <h1>模拟电子技术实验室</h1>
+      <a class="start-link" href="#experiments">开始实验</a>
+    </div>
+  </section>
+  <section id="selection" hidden>
+    <a href="#">返回封面</a>
+    <h1>选择实验</h1>
+    <fieldset id="mode-picker">
+      <legend>实验设备</legend>
+      <label><input type="radio" name="mode" value="case">真实实验箱</label>
+      <label><input type="radio" name="mode" value="teaching" checked>教学实训板</label>
+    </fieldset>
+    <p id="mode-description"></p>
+    <fieldset id="guide-choice" aria-label="实验玩法">
+      <label><input type="radio" name="guidance" value="guided" checked> 引导模式</label>
+      <label><input type="radio" name="guidance" value="free"> 自由模式</label>
+      <p id="guide-description"></p>
+    </fieldset>
+    <div id="course-list"></div>
+  </section>
+</main>
+<nav id="course-nav" hidden><a href="./#experiments">切换实验</a><span></span></nav>
+<div id="hint" class="hidden" aria-live="polite"></div>
+<div id="error"></div>
+<script src="vendor/circuit.js"></script>
+<script src="src/sim.js"></script>
+<script type="module" src="game/start.js?v=workbench-exp09-20261214-2"></script>
+<script src="assets/wiring-geometry.js"></script>
+<!-- game/runtime.js -->
+</body>
+</html>

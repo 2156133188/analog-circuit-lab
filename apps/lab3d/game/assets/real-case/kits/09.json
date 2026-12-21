@@ -1,0 +1,281 @@
+{
+  "course": "09",
+  "title": "双管放大与文氏桥",
+  "asset": "game/assets/real-case/kits/09.glb",
+  "width": 0.168,
+  "depth": 0.088,
+  "components": [
+    {
+      "ref": "RB1",
+      "component_type": "res",
+      "value": "1000000",
+      "terminals": "VCC|B1"
+    },
+    {
+      "ref": "RC1",
+      "component_type": "res",
+      "value": "3900",
+      "terminals": "VCC|C1"
+    },
+    {
+      "ref": "V1",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E1|B1|C1"
+    },
+    {
+      "ref": "C3",
+      "component_type": "can",
+      "value": "10µF",
+      "terminals": "B1|B"
+    },
+    {
+      "ref": "C4",
+      "component_type": "can",
+      "value": "10µF",
+      "terminals": "B2|C1"
+    },
+    {
+      "ref": "RE1",
+      "component_type": "res",
+      "value": "1200",
+      "terminals": "E1|GND"
+    },
+    {
+      "ref": "RB21",
+      "component_type": "res",
+      "value": "100000",
+      "terminals": "VCC|B2"
+    },
+    {
+      "ref": "RB22",
+      "component_type": "res",
+      "value": "15000",
+      "terminals": "B2|GND"
+    },
+    {
+      "ref": "V2",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E2|B2|C2"
+    },
+    {
+      "ref": "RC2",
+      "component_type": "res",
+      "value": "5100",
+      "terminals": "VCC|C2"
+    },
+    {
+      "ref": "C5",
+      "component_type": "can",
+      "value": "10µF",
+      "terminals": "C2|C"
+    },
+    {
+      "ref": "RE21",
+      "component_type": "res",
+      "value": "82",
+      "terminals": "E2|EX"
+    },
+    {
+      "ref": "RE22",
+      "component_type": "res",
+      "value": "420",
+      "terminals": "EX|GND"
+    },
+    {
+      "ref": "C6",
+      "component_type": "can",
+      "value": "47µF",
+      "terminals": "EX|GND"
+    },
+    {
+      "ref": "R1",
+      "component_type": "res",
+      "value": "16000",
+      "terminals": "C|SER"
+    },
+    {
+      "ref": "R2",
+      "component_type": "res",
+      "value": "16000",
+      "terminals": "A|GND"
+    },
+    {
+      "ref": "RF",
+      "component_type": "res",
+      "value": "1000",
+      "terminals": "F|E1"
+    },
+    {
+      "ref": "Rparallel",
+      "component_type": "res",
+      "value": "100000",
+      "terminals": "Ra|Rb"
+    },
+    {
+      "ref": "Cparallel",
+      "component_type": "film",
+      "value": "0.01µF",
+      "terminals": "Ca|Cb"
+    }
+  ],
+  "ports": [
+    {
+      "id": "KIT.VCC",
+      "net": "vcc",
+      "label": "+12 V",
+      "x": -0.054,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.GND",
+      "net": "gnd",
+      "label": "0 V",
+      "x": -0.0405,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.C",
+      "net": "out",
+      "label": "C/Uo",
+      "x": -0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.A",
+      "net": "netout",
+      "label": "A",
+      "x": -0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.B",
+      "net": "netin",
+      "label": "B",
+      "x": 0,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.SER",
+      "net": "SER",
+      "label": "SER",
+      "x": 0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.F",
+      "net": "F",
+      "label": "F",
+      "x": 0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Ra",
+      "net": "Ra",
+      "label": "Ra",
+      "x": 0.0405,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Rb",
+      "net": "Rb",
+      "label": "Rb",
+      "x": 0.054,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Ca",
+      "net": "Ca",
+      "label": "Ca",
+      "x": -0.04725,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.Cb",
+      "net": "Cb",
+      "label": "Cb",
+      "x": -0.03375,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.B1",
+      "net": "B1",
+      "label": "B1",
+      "x": -0.02025,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C1",
+      "net": "C1",
+      "label": "C1",
+      "x": -0.00675,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.E1",
+      "net": "E1",
+      "label": "E1",
+      "x": 0.00675,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.B2",
+      "net": "B2",
+      "label": "B2",
+      "x": 0.02025,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C2",
+      "net": "C2",
+      "label": "C2",
+      "x": 0.03375,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.E2",
+      "net": "E2",
+      "label": "E2",
+      "x": 0.04725,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    }
+  ],
+  "internalPatches": [
+    ["KIT.SER", "C3.A"],
+    ["KIT.A", "C3.B"],
+    ["KIT.A", "C4.A"],
+    ["KIT.GND", "C4.B"],
+    ["KIT.C", "POT2.A"],
+    ["KIT.C", "POT2.W"],
+    ["KIT.F", "POT2.B"],
+    ["KIT.GND", "GND.1"]
+  ],
+  "instructions": [
+    "蓝箱内的两只 16 kΩ 电阻、两只 0.01 µF 电容构成选频网络。RP 为 10 kΩ 电位器。",
+    "断开 A–B，在 C、D（地）两点输入信号，观察 A 对 D 的响应。闭环实验拔下信号源，连接 A–B 并接 +12 V。",
+    "表 9-4 比较用的元件端子为 Ra/Rb（100 kΩ）和 Ca/Cb（0.01 µF）。"
+  ],
+  "controls": [],
+  "chip": null,
+  "caseConnections": {},
+  "supply": "外置直流电源，箱内 +5 V 独立使用。",
+  "configurations": {}
+}

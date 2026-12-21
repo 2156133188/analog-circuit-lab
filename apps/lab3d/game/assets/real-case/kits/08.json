@@ -1,0 +1,882 @@
+{
+  "course": "08",
+  "title": "运放无源反馈与输入附件",
+  "asset": "game/assets/real-case/kits/08.glb",
+  "width": 0.168,
+  "depth": 0.088,
+  "components": [
+    {
+      "ref": "R1",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "R1a|R1b"
+    },
+    {
+      "ref": "R2",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "R2a|R2b"
+    },
+    {
+      "ref": "R3",
+      "component_type": "res",
+      "value": "9100",
+      "terminals": "R3a|R3b"
+    },
+    {
+      "ref": "R4",
+      "component_type": "res",
+      "value": "6200",
+      "terminals": "R4a|R4b"
+    },
+    {
+      "ref": "R5",
+      "component_type": "res",
+      "value": "100000",
+      "terminals": "R5a|R5b"
+    },
+    {
+      "ref": "R6",
+      "component_type": "res",
+      "value": "100000",
+      "terminals": "R6a|R6b"
+    },
+    {
+      "ref": "R7",
+      "component_type": "res",
+      "value": "100000",
+      "terminals": "R7a|R7b"
+    },
+    {
+      "ref": "R8",
+      "component_type": "res",
+      "value": "1000000",
+      "terminals": "R8a|R8b"
+    },
+    {
+      "ref": "C1",
+      "component_type": "film",
+      "value": "0.15µF",
+      "terminals": "C1a|C1b"
+    },
+    {
+      "ref": "C2",
+      "component_type": "film",
+      "value": "0.22µF",
+      "terminals": "C2a|C2b"
+    },
+    {
+      "ref": "K1",
+      "component_type": "slide",
+      "value": "SPST",
+      "terminals": "K1a|K1b"
+    },
+    {
+      "ref": "K2",
+      "component_type": "slide",
+      "value": "SPST",
+      "terminals": "K2a|K2b"
+    }
+  ],
+  "ports": [
+    {
+      "id": "KIT.VCC",
+      "net": "vcc",
+      "label": "+12 V",
+      "x": -0.0695,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.GND",
+      "net": "gnd",
+      "label": "0 V",
+      "x": -0.06023333333333334,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.VEE",
+      "net": "vee",
+      "label": "-12 V",
+      "x": -0.05096666666666667,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Ui1",
+      "net": "in1",
+      "label": "Ui1",
+      "x": -0.0417,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Ui2",
+      "net": "in2",
+      "label": "Ui2",
+      "x": -0.032433333333333335,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Uo",
+      "net": "out",
+      "label": "Uo",
+      "x": -0.02316666666666667,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.INV",
+      "net": "inv",
+      "label": "INV",
+      "x": -0.013900000000000003,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.NON",
+      "net": "non",
+      "label": "NON",
+      "x": -0.004633333333333334,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R1a",
+      "net": "R1a",
+      "label": "R1a",
+      "x": 0.004633333333333334,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R1b",
+      "net": "R1b",
+      "label": "R1b",
+      "x": 0.013900000000000003,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R2a",
+      "net": "R2a",
+      "label": "R2a",
+      "x": 0.02316666666666667,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R2b",
+      "net": "R2b",
+      "label": "R2b",
+      "x": 0.032433333333333335,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R3a",
+      "net": "R3a",
+      "label": "R3a",
+      "x": 0.0417,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R3b",
+      "net": "R3b",
+      "label": "R3b",
+      "x": 0.05096666666666667,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R4a",
+      "net": "R4a",
+      "label": "R4a",
+      "x": 0.06023333333333334,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R4b",
+      "net": "R4b",
+      "label": "R4b",
+      "x": 0.0695,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.R5a",
+      "net": "R5a",
+      "label": "R5a",
+      "x": -0.0695,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R5b",
+      "net": "R5b",
+      "label": "R5b",
+      "x": -0.06023333333333334,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R6a",
+      "net": "R6a",
+      "label": "R6a",
+      "x": -0.05096666666666667,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R6b",
+      "net": "R6b",
+      "label": "R6b",
+      "x": -0.0417,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R7a",
+      "net": "R7a",
+      "label": "R7a",
+      "x": -0.032433333333333335,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R7b",
+      "net": "R7b",
+      "label": "R7b",
+      "x": -0.02316666666666667,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R8a",
+      "net": "R8a",
+      "label": "R8a",
+      "x": -0.013900000000000003,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.R8b",
+      "net": "R8b",
+      "label": "R8b",
+      "x": -0.004633333333333334,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C1a",
+      "net": "C1a",
+      "label": "C1a",
+      "x": 0.004633333333333334,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C1b",
+      "net": "C1b",
+      "label": "C1b",
+      "x": 0.013900000000000003,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C2a",
+      "net": "C2a",
+      "label": "C2a",
+      "x": 0.02316666666666667,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C2b",
+      "net": "C2b",
+      "label": "C2b",
+      "x": 0.032433333333333335,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.K1a",
+      "net": "K1a",
+      "label": "K1a",
+      "x": 0.0417,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.K1b",
+      "net": "K1b",
+      "label": "K1b",
+      "x": 0.05096666666666667,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.K2a",
+      "net": "K2a",
+      "label": "K2a",
+      "x": 0.06023333333333334,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.K2b",
+      "net": "K2b",
+      "label": "K2b",
+      "x": 0.0695,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    }
+  ],
+  "defaultPatches": [
+    [
+      "KIT.VCC",
+      "UQ.7"
+    ],
+    [
+      "KIT.VEE",
+      "UQ.4"
+    ],
+    [
+      "KIT.INV",
+      "UQ.2"
+    ],
+    [
+      "KIT.NON",
+      "UQ.3"
+    ],
+    [
+      "KIT.Uo",
+      "UQ.6"
+    ],
+    [
+      "KIT.GND",
+      "GND.1"
+    ],
+    [
+      "UQ.1",
+      "POT3.A"
+    ],
+    [
+      "UQ.5",
+      "POT3.B"
+    ],
+    [
+      "KIT.VEE",
+      "POT3.W"
+    ],
+    [
+      "KIT.Ui1",
+      "R4.A"
+    ],
+    [
+      "KIT.INV",
+      "R4.B"
+    ],
+    [
+      "KIT.INV",
+      "KIT.R5a"
+    ],
+    [
+      "KIT.Uo",
+      "KIT.R5b"
+    ],
+    [
+      "KIT.NON",
+      "KIT.R3a"
+    ],
+    [
+      "KIT.GND",
+      "KIT.R3b"
+    ]
+  ],
+  "instructions": [
+    "UQ 装入 µA741，1 脚对应座上 1 号。外置 ±12 V 通过附件接 7、4 脚，0 V 接公共参考。",
+    "反相接 2 脚、同相接 3 脚、输出取 6 脚；箱面 R4、R5 均为 10 kΩ。附件提供反馈电阻、电容及复位开关。",
+    "预接反相电路，可拔除跳线并依教材图 8-2 至 8-7 重组。"
+  ],
+  "controls": [
+    {
+      "id": "K1",
+      "kind": "button",
+      "ref": "K1",
+      "label": "K1",
+      "node": "kit_08_K1",
+      "x": 0.03048,
+      "y": 0.009210000000000001,
+      "z": 0.00762
+    },
+    {
+      "id": "K2",
+      "kind": "button",
+      "ref": "K2",
+      "label": "K2",
+      "node": "kit_08_K2",
+      "x": 0.0508,
+      "y": 0.009210000000000001,
+      "z": 0.00762
+    }
+  ],
+  "chip": {
+    "asset": "game/assets/real-case/kits/UA741.glb",
+    "socket": "UQ",
+    "label": "µA741",
+    "pins": [
+      "NULL1",
+      "INV",
+      "NON",
+      "VEE",
+      "NULL5",
+      "OUT",
+      "VCC",
+      "NC"
+    ]
+  },
+  "caseConnections": {
+    "UQ.1": "调零1",
+    "UQ.2": "inv",
+    "UQ.3": "non",
+    "UQ.4": "vee",
+    "UQ.5": "调零5",
+    "UQ.6": "out",
+    "UQ.7": "vcc",
+    "UQ.8": "NC"
+  },
+  "supply": "外置直流电源，箱内 +5 V 独立使用。",
+  "configurations": {
+    "INV": {
+      "label": "反相比例 · 图8-2",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.Ui1",
+          "R4.A"
+        ],
+        [
+          "KIT.INV",
+          "R4.B"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R5a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.R5b"
+        ],
+        [
+          "KIT.NON",
+          "KIT.R3a"
+        ],
+        [
+          "KIT.GND",
+          "KIT.R3b"
+        ]
+      ]
+    },
+    "NONINV": {
+      "label": "同相比例 · 图8-4",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.GND",
+          "R4.A"
+        ],
+        [
+          "KIT.INV",
+          "R4.B"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R5a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.R5b"
+        ],
+        [
+          "KIT.NON",
+          "KIT.R3a"
+        ],
+        [
+          "KIT.Ui1",
+          "KIT.R3b"
+        ]
+      ]
+    },
+    "SUM": {
+      "label": "反相求和 · 图8-3",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.Ui1",
+          "R4.A"
+        ],
+        [
+          "KIT.INV",
+          "R4.B"
+        ],
+        [
+          "KIT.Ui2",
+          "R5.A"
+        ],
+        [
+          "KIT.INV",
+          "R5.B"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R5a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.R5b"
+        ],
+        [
+          "KIT.NON",
+          "KIT.R4a"
+        ],
+        [
+          "KIT.GND",
+          "KIT.R4b"
+        ]
+      ]
+    },
+    "DIFF": {
+      "label": "减法 · 图8-5",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.Ui1",
+          "R4.A"
+        ],
+        [
+          "KIT.INV",
+          "R4.B"
+        ],
+        [
+          "KIT.Ui2",
+          "R5.A"
+        ],
+        [
+          "KIT.NON",
+          "R5.B"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R5a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.R5b"
+        ],
+        [
+          "KIT.NON",
+          "KIT.R6a"
+        ],
+        [
+          "KIT.GND",
+          "KIT.R6b"
+        ]
+      ]
+    },
+    "INT": {
+      "label": "积分 · 图8-6",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.Ui1",
+          "KIT.R5a"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R5b"
+        ],
+        [
+          "KIT.INV",
+          "KIT.C1a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.C1b"
+        ],
+        [
+          "KIT.NON",
+          "KIT.R6a"
+        ],
+        [
+          "KIT.GND",
+          "KIT.R6b"
+        ],
+        [
+          "KIT.INV",
+          "KIT.R8a"
+        ],
+        [
+          "KIT.R8b",
+          "KIT.K1a"
+        ],
+        [
+          "KIT.K1b",
+          "KIT.Uo"
+        ],
+        [
+          "KIT.INV",
+          "KIT.K2a"
+        ],
+        [
+          "KIT.Uo",
+          "KIT.K2b"
+        ]
+      ]
+    },
+    "DIFFERENTIATOR": {
+      "label": "微分 · 图8-7",
+      "patches": [
+        [
+          "KIT.VCC",
+          "UQ.7"
+        ],
+        [
+          "KIT.VEE",
+          "UQ.4"
+        ],
+        [
+          "KIT.INV",
+          "UQ.2"
+        ],
+        [
+          "KIT.NON",
+          "UQ.3"
+        ],
+        [
+          "KIT.Uo",
+          "UQ.6"
+        ],
+        [
+          "KIT.GND",
+          "GND.1"
+        ],
+        [
+          "UQ.1",
+          "POT3.A"
+        ],
+        [
+          "UQ.5",
+          "POT3.B"
+        ],
+        [
+          "KIT.VEE",
+          "POT3.W"
+        ],
+        [
+          "KIT.Ui1",
+          "KIT.C2a"
+        ],
+        [
+          "KIT.INV",
+          "KIT.C2b"
+        ],
+        [
+          "KIT.INV",
+          "R4.A"
+        ],
+        [
+          "KIT.Uo",
+          "R4.B"
+        ],
+        [
+          "KIT.NON",
+          "R5.A"
+        ],
+        [
+          "KIT.GND",
+          "R5.B"
+        ]
+      ]
+    }
+  }
+}

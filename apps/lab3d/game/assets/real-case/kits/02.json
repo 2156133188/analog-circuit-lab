@@ -1,0 +1,202 @@
+{
+  "course": "02",
+  "title": "分压偏置共射级",
+  "asset": "game/assets/real-case/kits/02.glb",
+  "width": 0.168,
+  "depth": 0.088,
+  "components": [
+    {
+      "ref": "R1",
+      "component_type": "res",
+      "value": "20000",
+      "terminals": "W|B"
+    },
+    {
+      "ref": "RB2",
+      "component_type": "res",
+      "value": "20000",
+      "terminals": "B|GND"
+    },
+    {
+      "ref": "RC1",
+      "component_type": "res",
+      "value": "2400",
+      "terminals": "VCC|C"
+    },
+    {
+      "ref": "V1",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E|B|C"
+    },
+    {
+      "ref": "RF1",
+      "component_type": "res",
+      "value": "100",
+      "terminals": "E|EF"
+    },
+    {
+      "ref": "RE1",
+      "component_type": "res",
+      "value": "1000",
+      "terminals": "EF|GND"
+    },
+    {
+      "ref": "CE1",
+      "component_type": "can",
+      "value": "100µF",
+      "terminals": "EF|GND"
+    },
+    {
+      "ref": "RS",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "S|Ui"
+    },
+    {
+      "ref": "C1",
+      "component_type": "can",
+      "value": "10µF",
+      "terminals": "B|Ui"
+    },
+    {
+      "ref": "C2",
+      "component_type": "can",
+      "value": "10µF",
+      "terminals": "C|Uo"
+    },
+    {
+      "ref": "RL",
+      "component_type": "removable_resistor",
+      "value": "2400",
+      "terminals": "Uo|GND"
+    },
+    {
+      "ref": "RC2",
+      "component_type": "res",
+      "value": "2400",
+      "terminals": "RC_EXTRA|C"
+    }
+  ],
+  "ports": [
+    {
+      "id": "KIT.VCC",
+      "net": "vcc",
+      "label": "+12 V",
+      "x": -0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.GND",
+      "net": "gnd",
+      "label": "0 V",
+      "x": -0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.W",
+      "net": "W",
+      "label": "W",
+      "x": 0.0,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.S",
+      "net": "in",
+      "label": "S",
+      "x": 0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Ui",
+      "net": "ui",
+      "label": "Ui",
+      "x": 0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Uo",
+      "net": "out",
+      "label": "Uo",
+      "x": -0.027,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.B",
+      "net": "b",
+      "label": "B",
+      "x": -0.0135,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.C",
+      "net": "c",
+      "label": "C",
+      "x": 0.0,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.E",
+      "net": "e",
+      "label": "E",
+      "x": 0.0135,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.RC2",
+      "net": "RC_EXTRA",
+      "label": "RC2",
+      "x": 0.027,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    }
+  ],
+  "defaultPatches": [
+    [
+      "KIT.VCC",
+      "POT3.A"
+    ],
+    [
+      "KIT.VCC",
+      "POT3.W"
+    ],
+    [
+      "KIT.W",
+      "POT3.B"
+    ],
+    [
+      "KIT.GND",
+      "GND.1"
+    ]
+  ],
+  "instructions": [
+    "接通外置 +12 V 和 0 V，用箱面 100 kΩ 电位器调工作点。测 B、C、E 对 0 V 的电压。",
+    "信号源接 S，CH1 测 Ui、CH2 测 Uo。S 与 Ui 之间串有 10 kΩ，短接两孔可以旁路。",
+    "点击 RL 更换或拔下载荷。把 RC2 跳接 +12 V，可将集电极电阻由 2.4 kΩ 改为 1.2 kΩ。"
+  ],
+  "controls": [
+    {
+      "id": "loadResistor",
+      "kind": "button",
+      "ref": "RL",
+      "label": "RL 2.4k",
+      "node": "kit_02_RL",
+      "x": 0.03048,
+      "y": 0.01012,
+      "z": 0.00762
+    }
+  ],
+  "chip": null,
+  "caseConnections": {},
+  "supply": "外置直流电源，箱内 +5 V 独立使用。",
+  "configurations": {}
+}

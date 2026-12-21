@@ -1,0 +1,380 @@
+import * as THREE from 'three';
+import { worldPoint, localPoint, stationAngle } from './layout.js';
+
+// All positions are Blender centimetres, with Z up.
+export function createLeads({ scene, course, courseTargets, boardBounds, extraSockets, onConnect = () => {}, onInteraction = () => {} }) {
+  const data = window.BENCH_WIRING;
+  if (!data) throw new Error('BENCH_WIRING must be loaded before leads.js');
+  const v = a => new THREE.Vector3(...a);
+  const mat = (color, roughness = .45, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const steel = mat(0x444d55, .24, .78), chrome = mat(0xb6bfc5, .22, .85), black = mat(0x171c20, .68), dark = mat(0x30383d, .48), red = mat(0xc83232, .48), yellow = mat(0xd9b342, .52), blue = mat(0x4480a7, .52);
+  const group = new THREE.Group(); group.name = 'Interactive leads'; scene.add(group);
+  const rayTargets = [], leads = [], markers = [];
+  const specs = [
+    ['psuPlus','psuPlus','psuPlus','banana',red,0xb62e30],
+    ['psuMinus','psuMinus','psuMinus','banana',black,0x202428],
+    ['genTip','gen','genTip','hook',yellow,0x282c2e],
+    ['genGnd','gen','genGnd','clip',black,0x282c2e],
+    ['ch1Tip','ch1','ch1Tip','hook',yellow,0x32383a],
+    ['ch1Gnd','ch1','ch1Gnd','clip',black,0x32383a],
+    ['ch2Tip','ch2','ch2Tip','hook',blue,0x32383a],
+    ['ch2Gnd','ch2','ch2Gnd','clip',black,0x32383a],
+    ['dmmRed','dmmRed','dmmRed','probe',red,0xc72c32],
+    ['dmmBlack','dmmBlack','dmmBlack','probe',black,0x24292c]
+  ];
+  if(course.id==='01')specs.splice(0,2);
+  if(course.dual)specs.push(['negMinus','negMinus','negMinus','banana',blue,0x4b7794],
+    ['negCommon','negCommon','negCommon','banana',dark,0x767874]);
+  if(course.meter)specs.push(['meterTip','meter','meterTip','hook',red,0x5a3131],
+    ['meterGnd','meter','meterGnd','clip',black,0x5a3131]);
+  const plugPositions={...data.plugs,negMinus:data.plugs.psuMinus,negCommon:data.plugs.psuPlus};
+  const cyl = (r1,r2,h, material, z, parent, segments=16) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),material);
+    mesh.rotation.x = Math.PI / 2; mesh.position.z = z; mesh.castShadow = true; parent.add(mesh); return mesh;
+  };
+  function connector(kind, color) {
+    const obj = new THREE.Group();
+    if (kind === 'banana') {
+      cyl(.12,.12,.55,chrome,.32,obj); cyl(.22,.22,.28,steel,.68,obj);
+      cyl(.33,.30,1.18,color,1.39,obj); cyl(.25,.30,.28,dark,2.11,obj);
+      for(let i=0;i<3;i++) cyl(.338,.338,.035,dark,1.05+i*.23,obj);
+      obj.userData.cableZ = 2.27;
+    } else if (kind === 'probe') {
+      cyl(.028,.08,1.65,chrome,.84,obj); cyl(.17,.10,.35,steel,1.82,obj);
+      cyl(.32,.21,5.7,color,4.83,obj); cyl(.43,.43,.20,dark,2.18,obj);
+      cyl(.25,.31,1.65,dark,8.47,obj); obj.userData.cableZ = 9.31;
+    } else if (kind === 'hook') {
+      cyl(.055,.055,.28,chrome,.20,obj); cyl(.13,.13,.24,steel,.45,obj);
+      cyl(.20,.18,1.12,dark,1.13,obj); cyl(.215,.215,.23,color,1.66,obj);
+      cyl(.16,.19,.24,dark,1.88,obj); obj.userData.cableZ = 2.03;
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(.12,.035,8,16,Math.PI*1.4),chrome); hook.position.set(.10,0,.14); hook.rotation.x = Math.PI/2; obj.add(hook);
+    } else {
+      cyl(.10,.10,.30,chrome,.20,obj); cyl(.18,.13,.30,steel,.48,obj);
+      cyl(.22,.19,.90,black,1.05,obj); cyl(.16,.21,.20,dark,1.60,obj); obj.userData.cableZ = 1.72;
+    }
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(.46,.46,obj.userData.cableZ+.35,12),new THREE.MeshBasicMaterial({visible:false}));
+    hit.rotation.x=Math.PI/2; hit.position.z=obj.userData.cableZ/2; obj.add(hit); rayTargets.push(hit);
+    return {obj,hit};
+  }
+  const stationFor = plug => plug.startsWith('neg') ? 'negPsu' : plug.startsWith('psu') ? 'psu' : plug === 'gen' ? 'gen' : plug.startsWith('ch') ? 'scope' : 'dmm';
+  const socket = plug => extraSockets[plug]?.position.clone() ?? v(worldPoint(stationFor(plug), plugPositions[plug]));
+  const socketDir = plug => extraSockets[plug]?.direction.clone() ?? (plug.startsWith('dmm') ? new THREE.Vector3(0,0,1) : new THREE.Vector3(0,-1,0).applyAxisAngle(new THREE.Vector3(0,0,1),stationAngle(stationFor(plug))));
+  function wire(color,radius) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(),mat(color,.7)); mesh.castShadow = true; group.add(mesh);
+    return {mesh,radius,last:null};
+  }
+  function setWire(w, points) {
+    const signature=points.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).join(';');
+    if(signature===w.last) return; w.last=signature;
+    const curve = new THREE.CatmullRomCurve3(points,false,'centripetal');
+    const old=w.mesh.geometry; w.mesh.geometry=new THREE.TubeGeometry(curve,40,w.radius,7,false); old.dispose();
+  }
+  // The board and meter are solids. The instruments are behind their sockets;
+  // their leads emerge toward the user, so their tops must not lift the cable.
+  function support(x,y,r=.1) {
+    const board=localPoint('board',[x,y,0]),meter=localPoint('dmm',[x,y,0]);
+    if(!courseTargets && board[0]>=-30-r && board[0]<=20+r && board[1]>=-28.9-r && board[1]<=4.1+r)
+      return worldPoint('board',[0,0,4.58+r])[2];
+    if(boardBounds?.supports){
+      for(const part of boardBounds.supports){
+        if(Math.abs(x-part.x)<=part.width/2+r && Math.abs(y-part.y)<=part.depth/2+r)return part.z+r;
+      }
+    }else if(boardBounds && x>=boardBounds.min.x-r && x<=boardBounds.max.x+r &&
+      y>=boardBounds.min.y-r && y<=boardBounds.max.y+r)return boardBounds.surface+r;
+    if(meter[0]>=28-r && meter[0]<=38+r && meter[1]>=-27.2-r && meter[1]<=-8+r)
+      return worldPoint('dmm',[0,0,4.55+r])[2];
+    return (x>=-40&&x<=91&&y>=-44&&y<=10 ? 1.0 : .24)+r;
+  }
+  // A damped position-based rope. Length is set once from the work area's reach,
+  // while gravity, contact and constraint relaxation determine the slack shape.
+  function rope(w,start,end,startDir,endDir,dt,slack=1.13,workReach=true) {
+    const n=36, a=start.clone().addScaledVector(startDir,1.35), b=end.clone().addScaledVector(endDir,1.25);
+    if(!w.nodes) {
+      const dist=a.distanceTo(b);
+      const reach=workReach ? Math.max(...targets.map(p=>a.distanceTo(p.pos)))+5 : 0;
+      w.length=Math.max(dist*slack, dist+(workReach?5:.5), reach);
+      w.nodes=[]; w.prev=[];
+      const d=b.clone().sub(a), side=new THREE.Vector3(-d.y,d.x,0).normalize();
+      for(let i=0;i<=n;i++) {
+        const t=i/n, p=a.clone().lerp(b,t).addScaledVector(side,Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*Math.min(13,Math.sqrt(Math.max(0,w.length-dist)*dist)*.5));
+        p.z=Math.max(support(p.x,p.y,w.radius),p.z);
+        w.nodes.push(p); w.prev.push(p.clone());
+      }
+      // Settle at creation, so the first rendered frame has no rising tails.
+      for(let i=0;i<100;i++) step(1/60);
+      w.lastA=a.clone();w.lastB=b.clone();w.awake=false;w.stillFor=0;w.accumulator=0;
+    }
+    const moved=w.lastA.distanceToSquared(a)>1e-6 || w.lastB.distanceToSquared(b)>1e-6;
+    if(!moved && !w.awake && w.last!==null)return;
+    if(moved){w.awake=true;w.stillFor=0;}
+    else if(w.awake)w.stillFor+=dt;
+    w.lastA.copy(a);w.lastB.copy(b);
+    if(w.awake && dt>0){
+      w.accumulator=Math.min(w.accumulator+dt,.05);
+      while(w.accumulator>=1/60){step(1/60);w.accumulator-=1/60;}
+      if(w.stillFor>=.8){
+        w.awake=false;w.accumulator=0;
+        for(let i=0;i<=n;i++)w.prev[i].copy(w.nodes[i]);
+      }
+    }
+    function step(h) {
+      const nodes=w.nodes, prev=w.prev, segment=w.length/n;
+      nodes[0].copy(a); nodes[n].copy(b);
+      for(let i=1;i<n;i++) {
+        const p=nodes[i], old=p.clone(), velocity=p.clone().sub(prev[i]).multiplyScalar(.90);
+        p.add(velocity); p.z-=72*h*h; prev[i].copy(old);
+      }
+      for(let k=0;k<14;k++) {
+        nodes[0].copy(a); nodes[n].copy(b);
+        for(let i=0;i<n;i++) {
+          const delta=nodes[i+1].clone().sub(nodes[i]), d=delta.length()||1;
+          const correction=delta.multiplyScalar((d-segment)/d);
+          if(i===0) nodes[i+1].sub(correction);
+          else if(i===n-1) nodes[i].add(correction);
+          else {nodes[i].addScaledVector(correction,.5);nodes[i+1].addScaledVector(correction,-.5);}
+        }
+        // Bending stiffness spreads turns across several segments; the thicker
+        // coaxial trunk resists tighter bends than the soft silicone branches.
+        for(let i=2;i<n-1;i++) {
+          const mid=nodes[i-1].clone().add(nodes[i+1]).multiplyScalar(.5);
+          if(workReach) nodes[i].lerp(mid,.055);
+          else {
+            const offset=nodes[i].clone().sub(mid), limit=segment*segment/(2*1.2);
+            if(offset.length()>limit) nodes[i].copy(mid).add(offset.setLength(limit));
+          }
+        }
+        for(let i=1;i<n;i++) {
+          const p=nodes[i];
+          // Cables from the rear instruments pass beside the handheld meter.
+          if(a.y>0){
+            const [mx,my,mz]=localPoint('dmm',[p.x,p.y,p.z]);
+            if(mx>27.9 && mx<38.1 && my>-27.3 && my<-7.9 && mz<4.65)
+              p.fromArray(worldPoint('dmm',[27.9,my,mz]));
+          }
+          p.z=Math.max(p.z,support(p.x,p.y,w.radius));
+        }
+      }
+      nodes[0].copy(a); nodes[n].copy(b);
+    }
+    // A compliant jacket bridges the point constraints instead of displaying
+    // their tiny numerical zigzags. Keep both strain-relief tangents fixed.
+    const shape=[start.clone(),a.clone(),...w.nodes.slice(1,-1).map(p=>p.clone()),b.clone(),end.clone()];
+    for(let pass=0;pass<12;pass++) {
+      const next=shape.map(p=>p.clone());
+      for(let i=2;i<shape.length-2;i++) {
+        next[i].copy(shape[i]).multiplyScalar(.5).addScaledVector(shape[i-1],.25).addScaledVector(shape[i+1],.25);
+        next[i].z=Math.max(next[i].z,support(next[i].x,next[i].y,w.radius));
+      }
+      for(let i=2;i<shape.length-2;i++) shape[i].copy(next[i]);
+    }
+    setWire(w,shape);
+  }
+  const branches = {};
+  for (const [id,plug,park,kind,color,cableColor] of specs) {
+    const {obj,hit}=connector(kind,color); group.add(obj);
+    const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[47,-32,.55],dmmBlack:[42,-33,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
+    const start=v(parking[id]);start.z=support(start.x,start.y)+.25;obj.position.copy(start);
+    const idleQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,1,0)); obj.quaternion.copy(idleQ);
+    const lead={id,plug,kind,obj,hit,start,position:start.clone(),wire:wire(cableColor,kind==='probe'?.085:.10),connected:null,slot:null,animation:null,idleQ,lag:null};
+    hit.userData.lead=lead; leads.push(lead);
+    if (['gen','ch1','ch2','meter'].includes(plug) && !branches[plug]) {
+      const p=socket(plug), dir=socketDir(plug); const split=p.clone().addScaledVector(dir,5.8); split.z=support(split.x,split.y)+.23;
+      branches[plug]={split,wire:wire(cableColor,.15)};
+      const jacket=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),dark); jacket.position.copy(split); group.add(jacket);
+    }
+  }
+  // Instrument-side strain relief stays fixed to its socket.
+  for(const plug of new Set(specs.map(([,plug])=>plug))) {
+    const fixed=new THREE.Group(); fixed.position.copy(socket(plug)); fixed.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),socketDir(plug)); group.add(fixed);
+    if(extraSockets[plug]?.kind==='bnc'){
+      cyl(.56,.56,.42,chrome,.17,fixed,32);
+      cyl(.61,.61,.17,steel,.43,fixed,32);
+      cyl(.43,.54,.26,dark,.64,fixed,24);
+      cyl(.28,.43,.42,black,.94,fixed,20);
+      for(let i=0;i<3;i++)cyl(.31-.019*i,.31-.019*i,.035,dark,1.05+i*.075,fixed,20);
+    }else{
+      cyl(.24,.24,.38,steel,.18,fixed); cyl(.30,.25,.52,dark,.62,fixed); cyl(.24,.24,.20,black,.98,fixed);
+    }
+  }
+  const targets = courseTargets ?? Object.entries(data.points).map(([id,pos])=>({id,slot:id,pos:v(worldPoint('board',pos))}));
+  // Physically separate ground contacts all represent the same electrical node.
+  if(!courseTargets)data.grounds.forEach((pos,i)=>{ if(i) targets.push({id:'gnd',slot:'gnd'+i,pos:v(worldPoint('board',pos))}); });
+  const densePanel=course.mode==='case';
+  function makeMarker(inner,outer) {
+    const ring=new THREE.Mesh(new THREE.RingGeometry(inner,outer,32),new THREE.MeshBasicMaterial({color:0x7ee7ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+    ring.visible=false;
+    group.add(ring);
+    markers.push(ring);
+    return ring;
+  }
+  const candidateMarker=densePanel?makeMarker(.26,.34):null;
+  if(!densePanel)for(const target of targets) {
+    target.marker=makeMarker(.48,.60);
+    target.marker.position.copy(target.pos);
+    target.marker.position.z+=.065;
+  }
+  const cursor = new THREE.Mesh(new THREE.RingGeometry(.20,.28,24),new THREE.MeshBasicMaterial({color:0xffda70,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
+  cursor.visible=false; group.add(cursor);
+  let held=null, candidate=null, hovered=null, hoverChanged=false, pointerPoint=new THREE.Vector3(), time=0;
+  const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-6.8);
+  const uprightQ=new THREE.Quaternion();
+  const handQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,.65,.76).normalize());
+  const tmp=new THREE.Vector3();
+  function pointer(raycaster) {
+    // Follow the work plane; never put a connector below the tabletop.
+    if(raycaster?.ray.intersectPlane(plane,tmp)) {
+      pointerPoint.copy(tmp); pointerPoint.x=THREE.MathUtils.clamp(pointerPoint.x,-61,61); pointerPoint.y=THREE.MathUtils.clamp(pointerPoint.y,-38,3.5); pointerPoint.z=6.8;
+    }
+    return pointerPoint;
+  }
+  function closest(point, raycaster) {
+    let best=null, dist=densePanel ? .48 : courseTargets?1.45:2.7;
+    for(const target of targets) {
+      if(held?.kind==='banana' && leads.some(l=>l!==held && l.kind==='banana' && (l.slot===target.slot || l.animation?.slot===target.slot))) continue;
+      if(raycaster&&target.pos.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction)<0)continue;
+      const d=courseTargets&&raycaster ? raycaster.ray.distanceToPoint(target.pos) : Math.hypot(point.x-target.pos.x,point.y-target.pos.y); if(d<dist){dist=d;best=target;}
+    }
+    return best;
+  }
+  function setHeld(lead) {
+    if(lead.connected!==null){
+      lead.connected=null; lead.slot=null; onConnect(lead.id,null);
+      lead.detach={from:lead.obj.position.clone(),axis:new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion),elapsed:0};
+    }
+    lead.animation=null; held=lead; candidate=null;onInteraction();
+  }
+  function pickHit(raycaster) {
+    const hit=raycaster.intersectObjects(rayTargets,false)[0];
+    return hit ? {id:hit.object.userData.lead.id,distance:hit.distance,point:hit.point} : null;
+  }
+  function pick(raycaster) { return pickHit(raycaster)?.id || null; }
+  function hover(raycaster) {
+    if(held) return candidate?.id || null;
+    const id=pick(raycaster); const next=leads.find(l=>l.id===id)||null;
+    hoverChanged=hoverChanged||next!==hovered;
+    hovered=next;
+    return id;
+  }
+  function press(raycaster) {
+    if(!held) { const id=pick(raycaster); const lead=leads.find(l=>l.id===id); if(!lead)return false; setHeld(lead); pointer(raycaster); return true; }
+    pointer(raycaster); candidate=closest(pointerPoint,raycaster);
+    const lead=held; held=null; cursor.visible=false;
+    if(candidate) {
+      // Separate the handles of the two high-impedance probes sharing IN.
+      // Their tips still touch the same contact, and either remains selectable.
+      const tilt={genTip:-.38,ch1Tip:.38,dmmRed:-.26,dmmBlack:.26};
+      const angle=tilt[lead.id]??0;
+      const seatQ=angle ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle) : uprightQ;
+      lead.animation={from:lead.obj.position.clone(),to:candidate.pos.clone(),target:candidate.id,slot:candidate.slot,fromQ:lead.obj.quaternion.clone(),toQ:seatQ,elapsed:0,duration:.38};
+    } else {
+      // Drop visibly on the work surface at the selected position.
+      const height=support(pointerPoint.x,pointerPoint.y)+.17;
+      lead.animation={from:lead.obj.position.clone(),to:pointerPoint.clone().setZ(height),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.35};
+    }
+    candidate=null;onInteraction();return true;
+  }
+  function cancel() {
+    if(!held)return;
+    const lead=held; held=null; cursor.visible=false; candidate=null;onInteraction();
+    lead.animation={from:lead.obj.position.clone(),to:lead.start.clone(),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.4};
+  }
+  function reset() {
+    held=null; candidate=null; cursor.visible=false;
+    for(const lead of leads) {
+      if(lead.connected!==null) onConnect(lead.id,null);
+      lead.connected=null; lead.slot=null; lead.animation={from:lead.obj.position.clone(),to:lead.start.clone(),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.4};
+    }
+  }
+  function setConnection(id,port,animate=true) {
+    const lead=leads.find(item=>item.id===id);
+    const target=port===null?null:targets.find(item=>item.id===port);
+    if(!lead||(port!==null&&!target))return false;
+    if(held)cancel();
+    lead.detach=null;
+    const angle={genTip:-.38,ch1Tip:.38,dmmRed:-.26,dmmBlack:.26}[id]??0;
+    const orientation=target?new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle):lead.idleQ;
+    lead.slot=null;
+    if(animate){
+      if(lead.connected!==null){lead.connected=null;onConnect(id,null);}
+      lead.animation={from:lead.obj.position.clone(),to:(target?.pos??lead.start).clone(),target:port,
+        slot:target?.slot,fromQ:lead.obj.quaternion.clone(),toQ:orientation,elapsed:0,duration:.38};
+      onInteraction();
+    }else{
+      lead.animation=null;lead.connected=port;lead.slot=target?.slot??null;
+      lead.obj.position.copy(target?.pos??lead.start);lead.obj.quaternion.copy(orientation);
+    }
+    return true;
+  }
+  function update(elapsed,raycaster) {
+    const dt=Math.min(.05,Math.max(0,elapsed||0)); time+=dt;hoverChanged=false;
+    if(held && raycaster) {
+      const p=pointer(raycaster); candidate=closest(p,raycaster);
+      const desired=p.clone();
+      if(candidate) {const strength=1-THREE.MathUtils.clamp(Math.hypot(p.x-candidate.pos.x,p.y-candidate.pos.y)/2.7,0,1); desired.lerp(candidate.pos,strength*.62); desired.z+=.35;}
+      if(held.detach) {
+        const d=held.detach; d.elapsed+=dt; const t=Math.min(1,d.elapsed/.23);
+        held.obj.position.copy(d.from).addScaledVector(d.axis,2.0*t);
+        if(t===1) held.detach=null;
+      } else { held.obj.position.lerp(desired,1-Math.exp(-dt*10)); held.obj.quaternion.slerp(handQ,1-Math.exp(-dt*8)); }
+      cursor.visible=true; cursor.position.copy(desired); cursor.position.z+=.05;
+    }
+    if(candidateMarker){
+      candidateMarker.visible=!!(held&&candidate);
+      candidateMarker.material.opacity=candidateMarker.visible ? .9 : 0;
+      if(candidateMarker.visible){
+        candidateMarker.position.copy(candidate.pos);
+        candidateMarker.position.z+=.065;
+      }
+    }else for(const target of targets) {
+      const selected=held && candidate===target;
+      const opacity=held ? (selected ? .95 : .34) : 0;
+      target.marker.material.opacity=THREE.MathUtils.lerp(target.marker.material.opacity,opacity,Math.min(1,dt*10));
+      target.marker.visible=target.marker.material.opacity>.015;
+      const s=selected?1.12+.10*Math.sin(time*7):1; target.marker.scale.setScalar(s);
+    }
+    for(const lead of leads) {
+      if(lead.animation) {
+        const a=lead.animation; a.elapsed+=Math.max(0,elapsed||0); const t=Math.min(1,a.elapsed/a.duration), eased=t*t*(3-2*t);
+        if(a.target!==null) {
+          const above=a.to.clone().add(new THREE.Vector3(0,0,2));
+          if(t<.65) { const u=t/.65; lead.obj.position.lerpVectors(a.from,above,u*u*(3-2*u)); lead.obj.quaternion.slerpQuaternions(a.fromQ,a.toQ,u); }
+          else { const u=(t-.65)/.35; lead.obj.position.lerpVectors(above,a.to,u*u*(3-2*u)); lead.obj.quaternion.copy(a.toQ); }
+        } else { lead.obj.position.lerpVectors(a.from,a.to,eased); lead.obj.position.z+=Math.sin(Math.PI*t)*.6; lead.obj.quaternion.slerpQuaternions(a.fromQ,a.toQ,eased); }
+        if(t===1){lead.animation=null; if(a.target!==null){lead.connected=a.target;lead.slot=a.slot;onConnect(lead.id,a.target);}}
+      }
+      // localToWorld must reflect this frame's connector pose, not the previous render.
+      lead.obj.updateMatrixWorld(true);
+      const end=lead.obj.localToWorld(new THREE.Vector3(0,0,lead.obj.userData.cableZ));
+      const tail=new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
+      const branched=!!branches[lead.plug];
+      const start=branches[lead.plug]?.split.clone()||socket(lead.plug).addScaledVector(socketDir(lead.plug),1.08);
+      const startDir=branched?new THREE.Vector3(0,-1,0):socketDir(lead.plug);
+      rope(lead.wire,start,end,startDir,tail,dt);
+      if(lead===hovered && !held) lead.obj.scale.setScalar(1.06); else lead.obj.scale.setScalar(1);
+    }
+    for(const [id,b] of Object.entries(branches)) {
+      const dir=socketDir(id), p=socket(id).addScaledVector(dir,1.08);
+      rope(b.wire,p,b.split,dir,new THREE.Vector3(0,1,0),dt,1.08,false);
+    }
+  }
+  update(0,null);
+  let traced=null;
+  function trace(id){
+    if(traced)traced.material.emissive.setHex(0);
+    traced=leads.find(lead=>lead.id===id)?.wire.mesh??null;
+    if(traced)traced.material.emissive.setHex(0xb37435);
+  }
+  function leadPosition(id){
+    const lead=leads.find(item=>item.id===id);
+    return lead?lead.obj.localToWorld(new THREE.Vector3(0,0,lead.obj.userData.cableZ*.5)):null;
+  }
+  return {trace,leadPosition,pick,pickHit,hover,press,update,cancel,reset,setConnection,
+    get connecting(){return leads.some(lead=>lead.animation);},
+    get moving(){return !!held || hoverChanged || leads.some(l=>l.animation||l.wire.awake) ||
+      Object.values(branches).some(b=>b.wire.awake) || markers.some(m=>m.material.opacity>.015);},
+    get candidate(){return candidate?.id||null;},get candidateLabel(){return candidate?.label; },get targets(){return targets},get held(){return held?.id||null;},markers,group,info:{negMinus:{name:'负电源 −V 蓝线'},negCommon:{name:'负电源 0V 灰线'},meterTip:{name:'交流毫伏表测量夹'},meterGnd:{name:'交流毫伏表地夹'},psuPlus:{name:'电源正极',color:'红色'},psuMinus:{name:'电源负极',color:'黑色'},genTip:{name:'信号源探头',color:'黄色'},genGnd:{name:'信号源地夹',color:'黑色'},ch1Tip:{name:'示波器 CH1 探头',color:'黄色'},ch1Gnd:{name:'CH1 地夹',color:'黑色'},ch2Tip:{name:'示波器 CH2 探头',color:'蓝色'},ch2Gnd:{name:'CH2 地夹',color:'黑色'},dmmRed:{name:'万用表红表笔',color:'红色'},dmmBlack:{name:'万用表黑表笔',color:'黑色'}}};
+}
+
+
+
+

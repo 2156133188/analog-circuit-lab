@@ -1,0 +1,244 @@
+{
+  "course": "05",
+  "title": "匹配差分对与尾电流源",
+  "asset": "game/assets/real-case/kits/05.glb",
+  "width": 0.168,
+  "depth": 0.088,
+  "components": [
+    {
+      "ref": "V1",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E1|B1|C1"
+    },
+    {
+      "ref": "RC1",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "VCC|C1"
+    },
+    {
+      "ref": "RB1",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "A|B1"
+    },
+    {
+      "ref": "V2",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E2|B2|C2"
+    },
+    {
+      "ref": "RC2",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "VCC|C2"
+    },
+    {
+      "ref": "RB2",
+      "component_type": "res",
+      "value": "10000",
+      "terminals": "B|B2"
+    },
+    {
+      "ref": "R3",
+      "component_type": "res",
+      "value": "510",
+      "terminals": "A|GND"
+    },
+    {
+      "ref": "R4",
+      "component_type": "res",
+      "value": "510",
+      "terminals": "GND|B"
+    },
+    {
+      "ref": "RP",
+      "component_type": "knob",
+      "value": "100 Ω",
+      "terminals": "E1|TAIL|E2"
+    },
+    {
+      "ref": "K",
+      "component_type": "toggle",
+      "value": "SPDT",
+      "terminals": "RE.TOP|TAIL|C3"
+    },
+    {
+      "ref": "V3",
+      "component_type": "npn",
+      "value": "NPN",
+      "terminals": "E3|B3|C3"
+    },
+    {
+      "ref": "R1",
+      "component_type": "res",
+      "value": "68000",
+      "terminals": "VCC|B3"
+    },
+    {
+      "ref": "R2",
+      "component_type": "res",
+      "value": "36000",
+      "terminals": "B3|VEE"
+    },
+    {
+      "ref": "RE3",
+      "component_type": "res",
+      "value": "5100",
+      "terminals": "E3|VEE"
+    }
+  ],
+  "ports": [
+    {
+      "id": "KIT.VCC",
+      "net": "vcc",
+      "label": "+12 V",
+      "x": -0.0405,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.GND",
+      "net": "gnd",
+      "label": "0 V",
+      "x": -0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.VEE",
+      "net": "vee",
+      "label": "-12 V",
+      "x": -0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.A",
+      "net": "in1",
+      "label": "A",
+      "x": 0.0,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.B",
+      "net": "in2",
+      "label": "B",
+      "x": 0.0135,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Uo1",
+      "net": "C1",
+      "label": "Uo1",
+      "x": 0.027,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.Uo2",
+      "net": "C2",
+      "label": "Uo2",
+      "x": 0.0405,
+      "y": 0.007869999999999999,
+      "z": 0.031
+    },
+    {
+      "id": "KIT.RE",
+      "net": "RE.TOP",
+      "label": "RE",
+      "x": -0.03375,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.B1",
+      "net": "B1",
+      "label": "B1",
+      "x": -0.02025,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.B2",
+      "net": "B2",
+      "label": "B2",
+      "x": -0.00675,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.E1",
+      "net": "E1",
+      "label": "E1",
+      "x": 0.00675,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.E2",
+      "net": "E2",
+      "label": "E2",
+      "x": 0.02025,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    },
+    {
+      "id": "KIT.TAIL",
+      "net": "TAIL",
+      "label": "TAIL",
+      "x": 0.03375,
+      "y": 0.007869999999999999,
+      "z": -0.034
+    }
+  ],
+  "defaultPatches": [
+    [
+      "KIT.RE",
+      "R4.A"
+    ],
+    [
+      "KIT.VEE",
+      "R4.B"
+    ],
+    [
+      "KIT.GND",
+      "GND.1"
+    ]
+  ],
+  "instructions": [
+    "外置 ±12 V 接附件电源端，示波器及信号源共地。箱面 10 kΩ 电阻 R4 是尾电阻。",
+    "将一侧输入接地后激励另一侧；共模实验可用跳线把 A、B 并接，再施加同一个输入。",
+    "拨动附件 K 比较尾电阻与恒流支路，用 100 Ω 调零，分别测 Uo1、Uo2。"
+  ],
+  "controls": [
+    {
+      "id": "zero",
+      "kind": "dial",
+      "ref": "RP",
+      "label": "RP  100R",
+      "node": "kit_05_RP",
+      "x": -0.04064,
+      "y": 0.009210000000000001,
+      "z": 0.00762
+    },
+    {
+      "id": "tail",
+      "kind": "button",
+      "ref": "K",
+      "label": "K  RE / I",
+      "node": "kit_05_K",
+      "x": -0.02032,
+      "y": 0.009210000000000001,
+      "z": 0.00762
+    }
+  ],
+  "chip": null,
+  "caseConnections": {},
+  "supply": "外置直流电源，箱内 +5 V 独立使用。",
+  "configurations": {}
+}

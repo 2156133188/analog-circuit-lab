@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模电实验室 · 单级共射放大电路</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="instruments.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="emblem" aria-hidden="true">∿</span><div><strong>模电实验室</strong><small>模拟电子技术</small></div></div>
+    <nav aria-label="实验资料"><a href="blue-box.html">蓝箱认孔</a><button id="open-schematic">原理图</button><button id="open-report">实验记录 <span id="record-count">0</span></button></nav>
+  </header>
+  <main>
+    <div class="heading">
+      <div><p class="lesson-label">实验二</p><h1>单级共射放大电路</h1></div>
+      <button class="text-button" id="reset">重置台面</button>
+    </div>
+    <div class="workspace" id="workspace">
+      <svg id="wires" aria-hidden="true"></svg>
+      <div class="assembly">
+        <section class="board-card" aria-labelledby="board-heading">
+          <div class="card-heading"><h2 id="board-heading">共射放大实训板</h2><span>图 2-1</span></div>
+          <div class="board" id="board"></div>
+          <div class="wiring-bar">
+            <div id="wire-colors" aria-label="导线颜色"><button data-color="red" aria-label="红色导线"></button><button data-color="black" aria-label="黑色导线"></button><button data-color="yellow" aria-label="黄色导线"></button><button data-color="blue" aria-label="蓝色导线"></button></div>
+            <p id="status" role="status">点击一个插孔，再点击另一端接线。</p>
+            <button id="undo" class="text-button" disabled>撤销</button>
+          </div>
+        </section>
+        <div class="aux" id="aux"></div>
+      </div>
+      <section class="instrument-stack" id="instruments" aria-label="示波器和函数发生器"></section>
+    </div>
+    <section class="task" aria-label="实验任务">
+      <div><h2 id="task-title"></h2><p id="task-text"></p><p id="task-tip" hidden></p></div>
+      <div class="task-actions"><button id="task-prev" type="button">上一步</button><button id="task-help" type="button">看提示</button><button id="task-next" class="primary" type="button">下一步</button></div>
+    </section>
+  </main>
+  <dialog id="schematic" class="document"><div class="dialog-heading"><h2>图 2-1 · 单级共射放大电路</h2><form method="dialog"><button aria-label="关闭原理图">关闭</button></form></div><div id="drawing"></div><p>RP1 的滑臂与上端接在 +12 V。CE1 只跨接 RE1。以公共端为参考测量 S、Ui、B、C、E 和 Uo。</p></dialog>
+  <dialog id="report" class="document"><div class="dialog-heading"><h2>实验二 · 数据记录</h2><form method="dialog"><button aria-label="关闭实验记录">关闭</button></form></div><div id="report-body"></div><button id="export" class="primary" type="button">导出 CSV</button></dialog>
+  <dialog id="reset-dialog" class="document"><form method="dialog"><h2>重置台面</h2><p>将清除接线并恢复仪器设置。实验记录继续保留。</p><div class="task-actions"><button value="cancel">取消</button><button value="reset" class="primary">重置</button></div></form></dialog>
+  <script>
+    if(location.protocol==='file:'){
+      const hint=document.createElement('p');
+      hint.className='file-hint';
+      hint.textContent='请双击同目录的「启动二维实验台.cmd」，从本地网页打开交互版。';
+      document.querySelector('main').prepend(hint);
+    }else import('./app.js').catch(error=>{
+      document.getElementById('status').textContent='实验台加载失败，请刷新页面。';
+      console.error(error);
+    });
+  </script>
+</body>
+</html>

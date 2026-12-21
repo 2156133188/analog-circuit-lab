@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>蓝箱认孔 · 模电实验室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .box-practice{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,290px);gap:16px;align-items:start}
+    .box-practice aside{padding:15px;background:var(--paper);border:1px solid var(--trim);border-radius:7px}
+    .box-practice p{font-size:14px;margin-top:8px;color:#45574f}.box-practice button{background:#f6f6ed;border:1px solid #849a91;border-radius:5px;padding:5px 8px;color:#1a3d32}#panel-tools{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}#panel-tools [aria-pressed=true]{background:#285a47;color:white}#panel-view{width:100%;display:block;background:#213334;border-radius:8px}#panel-view circle{cursor:pointer;fill:transparent;stroke:transparent;stroke-width:4;vector-effect:non-scaling-stroke}#panel-view circle:hover,#panel-view circle:focus-visible{stroke:#f9cd66;outline:0}#panel-view .correct{stroke:#79f0bb}#panel-view .try-again{stroke:#ff9e77}
+    @media(max-width:760px){.box-practice{grid-template-columns:minmax(0,1fr)}.box-practice aside{grid-row:1}}
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="identity"><span class="emblem" aria-hidden="true">∿</span><div><strong>模电实验室</strong><small>模拟电子技术</small></div></div><nav><a href="index.html">返回实验二</a></nav></header>
+  <main>
+    <div class="heading"><div><p class="lesson-label">实物面板练习</p><h1>数字电路实验系统 V2.0</h1></div></div>
+    <div class="box-practice">
+      <section><div id="panel-tools" aria-label="面板显示范围">
+        <button data-zone="all" aria-pressed="true">全箱</button><button data-zone="uq" aria-pressed="false">UQ 与阻容</button><button data-zone="rails" aria-pressed="false">电源排</button><button data-zone="outputs" aria-pressed="false">逻辑输出</button>
+      </div><svg id="panel-view" viewBox="0 0 1706 1376" aria-label="蓝色实验箱俯视图"><image href="blue-panel.svg" width="1706" height="1376"/></svg></section>
+      <aside><h2 id="prompt">辨认插孔</h2><p id="question">按丝印找到 UQ 八脚座的 1 号引出孔。</p><p id="answer" role="status">点击面板上的插孔查看名称。</p><p>这个页面用于识别实物端子。实验二的信号测量在实训板页面完成。</p><p><button id="next" type="button">下一题</button></p></aside>
+    </div>
+  </main>
+  <script type="module">
+    import {panel} from './blue-ports.js';
+    const svg=document.getElementById('panel-view');
+    const {ports}=panel;
+    function zoom(ids){
+      const points=Object.entries(ports).filter(([id])=>ids.test(id)).map(([,p])=>p);
+      const minX=Math.min(...points.map(p=>p.x))-96,minY=Math.min(...points.map(p=>p.y))-75;
+      return [minX,minY,Math.max(...points.map(p=>p.x))-minX+96,Math.max(...points.map(p=>p.y))-minY+75];
+    }
+    const ranges={
+      all:[0,0,panel.width,panel.height],
+      uq:zoom(/^(UQ\.|R[1-5]\.|C[1-4]\.|X1\.)/),
+      rails:zoom(/^(GND\.|P5\.)/),
+      outputs:zoom(/^(SW\d+\.OUT|LED\d+\.IN)$/)
+    };
+    const questions=[
+      ['按丝印找到 UQ 八脚座的 1 号引出孔。',/^UQ\.1$/],
+      ['找出 UQ 八脚座的 7 号引出孔。',/^UQ\.7$/],
+      ['找出 UQ 八脚座的 4 号引出孔。',/^UQ\.4$/],
+      ['在电源排找到任一 GND 插孔。',/^GND\./],
+      ['找出逻辑电平开关 12 的输出孔。',/^SW12\.OUT$/],
+    ];
+    const answer=document.getElementById('answer');
+    let index=0,selection=null;
+    function pick(id,node){
+      selection?.removeAttribute('class');
+      selection=node;
+      const match=questions[index][1].test(id);
+      node.setAttribute('class',match?'correct':'try-again');
+      answer.textContent=(match?'正确。':'这个孔是 ')+ports[id].label+'（'+id+'）。'+(match?'':'再对照一下面板丝印。');
+    }
+    for(const [id,port] of Object.entries(ports)){
+      const node=document.createElementNS(svg.namespaceURI,'circle');
+      node.setAttribute('cx',port.x);node.setAttribute('cy',port.y);node.setAttribute('r','15');
+      node.setAttribute('aria-label',port.label);node.setAttribute('role','button');
+      node.dataset.id=id;
+      const title=document.createElementNS(svg.namespaceURI,'title');title.textContent=port.label;node.append(title);
+      node.addEventListener('click',()=>pick(id,node));
+      node.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(id,node);}});
+      svg.append(node);
+    }
+    function setZone(zone){
+      const [x,y,w,h]=ranges[zone];
+      svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+      for(const b of document.querySelectorAll('[data-zone]'))b.setAttribute('aria-pressed',String(b.dataset.zone===zone));
+      for(const node of svg.querySelectorAll('circle')){
+        const p=ports[node.dataset.id];
+        node.setAttribute('tabindex',(zone==='all'?/^(UQ\.|GND\.|SW\d+\.OUT)/.test(node.dataset.id):
+          p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h)?'0':'-1');
+      }
+    }
+    document.getElementById('panel-tools').addEventListener('click',e=>{const b=e.target.closest('[data-zone]');if(b)setZone(b.dataset.zone);});
+    document.getElementById('next').onclick=()=>{
+      index=(index+1)%questions.length;document.getElementById('question').textContent=questions[index][0];
+      selection?.removeAttribute('class');selection=null;answer.textContent='点击面板上的插孔查看名称。';
+    };
+    setZone('all');
+  </script>
+</body>
+</html>

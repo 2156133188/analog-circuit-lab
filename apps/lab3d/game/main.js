@@ -1,0 +1,772 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createLeads } from './leads.js';
+import { createDevices } from './devices.js';
+import { createFeedback } from './feedback.js';
+import { createResearch } from './research.js';
+import { measureBoard } from './board-sim.js';
+import { loadRealCase } from './real-case.js';
+import { loadBoard, loadAcMeter } from './board-assets.js';
+import {createOriginalReport,createOriginalHandout,createHandoutOnStand,loadCourseDocuments} from './original-documents.js';
+import { loadRoom,loadDressing,loadLessonDressing } from './classroom.js';
+import { worldPoint,stationAngle,modelPlacement } from './layout.js';
+import { instrumentFace,loadInstruments } from './instruments.js';
+import {createCourseGuide} from './guide-course.js';
+import {createGuide} from './guide.js';
+import {createViewTravel} from './bench-camera.js';
+
+const host=document.getElementById('view'), hint=document.getElementById('hint'), error=document.getElementById('error');
+const feedback=createFeedback();
+const tip=document.createElement('div');tip.id='pointer-tip';document.body.appendChild(tip);
+const canvas=document.createElement('canvas');
+const gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});
+if(!gl)throw new Error('当前窗口的硬件 WebGL 已不可用。请关闭实验台窗口，再双击「启动实验台.cmd」打开。');
+const debug=gl.getExtension('WEBGL_debug_renderer_info');
+const adapter=gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+if(/swiftshader|llvmpipe|basic render driver|software rasterizer/i.test(adapter)){
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  throw new Error('当前窗口使用软件渲染。请关闭实验台窗口，再双击「启动实验台.cmd」打开。');
+}
+const renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:true,powerPreference:'high-performance'});
+let frameDirty=true, benchPainted=false;
+
+function redraw(){frameDirty=true;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=.95;
+renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFShadowMap; host.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x343c3a);
+const pmrem=new THREE.PMREMGenerator(renderer);
+const studio=new RoomEnvironment();
+scene.environment=pmrem.fromScene(studio,.05).texture;scene.environmentIntensity=.45;
+studio.dispose();
+pmrem.dispose();
+const hemi=new THREE.HemisphereLight(0xf4f5ee,0x595951,.6);hemi.position.set(0,0,1);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xfff6df,1.8);key.position.set(-35,-42,95);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-100,right:100,top:100,bottom:-100,near:1,far:250});key.shadow.bias=-.00015;key.shadow.normalBias=.035;scene.add(key);
+const lampLight=new THREE.SpotLight(0xffd39b,0,105,Math.PI/5,.6,1.3);lampLight.position.set(-82,8,46);lampLight.target.position.set(-50,-7,0);scene.add(lampLight,lampLight.target);let lampOn=false;
+function toggleLamp(){lampOn=!lampOn;redraw();lampLight.intensity=lampOn?1200:0;model?.traverse(o=>{if(o.isMesh&&stationOf(o)==='lamp'){for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m.emissive&&/opal|lens|diffuser/i.test(m.name)){m.emissive.set(lampOn?0xffbb66:0x000000);m.emissiveIntensity=lampOn?1.5:0}}});feedback.play('button');show(lampOn?'台灯已开启':'台灯已关闭',1800)}
+const fill=new THREE.DirectionalLight(0xd8e8ff,.4);fill.position.set(55,25,55);scene.add(fill);
+function baseFov(){return THREE.MathUtils.clamp(38 + Math.max(0,1.35-innerWidth/innerHeight)*12,38,48)}
+const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,2400);camera.up.set(0,0,1);
+const homePos=new THREE.Vector3(2,-112,51),homeTarget=new THREE.Vector3(-3,-1,7);camera.position.copy(homePos);camera.lookAt(homeTarget);
+const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
+let focused=null,goalFov=camera.fov,travel=null;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function placeCamera(){
+  camera.updateProjectionMatrix();
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+}
+function beginCloseView(){
+  if(reducedMotion.matches){
+    travel=null;
+    camera.position.copy(goalPos);
+    target.copy(goalTarget);
+    camera.fov=goalFov;
+    placeCamera();
+  }else{
+    // Restore the original responsive, ease-out approach for clicked viewpoints.
+    travel=dt=>{
+      const blend=1-Math.exp(-dt*9);
+      camera.position.lerp(goalPos,blend);
+      target.lerp(goalTarget,blend);
+      camera.fov=THREE.MathUtils.lerp(camera.fov,goalFov,blend);
+      return camera.position.distanceToSquared(goalPos)<=.0001&&
+        target.distanceToSquared(goalTarget)<=.0001&&Math.abs(camera.fov-goalFov)<=.005;
+    };
+  }
+  redraw();
+}
+function beginTravel(){
+  const current={pos:camera.position.clone(),target:target.clone(),fov:camera.fov};
+  travel=createViewTravel(current,{pos:goalPos.clone(),target:goalTarget.clone(),fov:goalFov},hardware?.supports?.[0]);
+  if(reducedMotion.matches){
+    travel(1,camera,target);
+    travel=null;
+    placeCamera();
+  }
+  redraw();
+}
+function stopTravel(){
+  if(!travel)return;
+  travel=null;
+  focused=null;
+  goalPos.copy(camera.position);
+  goalTarget.copy(target);
+  goalFov=camera.fov;
+}
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),clock=new THREE.Clock(),keys=new Set();
+let model,devices,leads,research,report,hardware,openTask,roomReady=false,dressingDone=false,down=null,lastX=0,lastY=0,moving=false,result,hoverControl=null,mouseX=0,mouseY=0;
+let course, state, lessonRoot, lessonDisposers=[], guide, playing=false, transitioning=false;
+const startupCheck=new URLSearchParams(location.search).has('startup-check');
+const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
+const pointNames={vcc:'VCC',gnd:'GND',in:'IN',b:'B',c:'C',e:'E',out:'OUT'};
+function show(text,ms=3000){hint.textContent=text;hint.classList.remove('hidden');clearTimeout(show.timer);if(ms)show.timer=setTimeout(()=>hint.classList.add('hidden'),ms)}
+function showTip(text){tip.textContent=text||'';tip.style.display=text?'block':'none';if(text){tip.style.left=Math.min(mouseX+16,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(mouseY+19,innerHeight-tip.offsetHeight-8)+'px'}}
+let circuitKey;
+const stationMeshes=new Map();
+const roomParts=new Set(['room','bench','studio','lamp','card']);
+const faces={
+  scope:instrumentFace('scope'),
+  gen:instrumentFace('gen'),
+  psu:{center:[-28.2,8.79,8.52],width:15,height:15.8,angle:13,rise:4},
+  negPsu:{center:[-28.2,8.79,8.52],width:15,height:15.8,angle:-9,rise:8},
+  board:{center:[-5,-12.4,4.35],width:47.35,height:30.54},
+  dmm:{center:[33,-17.6,4],width:10,height:19}
+};
+function refresh(){
+  redraw();
+  const key=JSON.stringify([state.psuOn,state.voltage,state.genOn,state.frequency,state.vpp,
+    state.waveform,state.leads,state.negOn,state.negativeVoltage,state.dmmMode,state.bias,state.load,
+    state.tail,state.balance,state.loop,state.feedback,state.K1,state.K2,state.patches,state.realCaseRevision]);
+  if(key!==circuitKey){
+    result=hardware.measure ? hardware.measure() : measureBoard(course,state,hardware.components);
+    circuitKey=key;
+    if(result.fault)show(result.fault,4000);
+  }
+  devices?.update(result);
+  hardware?.update(result);
+  guide?.refresh?.();
+}
+function stationOf(obj){
+  for(let node=obj;node;node=node.parent)if(node.userData.station)return node.userData.station;
+  return null;
+}
+function registerVisual(root,castsShadow){
+  root.updateWorldMatrix(true,true);
+  root.traverse(node=>{
+    if(!node.isMesh)return;
+    node.receiveShadow=!node.userData.pickOnly;
+    node.castShadow=castsShadow&&!node.userData.pickOnly;
+    if(node.userData.instrumentVisual)return;
+    const station=stationOf(node);
+    if(!station || station==='room' || station==='bench')return;
+    node.geometry.computeBoundingBox();
+    const meshes=stationMeshes.get(station) || [];
+    meshes.push(node);
+    stationMeshes.set(station,meshes);
+  });
+}
+function focusStation(station){
+  if(!model||!names[station])return;
+  if(focused==='research')research?.close();
+  if(station==='task'){openTask?.();return;}
+  const face=station==='board'?null:station==='millivolt'?hardware?.meterFace:faces[station];
+  if(!face && !stationMeshes.has(station))return;
+  
+  focused=station;
+  goalFov=baseFov();
+  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
+  const horizontal=vertical*camera.aspect;
+  if(face){
+    if(face.center.isVector3)goalTarget.copy(face.center);
+    else goalTarget.fromArray(worldPoint(station,face.center));
+    const distance=Math.max(face.width/(2*horizontal),face.height/(2*vertical))*(station==='millivolt'?1.47:1.33);
+    if(station==='dmm'){
+      // A slight offset along the meter's long axis keeps its display upright.
+      const yaw=stationAngle('dmm');
+      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance*.18,-Math.cos(yaw)*distance*.18,distance));
+    } else {
+      const yaw=face.heading??stationAngle(station);
+      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance,-Math.cos(yaw)*distance,face.rise));
+      const deck=course?.mode==='case'?hardware?.supports?.[0]:null;
+      if(deck&&(station==='gen'||station==='scope')){
+        const rearEdge=deck.y+deck.depth/2;
+        const panelLow=goalTarget.z-face.height/2+1.25;
+        const nearestPanelY=goalTarget.y-Math.abs(Math.sin(yaw))*face.width/2-.75;
+        if(goalPos.y<rearEdge&&nearestPanelY>rearEdge){
+          const fraction=(nearestPanelY-rearEdge)/(nearestPanelY-goalPos.y);
+          goalPos.z=Math.max(goalPos.z,panelLow+(deck.z+1.35-panelLow)/fraction);
+        }
+      }
+    }
+  }else{
+    const bounds=new THREE.Box3();
+    for(const mesh of stationMeshes.get(station).filter(isVisible))bounds.union(new THREE.Box3().setFromObject(mesh));
+    const size=bounds.getSize(new THREE.Vector3());
+    bounds.getCenter(goalTarget);
+    const front=station==='chalk';
+    const distance=front ? Math.max(size.x/(2*horizontal),size.z/(2*vertical))*1.16
+      : Math.max(size.x/(2*horizontal),size.y/(2*vertical))*1.28;
+    goalPos.copy(goalTarget).add(front ? new THREE.Vector3(0,-distance,station==='chalk'?0:8)
+      : new THREE.Vector3(0,-distance*.42,distance));
+  }
+  beginCloseView();
+  show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
+}
+function focusReport(){
+ if(!report)return;
+ 
+ focused='record';goalFov=baseFov();
+ goalTarget.copy(report.surface.position);
+ const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
+ const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
+ goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
+ beginCloseView();
+ show('点击报告打开原件 · J 直接打开 · Esc 总览',4500);
+}
+function focusBook(){focused='research';goalFov=baseFov();goalTarget.copy(research.targets[0].position);const dist=Math.max(16/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))),12.6/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))*camera.aspect))*1.18;goalPos.copy(goalTarget).add(new THREE.Vector3(0,-dist*.12,dist));beginCloseView();show('点击纸面记录或翻页 · Esc 总览',3000)}
+function goHome(instant=false){
+  focused=null;
+  goalPos.copy(homePos);goalTarget.copy(homeTarget);goalFov=baseFov();
+  if(instant){
+    travel=null;
+    camera.position.copy(goalPos);target.copy(goalTarget);camera.fov=goalFov;placeCamera();
+  }else beginTravel();
+  show('点击仪器靠近 · 左键拖动观察',2500);
+}
+function setRay(e){const r=canvas.getBoundingClientRect();mouseX=e.clientX;mouseY=e.clientY;pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);raycaster.setFromCamera(pointer,camera)}
+const manualDirection=new THREE.Vector3();
+const manualSpherical=new THREE.Spherical();
+function rotate(dx,dy){
+  stopTravel();
+  goalFov=camera.fov;
+  manualDirection.copy(target).sub(camera.position);
+  manualSpherical.setFromCartesianCoords(manualDirection.x,manualDirection.z,manualDirection.y);
+  const sensitivity=.0021*Math.sqrt(camera.fov/38);
+  manualSpherical.theta-=dx*sensitivity;
+  manualSpherical.phi=THREE.MathUtils.clamp(manualSpherical.phi+dy*sensitivity,.07,Math.PI-.16);
+  manualDirection.setFromSpherical(manualSpherical);
+  target.set(manualDirection.x,manualDirection.z,manualDirection.y).add(camera.position);
+  goalTarget.copy(target);
+  placeCamera();
+  redraw();
+}
+const tablePlane=new THREE.Plane(new THREE.Vector3(0,0,1),-.24);
+const tablePoint=new THREE.Vector3();
+const tablePick={userData:{station:'bench'}};
+function isVisible(mesh){
+ for(let node=mesh;node;node=node.parent)if(!node.visible)return false;
+ return true;
+}
+function hitScene(){
+ let sceneHit=null;
+ for(const meshes of stationMeshes.values()){
+   const hit=raycaster.intersectObjects(meshes,false).find(entry=>isVisible(entry.object));
+   if(hit && (!sceneHit || hit.distance<sceneHit.distance))sceneHit=hit;
+ }
+ if(raycaster.ray.intersectPlane(tablePlane,tablePoint)
+    && Math.abs(tablePoint.x)<=95 && Math.abs(tablePoint.y)<=46){
+   const distance=raycaster.ray.origin.distanceTo(tablePoint);
+   if(!sceneHit || distance<sceneHit.distance)sceneHit={distance,object:tablePick};
+ }
+ const limit=(sceneHit?.distance??Infinity)+.55;
+ const paper=report&&raycaster.intersectObject(report.surface,false)[0];
+ const rh=research?raycaster.intersectObjects(research.targets,true)[0]:null;
+ const leadHit=leads?.pickHit(raycaster);const dh=devices?raycaster.intersectObjects(devices.targets,true)[0]:null;
+ const physical=sceneHit&&devices?.hit(sceneHit.object);if(physical&&(!leadHit||sceneHit.distance<leadHit.distance))return {type:'device',target:physical,sceneHit,sceneStation:stationOf(sceneHit.object)};
+ const lead=leadHit&&leadHit.distance<=limit?leadHit:null,device=dh&&dh.distance<=limit?{target:devices.hit(dh.object),distance:dh.distance}:null;
+ if(paper&&paper.distance<=limit&&!lead&&(!device||paper.distance<device.distance))return {type:'report',intersection:paper,sceneHit};
+ if(rh&&rh.distance<=limit&&(!lead||rh.distance<lead.distance)&&(!device||rh.distance<device.distance))return {type:'research',target:research.hit(rh.object),intersection:rh,sceneHit};
+ if(lead&&(!device||lead.distance<=device.distance))return {type:'lead',id:lead.id,sceneHit,sceneStation:sceneHit&&stationOf(sceneHit.object)};
+ if(device?.target)return {type:'device',target:device.target,sceneHit,sceneStation:sceneHit&&stationOf(sceneHit.object)};
+ return {type:'scene',hit:sceneHit,sceneHit,station:sceneHit&&stationOf(sceneHit.object),sceneStation:sceneHit&&stationOf(sceneHit.object)};
+}
+function describe(hit){const chip=hardware?.chipHolder?.describe(raycaster.ray);if(chip&&!leads?.held)return chip;
+ if(leads?.held){const name=leads.info[leads.held]?.name||'导线';return leads.candidate?`${name} → ${leads.candidateLabel||pointNames[leads.candidate]||leads.candidate} · 点击连接`:`${name} · 移至测点点击放下 · Esc 取消`}
+ if(hit.type==='lead')return `${leads.info[hit.id]?.name||'导线'} · 点击拿起或拔出`;
+ if(hit.type==='report')return '原版实验报告 · 点击填写';
+ if(hit.station==='task')return '实验讲义 · 点击阅读';
+ if(hit.type==='research')return '实验记录本 · 点击阅读';
+ if(hit.type==='device')return `${(typeof hit.target.label==='function'?hit.target.label():hit.target.label)} · ${hit.target.kind==='dial'?'拖动或点击调节':'点击操作'}`;
+ if(hit.station==='board'&&focused==='board'){
+   const port=hardware.describePort?.(raycaster.ray);
+   if(port)return port;
+ }
+ if(hit.station==='lamp')return '工作台灯 · 点击开关';
+ return names[hit.station]?`${names[hit.station]} · 点击靠近`:'';
+}
+let pendingHover=null;
+let hoverTarget=null;
+const noHit={intersectObjects:()=>[]};
+function clearPointer(){
+ if(down?.device)devices?.cancel();
+ down=null;pendingHover=null;moving=false;keys.clear();hoverTarget=null;hoverControl=null;
+ devices?.hover(null);leads?.hover(noHit);showTip('');
+ canvas.style.cursor='default';redraw();
+}
+function updateHover(){
+ if(!pendingHover)return;
+ setRay(pendingHover);
+ pendingHover=null;
+ if(leads?.held){showTip(describe({}));return;}
+ const hit=hitScene();
+ hoverControl=hit.type==='device'?hit.target:null;
+ const id=hoverControl?.key ?? (hit.type==='lead'?hit.id:null);
+ if(id!==hoverTarget){
+   hoverTarget=id;devices?.hover(hoverControl);
+   leads?.hover(hit.type==='lead'?raycaster:noHit);
+   redraw();
+ }
+ canvas.style.cursor=(id||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp'||hardware?.chipHolder?.describe(raycaster.ray))?'pointer':'default';
+ showTip(describe(hit));
+}
+canvas.addEventListener('contextmenu',event=>event.preventDefault());
+canvas.addEventListener('pointerdown',event=>{
+ if(!playing || !leads || event.button!==0)return;
+ if(guide?.demoLocked)return;
+ feedback.unlock();setRay(event);
+ const hit=event.button===0 && !leads.held ? hitScene():null;
+ down={x:event.clientX,y:event.clientY,button:event.button,hit,device:hit?.type==='device'?hit.target:null};
+ pendingHover=null;
+ lastX=event.clientX;lastY=event.clientY;moving=false;
+ canvas.setPointerCapture(event.pointerId);
+ if(down.device){devices.press(down.device);redraw();}
+});
+canvas.addEventListener('pointermove',event=>{
+ if(!playing||!leads)return;
+ const dx=event.clientX-lastX,dy=event.clientY-lastY;
+ lastX=event.clientX;lastY=event.clientY;
+ if(down){
+   if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
+   if(moving){
+     if(down.device){devices.drag(down.device,dx,dy);redraw();return;}
+     if(down.hit?.type!=='lead'){rotate(dx,dy);setRay(event);return;}
+   }
+ }
+ pendingHover=event;
+});
+canvas.addEventListener('pointerup',event=>{
+ if(!down)return;
+ const pressed=down;
+ down=null;redraw();setRay(event);
+ if(pressed.button!==event.button)return;
+ if(pressed.device && moving){devices.release(pressed.device);return;}
+ if(moving)return;
+ if(!leads.held&&hardware?.chipHolder?.press(raycaster.ray)){redraw();return;}
+ if(leads.held){
+   const hit=hitScene();
+   if(!hit.sceneHit||['board','bench'].includes(hit.sceneStation)){
+     leads.press(raycaster);
+   } else show('请移到实验板上的测点',2000);
+   return;
+ }
+ const hit=hitScene();
+ if(pressed.device){
+   if(hit.type==='device'&&hit.target.key===pressed.device.key)devices.release(pressed.device);
+   else devices.cancel();
+ } else if(pressed.hit?.type==='report'&&hit.type==='report'){
+   report.open();
+ } else if(pressed.hit?.type==='research'&&hit.type==='research')research.press(hit.target,hit.intersection);
+ else if(pressed.hit?.type==='lead'&&hit.type==='lead'&&pressed.hit.id===hit.id){
+   leads.press(raycaster);
+   show('移动导线到测点，点击连接',2200);
+ }else if(pressed.hit?.type==='scene'&&hit.type==='scene'&&pressed.hit.station===hit.station){
+   if(hit.station==='board'&&focused==='board'&&hardware?.patch?.(raycaster.ray)){refresh();return;}
+   if(hit.station==='lamp')toggleLamp();else focusStation(hit.station);
+ }
+ pendingHover=event;
+});
+canvas.addEventListener('pointercancel',clearPointer);
+canvas.addEventListener('lostpointercapture',()=>{if(down)clearPointer();});
+canvas.addEventListener('pointerleave',()=>{if(!down)clearPointer();});
+window.addEventListener('blur',clearPointer);
+canvas.addEventListener('webglcontextlost',event=>{
+ event.preventDefault();
+ error.textContent='显卡渲染连接中断，正在等待浏览器恢复。';
+ if(startupCheck)document.title='实验 '+course.id+' 显卡连接中断 · '+adapter;
+});
+canvas.addEventListener('webglcontextrestored',()=>{error.textContent='';renderer.shadowMap.needsUpdate=true;redraw();});
+canvas.addEventListener('wheel',event=>{
+  event.preventDefault();
+  if(!playing||document.querySelector('dialog[open]'))return;
+  stopTravel();
+  setRay(event);
+  const scale=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
+  const wheel=THREE.MathUtils.clamp(event.deltaY*scale,-240,240);
+  const magnification=Math.exp(wheel*.00125);
+  const halfAngle=Math.atan(Math.tan(THREE.MathUtils.degToRad(goalFov/2))*magnification);
+  const next=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(halfAngle)*2,10,65);
+  if(Math.abs(next-goalFov)<.001)return;
+  goalFov=next;
+  redraw();
+},{passive:false});
+window.addEventListener('keydown',event=>{
+  if(!playing||document.querySelector('dialog[open]')||event.target.matches?.('input,textarea,select'))return;
+  const key=event.key.toLowerCase();
+  if(guide?.demoLocked){
+    if(key==='escape'){event.preventDefault();guide.stopDemo();goHome();}
+    return;
+  }
+  if(!event.repeat&&key==='j'){report?.open();return;}
+  if(!event.repeat&&key==='t'){openTask?.();return;}
+  if(key==='escape'){
+    event.preventDefault();leads?.cancel();hardware?.chipHolder?.cancel();hardware?.cancelPatch?.();
+    research?.close();goHome();showTip('');return;
+  }
+  if(event.target.closest?.('.lab-guide'))return;
+  updateHover();keys.add(key);
+  if(key==='m'&&!event.repeat)show(feedback.muted?'声音已关闭':'声音已开启',1600);
+  if(hoverControl&&['arrowup','arrowright','arrowdown','arrowleft'].includes(key)){
+    event.preventDefault();devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1);
+  }
+  if(key==='r'&&!event.repeat&&hardware?.chipHolder?.rotate())redraw();
+  if(key==='home'&&!event.repeat){event.preventDefault();goHome();}
+});
+window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);redraw()});
+
+const loader=new GLTFLoader();
+let workbenchPromise, roomPromise, caseModel, positive, negative;
+const courseNavigation=document.getElementById('course-nav');
+
+function releaseLesson(root,disposers,asset){
+  root.removeFromParent();
+  const meshesToRelease=new Set(),geometries=new Set(),materials=new Set(),textures=new Set();
+  root.traverse(node=>{
+    if(!node.isMesh)return;
+    meshesToRelease.add(node);
+    geometries.add(node.geometry);
+    for(const material of Array.isArray(node.material)?node.material:[node.material])materials.add(material);
+  });
+  for(const geometry of geometries)if(!asset?.sharedGeometries.has(geometry))geometry.dispose();
+  for(const material of materials){
+    if(asset?.sharedMaterials.has(material))continue;
+    for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+    material.dispose();
+  }
+  for(const texture of textures){
+    texture.dispose();
+    if(typeof ImageBitmap!=='undefined'&&texture.image instanceof ImageBitmap)texture.image.close();
+  }
+  for(const dispose of disposers)dispose();
+  for(const [station,meshes] of stationMeshes){
+    const remaining=meshes.filter(mesh=>!meshesToRelease.has(mesh));
+    if(remaining.length)stationMeshes.set(station,remaining);
+    else stationMeshes.delete(station);
+  }
+  renderer.renderLists.dispose();
+}
+
+let instruments;
+async function prepareWorkbench(){
+  const [{scene:bench},nextInstruments]=await Promise.all([
+    loader.loadAsync('game/assets/bench.glb'),loadInstruments(loader)
+  ]);
+  instruments=nextInstruments;
+  const groups=new Map();
+  model=bench;
+  for(const part of [...bench.children]){
+    const name=stationOf(part);
+    if(instruments[name]){part.removeFromParent();continue;}
+    if(name==='board'){
+      if(part.name==='board_body'){
+        caseModel=new THREE.Group();
+        part.traverse(node=>{
+          if(node.isMesh&&/Textured case|Satin aluminium/.test(node.material.name))caseModel.add(node.clone());
+        });
+      }
+      part.removeFromParent();continue;
+    }
+    const pose=modelPlacement(name);
+    if(!pose){part.traverse(node=>{if(node.isMesh)node.receiveShadow=true;});continue;}
+    let group=groups.get(name);
+    if(!group){
+      group=new THREE.Group();
+      group.name=name+' workbench station';
+      group.position.fromArray(pose.origin);
+      group.rotation.z=pose.rotation;
+      groups.set(name,group);
+      bench.add(group);
+    }
+    group.add(part);
+  }
+  positive=groups.get('psu');
+  negative=positive.clone(true);
+  const pose=modelPlacement('negPsu');
+  negative.position.fromArray(pose.origin);negative.rotation.z=pose.rotation;
+  negative.name='negative workbench station';
+  negative.traverse(node=>{
+    if(node.userData.station==='psu')node.userData.station='negPsu';
+    if(node.userData.gameKey==='voltage')node.userData.gameKey='negativeVoltage';
+    if(node.userData.gameKey==='psuOn')node.userData.gameKey='negOn';
+  });
+  bench.add(negative);
+  for(const {group} of Object.values(instruments)){
+    bench.add(group);
+    registerVisual(group,true);
+  }
+  for(const group of groups.values())registerVisual(group,true);
+  registerVisual(negative,true);
+  scene.add(bench);
+}
+
+async function prepareRoom(){
+  try{
+    const room=await loadRoom(loader);
+    for(const part of [...model.children])if(roomParts.has(stationOf(part)))part.removeFromParent();
+    scene.add(room);registerVisual(room,false);roomReady=true;redraw();
+    await loadDressing(loader,prop=>{
+      model.add(prop);registerVisual(prop,prop.userData.station==='lamp');
+      if(prop.userData.station==='lamp')renderer.shadowMap.needsUpdate=true;
+      redraw();
+    });
+  }catch(error){console.warn('教室陈设加载失败',error);}
+  dressingDone=true;
+}
+
+export function pause(){
+  playing=false;
+  guide?.stopDemo?.();
+  guide?.setActive(false);
+  clearPointer();
+  leads?.cancel();
+  hardware?.chipHolder?.cancel();
+}
+
+export async function enter(nextCourse){
+  if(transitioning)throw new Error('上一课正在加载');
+  if(gl.isContextLost())throw new Error('显卡连接尚未恢复，请稍候重试。');
+  if(lessonRoot&&nextCourse.id===course.id&&nextCourse.mode===course.mode&&nextCourse.guided===course.guided){
+    benchPainted=false;playing=true;guide?.setActive(true);redraw();return;
+  }
+  transitioning=true;
+  const nextRoot=new THREE.Group();
+  nextRoot.name='当前实验 · '+nextCourse.id;
+  const nextDisposers=[];
+  const nextState=Object.assign(BenchSim.initial(),{
+    scopeRunning:true,ch1On:true,ch2On:true,timebase:.0002,scale1:.01,scale2:.5,
+    negativeVoltage:12,negOn:false,meterRange:6,tail:'resistor',balance:0,
+    bias:50000,load:2400,loop:true,feedback:.5,K1:false,K2:false,patches:{}
+  });
+  if(nextCourse.id==='01')nextState.vpp=2.263;
+  if(nextCourse.id==='09')nextState.vpp=1;
+  if(nextCourse.dual)Object.assign(nextState.leads,{negMinus:null,negCommon:null});
+  if(nextCourse.meter)Object.assign(nextState.leads,{meterTip:null,meterGnd:null});
+  let nextHardware;
+  try {
+    if(!workbenchPromise)workbenchPromise=prepareWorkbench().catch(error=>{workbenchPromise=null;throw error;});
+    const [,documents]=await Promise.all([workbenchPromise,loadCourseDocuments(nextCourse.id)]);
+    const notify=message=>{feedback.play('button');show(message,2800);if(hardware===nextHardware&&hardware)refresh();};
+    const args={loader,root:nextRoot,course:nextCourse,caseModel,state:nextState,notify,redraw,
+      sound:kind=>feedback.play(kind),
+      onReading:()=>{if(hardware===nextHardware&&hardware)refresh();}};
+    nextHardware=await (nextCourse.mode==='case'?loadRealCase:loadBoard)(args);
+    const updateMeter=await loadAcMeter({...args,controls:nextHardware.controls,sockets:nextHardware.sockets});
+    nextHardware.meterFace=updateMeter.face;
+    const updateHardware=nextHardware.update?.bind(nextHardware);
+    nextHardware.update=result=>{ updateHardware?.(result); updateMeter(result); };
+    nextRoot.updateMatrixWorld(true);
+    const boardBounds=new THREE.Box3().setFromObject(nextHardware.board);
+    boardBounds.surface=nextHardware.surface??(nextCourse.id==='05'?5.8:2.1);
+    boardBounds.supports=nextHardware.supports;
+    const nextReport=createOriginalReport({scene:nextRoot,course:nextCourse,redraw,documents,onSave:()=>guide?.reportChanged?.()});
+    nextDisposers.push(nextReport.dispose);
+    const nextTask=createOriginalHandout(nextCourse,documents);
+    const handout=createHandoutOnStand(nextRoot,nextCourse);
+    nextDisposers.push(nextTask.dispose);
+    nextTask.onEscape(()=>goHome());
+    nextReport.open.onEscape(()=>goHome());
+    const nextDevices=createDevices({scene:nextRoot,controlSource:model,state:nextState,course:nextCourse,extraControls:nextHardware.controls,instruments,
+      onChange:()=>{feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();}});
+    const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets},
+
+      onInteraction:()=>guide?.refresh?.(),
+      onConnect:(id,point)=>{
+        feedback.play(point===null?'unplug':'insert');
+        state.leads[id]=point;
+        guide?.connected?.(id,point);
+        refresh();
+      }});
+
+    clearPointer();
+    if(lessonRoot)releaseLesson(lessonRoot,lessonDisposers,hardware);
+    guide=null;
+    lessonRoot=nextRoot;lessonDisposers=nextDisposers;
+    hardware=nextHardware;course=nextCourse;state=nextState;
+    devices=nextDevices;leads=nextLeads;report=nextReport;openTask=nextTask;
+    lessonDisposers.push(hardware.dispose);
+    positive.visible=course.id!=='01';negative.visible=!!course.dual;
+    scene.add(lessonRoot);
+    registerVisual(lessonRoot,true);
+    if(course.guided){
+      guide=prepareGuide(handout);
+      const thisGuide=guide;
+      nextTask.onClose(()=>thisGuide.taskRead?.());
+      lessonDisposers.push(thisGuide.dispose);
+      guide.setActive(true);
+    }
+    error.replaceChildren();
+    goHome(true);
+    circuitKey=null;result=null;
+    refresh();
+    renderer.shadowMap.needsUpdate=true;
+    benchPainted=false;
+    playing=true;
+    courseNavigation.querySelector('span').textContent=(course.guided?'蓝箱 · 引导模式':course.mode==='case'?'真实实验箱 · 自由模式':'教学实训板')+' · 实验 '+course.id+' · '+course.title;
+    show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
+    if(!roomPromise)roomPromise=new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,200))).then(prepareRoom);
+    const activeRoot=lessonRoot, activeHardware=hardware;
+    void roomPromise.then(()=>{
+      if(activeRoot!==lessonRoot)return;
+      return loadLessonDressing(loader,prop=>{
+        if(activeRoot!==lessonRoot){
+          releaseLesson(prop,[],null);
+          return;
+        }
+        activeRoot.add(prop);registerVisual(prop,false);redraw();
+      },nextCourse);
+    }).catch(error=>console.warn('实验陈设加载失败',error));
+  }catch(error){
+    releaseLesson(nextRoot,nextDisposers,nextHardware);
+    nextHardware?.dispose();
+    throw error;
+  }finally{transitioning=false;}
+}
+
+
+function prepareGuide(handout){
+  const ports=new Map(hardware.targets.map(port=>[port.id,port]));
+  const bounds=new THREE.Box3(),cueRay=new THREE.Raycaster(),direction=new THREE.Vector3();
+  let traceTimer;
+  const stationPoint=station=>{
+    const meshes=stationMeshes.get(station);
+    if(!meshes?.length)return null;
+    bounds.makeEmpty();
+    for(const mesh of meshes)if(isVisible(mesh))bounds.expandByObject(mesh);
+    return bounds.getCenter(new THREE.Vector3());
+  };
+  const assist=course.id==='09'&&hardware.setPatch?{
+    snapshot:()=>({state:structuredClone(state),caseState:hardware.snapshotCase(),device:devices.snapshotGuide(),focused}),
+    restore(saved,restoreView=false){
+      clearPointer();keys.clear();
+      leads.cancel();
+      Object.assign(state,structuredClone(saved.state),{realCaseRevision:state.realCaseRevision});
+      for(const [id,port] of Object.entries(state.leads))leads.setConnection(id,port,false);
+      devices.restoreGuide(saved.device);
+      hardware.restoreCase(saved.caseState);
+      refresh();
+      if(restoreView){
+        if(saved.focused==='record')focusReport();
+        else if(saved.focused)focusStation(saved.focused);
+        else goHome();
+      }
+    },
+    get busy(){return leads.connecting;},
+    get ready(){return hardware.solverReady!==false;},
+    get casePower(){return hardware.powered;},
+    apply(command,ref){
+      if(ref?.station&&['board','dmm','psu','gen','scope','millivolt'].includes(ref.station)&&focused!==ref.station)focusStation(ref.station);
+      switch(command.type){
+        case 'lead':return leads.setConnection(command.id,command.port);
+        case 'patch':return hardware.setPatch(command.a,command.b,command.connected);
+        case 'casePower':return hardware.setPower(command.enabled);
+        case 'setting':return devices.setForGuide(command.key,command.value);
+        case 'adjust':return devices.step(command.key,command.direction??1);
+        case 'device':return devices.step(command.key,command.direction??1);
+        default:return false;
+      }
+    }
+  }:null;
+  const assistant=createGuide({
+    camera,canvas,report,task:()=>openTask(),assist,
+    lesson:course.id==='01'?undefined:createCourseGuide(course),
+    read:()=>({state,result,casePower:hardware.powered,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
+      equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
+      portLabel:id=>ports.get(id)?.label??id}),
+    anchor:ref=>{
+      switch(ref.type){
+        case 'port':return ports.get(ref.id)?.pos;
+        case 'lead':return leads.leadPosition(ref.id);
+        case 'control':return devices.controls.get(ref.id)?.mesh.getWorldPosition(new THREE.Vector3());
+        case 'display':return scene.getObjectByName('live display '+ref.station)?.getWorldPosition(new THREE.Vector3())??stationPoint(ref.station);
+        case 'report':return report.surface.position;
+        case 'task':return handout.getWorldPosition(new THREE.Vector3());
+      }
+    },
+    visible:(point,ref)=>{
+      direction.copy(point).sub(camera.position);
+      cueRay.far=direction.length()-.55;
+      cueRay.set(camera.position,direction.normalize());
+      for(const [station,meshes] of stationMeshes){
+        if(station===ref.station||['task','manual','chalk'].includes(station))continue;
+        if(cueRay.intersectObjects(meshes,false).some(hit=>isVisible(hit.object)))return false;
+      }
+      return true;
+    },
+    focus:station=>station==='record'?focusReport():station==='home'?goHome():focusStation(station),
+    onTrace:id=>{
+      const lineSet=leads;
+      clearTimeout(traceTimer);
+      lineSet.trace(id);redraw();
+      traceTimer=setTimeout(()=>{lineSet.trace(null);redraw();},1750);
+    }
+  });
+  const dispose=assistant.dispose;
+  assistant.dispose=()=>{clearTimeout(traceTimer);dispose();};
+  return assistant;
+}
+
+function moveWithKeys(dt){
+  const horizontal=Number(keys.has('d'))-Number(keys.has('a'));
+  const depth=Number(keys.has('w'))-Number(keys.has('s'));
+  if(!horizontal&&!depth)return false;
+  stopTravel();
+  const yaw=Math.atan2(target.x-camera.position.x,target.y-camera.position.y);
+  const speed=27*dt/Math.hypot(horizontal,depth);
+  const {x,y,z}=camera.position;
+  const nextX=THREE.MathUtils.clamp(x+speed*(Math.cos(yaw)*horizontal+Math.sin(yaw)*depth),-82,82);
+  const nextY=THREE.MathUtils.clamp(y+speed*(-Math.sin(yaw)*horizontal+Math.cos(yaw)*depth),-120,26);
+  const support=hardware?.supports?.[0];
+  if(support&&z<support.z+2&&Math.abs(nextX-support.x)<support.width/2+1&&Math.abs(nextY-support.y)<support.depth/2+1)return false;
+  target.x+=nextX-x;target.y+=nextY-y;
+  camera.position.set(nextX,nextY,z);
+  goalPos.copy(camera.position);goalTarget.copy(target);
+  return nextX!==x||nextY!==y;
+}
+
+function updateCamera(dt){
+  let changed=moveWithKeys(dt);
+  if(travel){
+    if(travel(dt,camera,target))travel=null;
+    placeCamera();
+    return true;
+  }
+  if(Math.abs(goalFov-camera.fov)>.001){
+    camera.fov=THREE.MathUtils.lerp(camera.fov,goalFov,reducedMotion.matches?1:1-Math.exp(-dt*17));
+    if(Math.abs(goalFov-camera.fov)<.02)camera.fov=goalFov;
+    camera.updateProjectionMatrix();
+    changed=true;
+  }
+  if(changed)placeCamera();
+  return changed;
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.067);
+ if(!playing||gl.isContextLost())return;
+ const movingView=updateCamera(dt);
+ if(hardware?.tick?.(dt))redraw();
+ if(movingView&&!down)pendingHover={clientX:mouseX,clientY:mouseY};
+ updateHover();
+ const tool=hardware?.chipHolder;
+ if(tool?.active){
+   raycaster.setFromCamera(pointer,camera);
+   if(tool.update(dt,raycaster.ray))redraw();
+ }
+ const movingLead=leads?.moving;
+ if(!frameDirty&&!movingView&&!movingLead){
+   guide?.frame?.(performance.now());
+   return;
+ }
+ raycaster.setFromCamera(pointer,camera);
+ if(movingLead)leads.update(dt,raycaster);
+ guide?.frame?.(performance.now(),true);
+ renderer.render(scene,camera);
+ if(!benchPainted&&leads&&renderer.info.render.calls>0&&!gl.isContextLost()){
+   benchPainted=true;
+   window.dispatchEvent(new CustomEvent('benchpainted',{detail:course.id}));
+   if(startupCheck)document.title='实验 '+course.id+(course.mode==='case'?' 实验箱':'')+' 已出图 · '+adapter;
+ }
+ frameDirty=false;
+}
+animate();
+
+window.BenchGame={adapter,
+  get course(){return course},get state(){return state},get ready(){return playing&&benchPainted},
+  get roomReady(){return roomReady},get dressingDone(){return dressingDone},
+  get renderInfo(){return renderer.info.render},get gpuMemory(){return {...renderer.info.memory}},
+  get focused(){return focused},get settled(){return !travel&&Math.abs(camera.fov-goalFov)<.02},
+  refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,
+  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide}};

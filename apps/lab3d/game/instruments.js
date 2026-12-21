@@ -1,0 +1,168 @@
+import * as THREE from 'three';
+import {stationAngle,worldPoint} from './layout.js';
+
+// Model coordinates are metre-scale Blender geometry with the origin at the front of the case.
+const models={
+  scope:{model:'GDS-1102A-U',front:[28,13.57,0],width:31,height:14.2,depth:11.5,rise:8},
+  gen:{model:'AFG-2005',front:[-3,9.8,0],width:26.6,height:10.7,depth:28.2,rise:9}
+};
+
+export function instrumentFace(station){
+  const spec=models[station];
+  return {center:[spec.front[0],spec.front[1],spec.height/2],width:spec.width,height:spec.height,angle:0,rise:spec.rise};
+}
+
+export async function loadInstruments(loader){
+  return Object.fromEntries(await Promise.all(Object.entries(models).map(async ([station,spec])=>{
+    const {scene:asset}=await loader.loadAsync('game/assets/instruments/'+spec.model+'.glb');
+    const group=new THREE.Group();
+    group.name=spec.model;
+    group.userData.station=station;
+    group.position.fromArray(worldPoint(station,spec.front));
+    group.rotation.z=stationAngle(station);
+    asset.rotation.x=Math.PI/2;
+    asset.scale.setScalar(100);
+    group.add(asset);
+    asset.traverse(o=>{if(o.isMesh)o.userData.instrumentVisual=true;});
+
+    // Pick the cabinet by its coarse envelope. The face controls have separate pick surfaces.
+    const pick=new THREE.Mesh(new THREE.BoxGeometry(spec.width,spec.depth,spec.height),
+      new THREE.MeshBasicMaterial({visible:false}));
+    pick.name=spec.model+' housing pick';
+    pick.userData.pickOnly=true;
+    pick.position.set(0,spec.depth/2,spec.height/2);
+    group.add(pick);
+    group.updateMatrixWorld(true);
+
+    let lcd;
+    const controls=new Map(),sockets={};
+    const direction=new THREE.Vector3(0,-1,0).applyAxisAngle(new THREE.Vector3(0,0,1),group.rotation.z);
+    const toLocal=group.matrixWorld.clone().invert();
+    asset.traverse(o=>{
+      if(o.userData.lcd)lcd={
+        position:o.getWorldPosition(new THREE.Vector3()),
+        width:o.userData.widthCm,height:o.userData.heightCm
+      };
+      if(o.userData.socketKey)sockets[o.userData.socketKey]={
+        position:o.getWorldPosition(new THREE.Vector3()),direction:direction.clone(),kind:'bnc'
+      };
+      if(o.userData.instrumentControl){
+        const geometryBounds=new THREE.Box3();
+        o.traverse(part=>{
+          if(!part.isMesh)return;
+          part.geometry.computeBoundingBox();
+          geometryBounds.union(part.geometry.boundingBox.clone().applyMatrix4(toLocal.clone().multiply(part.matrixWorld)));
+        });
+        const size=geometryBounds.getSize(new THREE.Vector3());
+        const position=geometryBounds.getCenter(new THREE.Vector3());
+        position.y=geometryBounds.min.y-.035;
+        group.localToWorld(position);
+        controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1});
+      }
+    });
+    if(!lcd || !controls.size || Object.keys(sockets).length!==(station==='scope'?2:1)){
+      throw new Error(spec.model+' 模型缺少屏幕、操作控件或接线口。');
+    }
+    return [station,{group,lcd,controls,sockets}];
+  })));
+}
+
+const waves={
+  sine:[[0,0],[.15,-.75],[.30,-1],[.50,0],[.70,1],[.85,.75],[1,0]],
+  square:[[0,.8],[0,-.8],[.5,-.8],[.5,.8],[1,.8]],
+  ramp:[[0,.85],[1,-.85],[1,.85]],
+  pulse:[[0,.8],[.2,.8],[.2,-.8],[.55,-.8],[.55,.8],[1,.8]]
+};
+export const waveforms=Object.keys(waves);
+
+export function drawGenerator(c,state,{selected,entry,digit}){
+  const ink='#9de1c9', muted='#559386';
+  c.fillStyle='#101f24';c.fillRect(0,0,640,480);
+  c.strokeStyle=ink;c.lineWidth=3;c.beginPath();
+  const wave=waves[state.waveform]??waves.sine;
+  wave.forEach(([x,y],i)=>{
+    if(i)c.lineTo(56+x*58,58+y*14);
+    else c.moveTo(56+x*58,58+y*14);
+  });
+  c.stroke();
+  c.textAlign='right';c.font='20px Consolas, monospace';c.fillStyle=state.genOn?ink:muted;
+  c.fillText(state.genOn?'OUTPUT':'OUTPUT OFF',596,64);
+  c.textAlign='left';
+  function field(x,y,w,h,label,value,unit,active,large=false){
+    c.strokeStyle=active?ink:muted;c.lineWidth=2;c.strokeRect(x,y,w,h);
+    c.fillStyle=active?ink:muted;c.font='18px Consolas, monospace';c.fillText(label,x+13,y+h-13);
+    c.font=(large?'58':'43')+'px Consolas, monospace';c.textAlign='right';
+    const right=x+w-(large?100:59),baseline=y+(large?75:63);
+    c.fillText(value,right,baseline,w-(large?118:71));
+    if(active&&digit!==null&&!entry){
+      const parts=value.split('.');
+      const characters=[...value].map((ch,i)=>ch!=='.'&&(parts[0].length-(i<parts[0].length?i+1:i))===digit?i:-1);
+      const index=characters.find(i=>i>=0);
+      if(index>=0){
+        const a=right-c.measureText(value.slice(index)).width,b=right-c.measureText(value.slice(index+1)).width;
+        c.fillRect(a,baseline+6,b-a,3);
+      }
+    }
+    c.font='23px Consolas, monospace';c.fillText(unit,x+w-14,y+h-13);
+    c.textAlign='left';
+  }
+  field(39,93,562,133,'FREQ',selected==='frequency'&&entry?entry:Number(state.frequency).toFixed(1),'Hz',selected==='frequency',true);
+  field(39,248,274,122,'AMPL',selected==='vpp'&&entry?entry:Number(state.vpp).toFixed(3),'Vpp',selected==='vpp');
+  field(327,248,274,122,'OFST','0.00','V',false);
+}
+
+export function drawScope(c,state,reading,course,fault){
+  const left=30,top=38,width=474,height=386,dx=width/10,dy=height/8;
+  c.fillStyle='#111e35';c.fillRect(0,0,640,480);
+  c.fillStyle='#263c61';c.fillRect(516,0,124,480);c.fillRect(0,432,516,48);
+  c.save();c.strokeStyle='#617095';c.lineWidth=1;c.setLineDash([1,4]);c.beginPath();
+  for(let i=0;i<=10;i++){c.moveTo(left+dx*i,top);c.lineTo(left+dx*i,top+height);}
+  for(let i=0;i<=8;i++){c.moveTo(left,top+dy*i);c.lineTo(left+width,top+dy*i);}
+  c.stroke();c.restore();
+  function text(t,x,y,color='#d0ddf6',size=19){
+    c.fillStyle=color;c.font=size+'px Consolas, monospace';c.fillText(t,x,y);
+  }
+  function trace(channel,color){
+    const values=reading?.['ch'+channel],scale=state['scale'+channel];
+    if(!state['ch'+channel+'On']||!values?.length||!reading?.time?.length)return;
+    const end=reading.time.at(-1);
+    if(end<=0)return;
+    c.save();c.beginPath();c.rect(left,top,width,height);c.clip();
+    c.strokeStyle=color;c.lineWidth=2;c.beginPath();
+    for(let x=0;x<=width;x++){
+      let t=x/width*state.timebase*10;
+      if(t>end&&course.id==='02')break;
+      if(t>end)t%=end;
+      const index=Math.min(values.length-1,Math.round(t/end*(values.length-1)));
+      const y=top+height/2-(values[index]/scale+(state['pos'+channel]||0))*dy;
+      if(x)c.lineTo(left+x,y);else c.moveTo(left,y);
+    }
+    c.stroke();c.restore();
+  }
+  trace(1,'#ffdf67');trace(2,'#62d9ff');
+  text('GW INSTEK',20,25,'#a5b8d5',15);
+  text(state.scopeRunning?'Auto':'STOP',376,26,state.scopeRunning?'#9ad972':'#ffc064');
+  text('Measure',525,26);
+  if(fault){
+    c.fillStyle='#2d2735';c.fillRect(144,390,238,30);
+    text('CHECK CONNECTION',164,412,'#ffaaa1');
+  }
+  const hz=state.ch1On&&reading?.vpp1>0?reading.frequency:null;
+  let rms=null;
+  if(hz&&reading.ch1?.length>1){
+    const samples=reading.ch1.slice(0,-1);
+    rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);
+  }
+  const values=[['CH1 Vpp',state.ch1On?reading?.vpp1:null,'#ffdf67','V',3],
+    ['CH2 Vpp',state.ch2On?reading?.vpp2:null,'#62d9ff','V',3],
+    ['Freq',hz,'#d0ddf6','Hz',1],['Period',hz?1e6/hz:null,'#d0ddf6','µs',1],['CH1 RMS',rms,'#ffdf67','V',3]];
+  values.forEach(([label,value,color,unit,digits],i)=>{
+    const y=40+70*i;
+    c.strokeStyle='#45618c';c.strokeRect(520,y,116,66);
+    text(label,529,y+23,color,16);
+    text(value==null?'—':value.toFixed(digits)+unit,529,y+52,color,16);
+  });
+  text('1 '+state.scale1+'V',15,458,'#ffdf67');
+  text('2 '+state.scale2+'V',172,458,'#62d9ff');
+  text('M '+(state.timebase*1000)+'ms',326,458);
+}
