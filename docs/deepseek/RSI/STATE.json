@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "lane": "qa",
   "role": "Lane 7 独立验收 / RSI",
-  "updatedAt": "2026-12-22T03:40:00+08:00",
-  "phase": "Wave 6 · 云端诊断 E2E 修复：T5-APP-12 芯片 pressDown 保留 held/eject 可用、T5-APP-13 芯片事件驱动 scheduleSolve、T5-APP-14 renderOnce→rig.snap+斜前方机位、T5-UI-12 顶栏三模式入口+自动演示+02 UCE 走自动演示上电（commit f2e63e1）；本地 tsc 0 / ui 49/49 / node --check 0 / mock 0；待云端最终 E2E",
+  "updatedAt": "2026-12-22T04:32:00+08:00",
+  "phase": "DONE · 最终验收通过：E2E ok=true（smoke 5/5、chipFlow 15/15、layout 11/11、uce pass、pageErrors/requestFailed/badResponses=0）、sim 69/69、ui 49/49、props 0/0、build exit 0",
   "productPositioning": "真实大学实验课课前云端预习模拟；非游戏化通关；以学生能否独立照标准流程完成、操作是否与线下实验室一致为核心验收口径。",
   "resourcePolicy": "本地 Windows 只写文档/脚本；禁用 Blender/渲染、Playwright/Edge/Chrome 自动化、E2E、截图、全量构建、dev/preview；重验证在云主机由 MainAgent 统一打包执行（见 RESOURCE_POLICY.md）。",
   "lanes": {
@@ -234,5 +234,7 @@
     "Lane 2/3/4/6 按 L7-019/028/029/032 修复后，MainAgent 按 CLOUD_VERIFY §4.8 顺序重跑 V1–V7；L7-030/031 随重跑一并复验 404=0，回传 cloud-runs/<日期>/。",
     "云端结果回来后：fail 项回写 ISSUES 证据；pending 项注明阻塞依赖；verified 项核对云端日志。",
     "Lane 5 放行后重渲 L7-024 数电板书；Lane 2 跟踪 L7-025 模型局限。"
-  ]
+  ],
+  "status": "DONE",
+  "finalAcceptance": "最终提交 56e366e 已推送 deepseek/lab-rewrite；证据 docs/deepseek/qa/cloud-runs/2026-12-22/；报告 docs/deepseek/team/FINAL_ACCEPTANCE.md；main 未动。"
 }

@@ -1,8 +1,9 @@
 # 团队状态看板（TEAM_STATE.md）
 
-> 维护者：Chief（总组织者 `o_000oiwQChBT`）· 最后更新：2026-12-22（轻量重启 · Wave 3）
+> 维护者：Chief（总组织者 `o_000oiwQChBT`）· 最后更新：2026-12-22（最终验收 · **STATUS: DONE**）
 > 仓库：`G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab` · 分支：`deepseek/lab-rewrite`（工作树，未提交）
 > **运行模式：轻量本地 + 云端验证**（见 `docs/deepseek/team/RESOURCE_POLICY.md`，强制）。
+> **STATUS: DONE** — 全部完成标准已满足，最终验收报告见 [`FINAL_ACCEPTANCE.md`](FINAL_ACCEPTANCE.md)，云端证据见 `../qa/cloud-runs/2026-12-22/`；持续任务已停止。
 
 ## 0. 当前运行模式（2026-12-22 轻量重启 · v2：本地显卡解禁，受控重启 Blender）
 
@@ -197,3 +198,13 @@
   - Lane 5：`tools/preview-lab-next.ps1`/`.sh`、`tools/check-lab-next.ps1`、`tools/README.md`、`apps/lab-next/README.md`（ps1 语法 0 错；未起服务/未实跑构建）。
 - **本地最终门禁（Chief 串行实跑）**：tsc exit 0；ui **49/49 pass**；sim **67/67 pass**；build-validate exit 0（missing=0）；validate-props 对齐；`validate_props_wave5.mjs` 18/18 PASS；`node --check run-e2e.mjs` exit 0；`_mock-api-check.mjs` PASS。
 - **待云端**：以新 HEAD（`7e85ba5` 后）pull 复跑全套 —— 期望 sim 67/67、ui 49/49、build exit 0、E2E smoke 5/5、layout **11/11**、chipFlow 14/14、uce pass、badResponses/404/pageErrors=0，`E2E_READY_TIMEOUT=240000`；回传 result.json 与 `shots/course-01.png` 复核新机位（凳子靠背应在左缘外）。FINAL_ACCEPTANCE §② G6–G10 与 §⑥ 待回填。
+
+## 8.5 最终验收 · DONE（2026-12-22 04:32 UTC+8）
+
+- **STATUS: DONE**；最终源码提交 `56e366e` 已推送 `origin/deepseek/lab-rewrite`（含 `d9126b6` 1366×768 hotfix）；`main` 基线 `9936f92` 未触碰。
+- **本轮修复（`56e366e`）**：① PSU 引线接入仿真（`adaptInput` 识别 `device:'psu'` 的 `+`/`GND`/`−`，`powered` 按 `node(pin)` 与 `negMinus/negCommon` 判定）；② `AutoDemoStep.leads` + 02/05/08/09 自动演示同步接好 PSU→KIT 引线，新增 `leads:changed` 事件刷新场景导线；③ 08 芯座 `chipStatus.UQ` 始终计算且 `ok` 与上电解耦，移除 `uA741` 占位；④ 1366×768 `#shell-hint top=276px` 避开 08 六行读数卡；⑤ 新增 `tests/sim/auto-power.test.ts`。
+- **云端最终门禁（`cloud-runs/2026-12-22/`，全部 exit 0）**：`check:analog` exit 0；sim **69/69**；props validate **missing=0/extra=0**；ui **49/49**；`npm run build` exit 0（index 6.03KB / css 7.94KB / js 820.68KB gzip 231.25KB）。
+- **云端最终 E2E（preview）**：`result.json` **`ok=true`、`failures=0`**——smoke **5/5**、chipFlow **15/15**、layout **11/11**（1600×1000 六轮 + 1366×768 五轮）、uce **pass**（B=2.468/C=8.089/E=1.807 → VCE=6.282 / VBE=0.661，powered=true）、pageErrors=0 / requestFailed=0 / badResponses=0；三模式按钮与自动演示 step2 上电断言全过。
+- **截图人工复核**：`shots/course-01.png`（HUD 实底清晰不重叠、工位完整）、`course-02-uce.png`（前两步打勾、正电源已上电）、`chip-01-inspect.png`（µA741CN 丝印/引脚特写）、`chip-07-reversed.png`（反插红色告警 + 恢复按钮）。
+- **最终验收文档**：`docs/deepseek/team/FINAL_ACCEPTANCE.md`（定稿报告）；`docs/deepseek/FINAL_ACCEPTANCE.md`（G1–G10、C1–C6 已回填，总体结论通过）。
+- **停止条件**：完成标准 8 项全部满足；按用户约定停止每小时持续任务（删除 cron `19216283933186`）。

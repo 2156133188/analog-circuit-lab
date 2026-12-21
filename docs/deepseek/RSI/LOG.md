@@ -391,3 +391,11 @@ P0×4（L7-001/002/003/004）、P1×7（L7-005…011）、P2×4（L7-012…015�
 - 谓词端子对端 device/terminal 绑定、信号源/通道/开关在 BenchState 的确切键名以 Lane 3 装配快照与 Lane 6 props.json 为准；当前缺字段按未满足。
 
 - 2026-12-22 Wave6 诊断 E2E 修复（f2e63e1）：芯片 pressDown 保留 held 置 phase=seated（eject/swap/cancel 恢复）+ 去 pressDown returnSeat 保特写；SceneApp chipEvents 触发 scheduleSolve（排除 chip:feedback）；renderOnce→rig.snap（147c1ba）+ 斜前方机位（7e85ba5）；顶栏三模式 #btn-mode-guide/free/auto + #shell-demo-label + UiController.setMode/demoPlay + bus ui:mode；run-e2e UCE 走自动演示轮询 powered===true，chipStep 轮询补 statusCode/okTrue；.shell-btn 去 blur 补 nowrap。本地 tsc 0 / ui 49/49 / node --check 0 / mock 0；待云端最终 E2E。
+
+## Round 6 · 最终验收 DONE（2026-12-22 04:32 UTC+8）
+
+- 提交 `56e366e`（PSU 引线接入仿真、02/05/08/09 自动演示上电、08 芯座状态始终回读、1366×768 提示条避让、`auto-power.test.ts`）已推送 `deepseek/lab-rewrite`。
+- 云端最终门禁：`check:analog` exit 0；sim 69/69；props missing=0/extra=0；ui 49/49；`npm run build` exit 0。
+- 云端最终 E2E（preview，`cloud-runs/2026-12-22/result.json`）：`ok=true`、`failures=0`，smoke 5/5、chipFlow 15/15、layout 11/11、uce pass（VCE 6.282 / VBE 0.661，powered=true）、pageErrors=0 / requestFailed=0 / badResponses=0。
+- 人工复核截图：course-01、course-02-uce、chip-01-inspect、chip-07-reversed 均通过。
+- 写定稿 `team/FINAL_ACCEPTANCE.md`，回填根 `FINAL_ACCEPTANCE.md`，`TEAM_STATE.md` 标记 STATUS: DONE；删除每小时持续任务。

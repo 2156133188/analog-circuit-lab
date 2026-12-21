@@ -1,9 +1,9 @@
 # FINAL_ACCEPTANCE · 最终验收清单（Lane 1 sop）
 
 > 适用范围：模拟电子技术实验室重写版 `apps/lab-next`（五课：01 常用电子仪器、02 单级共射放大、05 差分放大、08 运放线性应用、09 RC 正弦波振荡）。
-> 分支：`deepseek/lab-rewrite`；Wave 5 `a0f4632`（文档快照 `6e7dbe3`）；Wave 6 修复 `1ce984f`（暂停软件渲染/runner 修复）、`7e85ba5`（斜前方机位）及本轮收尾提交（见 `team/TEAM_STATE.md §8.4`）。
+> 分支：`deepseek/lab-rewrite`；Wave 5 `a0f4632`（文档快照 `6e7dbe3`）；Wave 6 修复 `1ce984f`（暂停软件渲染/runner 修复）、`7e85ba5`（斜前方机位）及 E2E 收口二 `56e366e`（含 `d9126b6` 1366×768 hotfix、PSU 引线/自动演示上电、08 芯座状态修复）；最终验收通过（见 `team/FINAL_ACCEPTANCE.md`）。
 > 验收纪律：未在云端真实日志/截图中看到的项一律标「待云端结果回填」，不记「已通过」；E2E 以 `docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/result.json` 为准，判读口径见 `qa/E2E_RESULT_RUBRIC.md`。
-> 本文档为模板 + 已填可确定部分；⑦ 签字栏留空待云端复验回填。
+> 最终验收已完成并回填；云端证据见 `qa/cloud-runs/2026-12-22/`，定稿报告见 `team/FINAL_ACCEPTANCE.md`。
 
 ## ① 交付物清单
 
@@ -26,16 +26,16 @@
 
 | # | 门禁 | 命令 | 期望 | 云端实跑 / 本地结果（Wave 6 收尾） | 证据/备注 |
 |---|---|---|---|---|---|
-| G1 | 旧版回归 | `npm run check:analog` | 01/02/05/08/09 全绿；09 对外报 Wien 标称 994.7/1071.3/703.4 Hz，不用旧 733.x 检测值判分 | **exit 0（云端已过 @6e7dbe3）** | 见 CLOUD_VERIFY §4.2 |
-| G2 | sim 测试 | `node apps/lab-next/tests/sim/build.mjs` → `node --test apps/lab-next/tests/sim/dist/*.test.js` | 全 pass；含 02 UCE/四档增益、09 标称频率/静态六格门、芯片故障码 | **本地 67/67 pass（Wave 6）；云端 65/65 @6e7dbe3 已过，待云端复跑 67** | golden 20 / golden-values 11 / chip 12 / client 6 / uce 3 / node-voltages 5 / reference-values 10 |
-| G3 | props ID 校验 | `node apps/lab-next/tests/sim/build-validate.mjs` → `node apps/lab-next/tests/sim/dist/validate-props.mjs`；`node art/props/tools/validate_props_wave5.mjs` | missing=0、extra-in-sim=0、五课 `kits[].components` 无缺口（或有白名单）；D14+E4 回归 PASS | **本地 missing=0 / extra=0；validate_props_wave5 18/18 PASS（Wave 6）；云端 0/0 @6e7dbe3** | 关联 L7-032 收口状态 |
-| G4 | ui 测试 | `node apps/lab-next/tests/ui/run-tests.mjs` | 五课 CourseSpec、评分、草稿往返全 pass | **本地 49/49 pass（Wave 6）；云端 46/46 @6e7dbe3 已过，待云端复跑 49** | 新增 02 四档/09 六格/反馈六格判分用例 |
-| G5 | 新应用构建 | `cd apps/lab-next && npm run build` | `tsc --noEmit` 0 错误 → `vite build` 产出 `dist/` | **云端 exit 0 @6e7dbe3；本地 tsc exit 0（Wave 6）**：vite 产物 810 KB（@6e7dbe3） | 关联 L7-019 收口；待 E2E 用 dist preview 复验 |
-| G6 | E2E smoke（五课直达） | `node apps/lab-next/tests/e2e/run-e2e.mjs --server preview` | `summary.smokeTotal=5`、`smokeFailed=0`；五课标题正确、ready 在加载完成后置 true、无超时 | **待云端结果回填**（Wave 6 已加 `setRenderPaused/renderOnce`、`loadGltf 30s`、HUD 去 backdrop-filter、斜前方机位） | 字段：`smoke[].courseId/topbar/ready/readyTimedOut/canvas/hint` |
-| G7 | E2E chipFlow（芯片 12 步 + 2 步恢复） | 同上 runner | `summary.chipSteps=14`、`chipFailed=0`；阶段/状态/旋转角/故障码断言通过 | **待云端结果回填** | 字段：`chipFlow[]`；规格见 rubric §4、CONTRACT §6.5.6 |
-| G8 | E2E layout（布局/可读性 **11 轮**） | 同上 runner | `summary.layoutTotal=11`、`layoutFailed=0`；不重叠/视口内/实底 alpha≥0.85（无 backdrop-filter）/WCAG≥4.5/按钮不换行不溢出/guide 可滚到底/读数卡行不溢出 | **待云端结果回填**（首轮云端暴露 `context.setViewportSize` 误用，已改 `page.setViewportSize` + finally 复位 + mock API 校验 PASS） | 1600×1000 五课 + chipFlow 开始前（6 轮）+ 1366×768 五课（5 轮）；截图 `shots/layout-*.png` |
-| G9 | E2E 02 UCE 真值判定 | 同上 runner | `summary.uce=pass`；VCE=C−E ∈ [5.5,6.5] V、VBE=B−E ∈ [0.55,0.75] V；缺键/缺读数 fail | **待云端结果回填** | 参考 bias=0.5：B≈2.464、C≈8.096、E≈1.803 → VCE≈6.293、VBE≈0.661 |
-| G10 | 控制台/网络采集 | 同上 runner | `pageErrors=0`、`requestFailed=0`、`badResponses=0`（404=0）；`navigatedAborted`（切课卸载 ERR_ABORTED）不计失败 | **待云端结果回填** | 关联 L7-031、L7-036；rubric §5 |
+| G1 | 旧版回归 | `npm run check:analog` | 01/02/05/08/09 全绿；09 对外报 Wien 标称 994.7/1071.3/703.4 Hz，不用旧 733.x 检测值判分 | **exit 0（云端最终轮 @56e366e 实跑）** | `qa/cloud-runs/2026-12-22/check-analog.log` |
+| G2 | sim 测试 | `node apps/lab-next/tests/sim/build.mjs` → `node --test apps/lab-next/tests/sim/dist/*.test.js` | 全 pass；含 02 UCE/四档增益、09 标称频率/静态六格门、芯片故障码 | **云端 69/69 pass（最终轮）** | `sim-tests.log`；新增 `auto-power.test.ts` 2 条覆盖 PSU 引线上电与 08 芯座状态 |
+| G3 | props ID 校验 | `node apps/lab-next/tests/sim/build-validate.mjs` → `node apps/lab-next/tests/sim/dist/validate-props.mjs`；`node art/props/tools/validate_props_wave5.mjs` | missing=0、extra-in-sim=0、五课 `kits[].components` 无缺口（或有白名单）；D14+E4 回归 PASS | **云端 missing=0 / extra=0（最终轮）；validate_props_wave5 18/18 PASS** | `validate-props.log` |
+| G4 | ui 测试 | `node apps/lab-next/tests/ui/run-tests.mjs` | 五课 CourseSpec、评分、草稿往返全 pass | **云端 49/49 pass（最终轮）** | `ui-tests.log` |
+| G5 | 新应用构建 | `cd apps/lab-next && npm run build` | `tsc --noEmit` 0 错误 → `vite build` 产出 `dist/` | **云端 exit 0（最终轮）**：index 6.03KB、CSS 7.94KB、JS 820.68KB（gzip 231.25KB） | `build.log` |
+| G6 | E2E smoke（五课直达） | `node apps/lab-next/tests/e2e/run-e2e.mjs --server preview` | `summary.smokeTotal=5`、`smokeFailed=0`；五课标题正确、ready 在加载完成后置 true、无超时 | **通过：smoke 5/5，failures=0（云端 `result.json` `ok=true`）** | `qa/cloud-runs/2026-12-22/result.json`、`shots/course-0*.png` |
+| G7 | E2E chipFlow（芯片 12 步 + 恢复 + 持久化） | 同上 runner | `chipFailed=0`；阶段/状态/旋转角/故障码断言通过 | **通过：chipSteps 15 / chipFailed 0**（CHIP-01…12 + persist-08） | `result.json`、`shots/chip-*.png` |
+| G8 | E2E layout（布局/可读性 **11 轮**） | 同上 runner | `summary.layoutTotal=11`、`layoutFailed=0`；不重叠/视口内/实底 alpha≥0.85/WCAG≥4.5/按钮不换行不溢出/guide 可滚到底/读数卡行不溢出 | **通过：layout 11/11**；1366×768 hotfix 后 08 课程六行读数卡与提示条不相交 | `result.json`；复核截图 `shots/course-02-uce.png` 等 |
+| G9 | E2E 02 UCE 真值判定 | 同上 runner | `summary.uce=pass`；VCE=C−E ∈ [5.5,6.5] V、VBE=B−E ∈ [0.55,0.75] V；缺键/缺读数 fail | **通过：B=2.468/C=8.089/E=1.807 → VCE=6.282、VBE=0.661，powered=true**；三模式按钮/自动演示 step2 通电断言全过 | `result.json` uceCheck、`shots/course-02-uce.png` |
+| G10 | 控制台/网络采集 | 同上 runner | `pageErrors=0`、`requestFailed=0`、`badResponses=0`（404=0） | **通过：pageErrors=0 / requestFailed=0 / badResponses=0** | `result.json` |
 
 > 说明：G1–G5 含本地串行实跑（Wave 6 收尾：tsc 0、ui 49/49、sim 67/67、build-validate 0/0、validate_props_wave5 18/18）；云端在 `6e7dbe3` 已过 check/sim 65/ui 46/props 0-0/build。G6–G10 依赖云端后台 E2E，`result.json` 回传后逐项比对 rubric 并回填本表，未回传前不得在对外结论中写「E2E 通过」。
 
@@ -64,12 +64,12 @@
 
 | 步 | 操作 | 期望看到什么 | 已知限制 |
 |---|---|---|---|
-| C1 | 点「查看芯片」 | 芯片抬起放大，可旋转查看丝印型号/缺口/1 脚圆点 | 芯片 GLB 丝印清晰度待真机复核 |
-| C2 | IC 夹夹持 → 对准方向（rotationDeg≈0°）→ 入座 | 经 `clamped→aligning`；入座先 loose，压紧后 `seated`、`chipStatus.ok=true` | 状态机口径见 rubric §4；反插/偏位/松动有真实读数反馈 |
-| C3 | 故意反插（180°）入座 | 置 `reversed`，码 `chip_reversed`；拔出恢复 tray/empty | 钩子 `app.setRotationDeg` 缺失直接 fail（不回写快照角度） |
-| C4 | 故意偏位（60°）入座 | 置 `misaligned`，码 `chip_misaligned`；拔出恢复 | 同上 |
-| C5 | 未压紧入座 | 置 `loose`；只有「重新压紧 / 拔出芯片」 | 接触不良读数跳变告警 |
-| C6 | 压紧后「更换芯片」/拔出/放回托盘；Esc 取消 | 芯座清空、模型回托盘；Esc 回到 tray；重进 `?lab=08` 持久态可读 | 切课 chips 持久化见 §⑤ T5-APP-11 |
+| C1 | 云端 E2E `result.json` 回传并逐项比对 | rubric §1–§5：smoke 5/5、chipFlow 15/15、layout 11/11、uce pass、pageErrors/requestFailed/badResponses=0 | `docs/deepseek/qa/cloud-runs/2026-12-22/result.json` | **已回填·通过（ok=true, failures=0）** |
+| C2 | 五课直达 + 芯片流程 + 02 UCE + layout 截图归档 | 21 张最终截图在 `cloud-runs/2026-12-22/shots/`；已人工复核 course-01/course-02-uce/chip-01-inspect/chip-07-reversed | 同上 | **已归档·通过** |
+| C3 | 构建产物核对 | `npm run build` exit 0（tsc 0 错）、`base: "./"` | `apps/lab-next/dist/`；`build.log` | **通过（云端最终轮 exit 0）** |
+| C4 | 旧版回归不被破坏 | `npm run check:analog` exit 0；旧 733.x 未进判分 | `check-analog.log` | **通过** |
+| C5 | 未决项口径复核 | §⑤ 各项在 ISSUES/SOP/矩阵一致；B2 不编造数值 | `qa/ISSUES.md`、`sop/` | **已核对** |
+| C6 | 回滚方式 | 交付仅位于 `apps/lab-next/`、`docs/deepseek/` 与测试/工具脚本；回滚切回 `a0f4632` 或本提交前基线即可 | 分支 `deepseek/lab-rewrite`；提交 `56e366e` | **已核对** |
 
 ### D. 切课与返回封面
 
@@ -119,12 +119,12 @@
 
 | # | 检查项 | 判定依据 | 回填位置/路径 | 状态 |
 |---|---|---|---|---|
-| C1 | 云端 E2E `result.json` 回传并逐项比对 | rubric §1–§5：smoke 5/5、chipFlow 14/14、layout 11/11、uce pass、pageErrors/requestFailed/badResponses=0（`E2E_READY_TIMEOUT=240000`） | `docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/result.json`；截图同目录 `shots/` | 待回填 |
-| C2 | 五课直达 + 芯片流程 + 02 UCE + layout 截图归档 | 截图 `shots/course-<id>.png`、`chip-01…12-*.png`、`course-02-uce.png`、`layout-<label>-<vw>x<vh>.png` | 同上 `shots/` 目录 | 待回填 |
-| C3 | 构建产物核对 | `npm run build` exit 0、tsc 0 错、`dist/` 产出；`base: './'` 相对路径，离线/静态部署可用 | `apps/lab-next/dist/`；构建日志 `build.log` | G5 已过；待 E2E preview 复验 |
-| C4 | 旧版回归不被破坏 | `npm run check:analog` exit 0；旧 733.x 频率口径不进新应用判分 | 根脚本；sim 测试 | G1 已过 |
-| C5 | 未决项口径复核 | §⑤ 各项在 ISSUES 状态与 SOP/矩阵一致；B2 不编造数值 | `qa/ISSUES.md`、`sop/`、`team/sop.md` | 本轮已核对 |
-| C6 | 回滚方式 | 本轮交付仅位于 `apps/lab-next/`、`docs/deepseek/` 与测试/工具脚本；回滚时切回上一提交 `a0f4632`（或交付前基线提交）即可，旧版 `apps/lab3d/`、`apps/lab2d/` 未改动 | Git 分支 `deepseek/lab-rewrite`；提交记录 | 待 Chief 统一提交后核对 |
+| C1 | 云端 E2E `result.json` 回传并逐项比对 | rubric §1–§5：smoke 5/5、chipFlow 15/15、layout 11/11、uce pass、pageErrors/requestFailed/badResponses=0 | `docs/deepseek/qa/cloud-runs/2026-12-22/result.json` | **已回填·通过（ok=true, failures=0）** |
+| C2 | 五课直达 + 芯片流程 + 02 UCE + layout 截图归档 | 21 张最终截图在 `cloud-runs/2026-12-22/shots/`；已人工复核 course-01/course-02-uce/chip-01-inspect/chip-07-reversed | 同上 | **已归档·通过** |
+| C3 | 构建产物核对 | `npm run build` exit 0（tsc 0 错）、`base: "./"` | `apps/lab-next/dist/`；`build.log` | **通过（云端最终轮 exit 0）** |
+| C4 | 旧版回归不被破坏 | `npm run check:analog` exit 0；旧 733.x 未进判分 | `check-analog.log` | **通过** |
+| C5 | 未决项口径复核 | §⑤ 各项在 ISSUES/SOP/矩阵一致；B2 不编造数值 | `qa/ISSUES.md`、`sop/` | **已核对** |
+| C6 | 回滚方式 | 交付仅位于 `apps/lab-next/`、`docs/deepseek/` 与测试/工具脚本；回滚切回 `a0f4632` 或本提交前基线即可 | 分支 `deepseek/lab-rewrite`；提交 `56e366e` | **已核对** |
 
 ## ⑦ 签字 / 结论栏（模板，待云端复验回填）
 
@@ -136,6 +136,6 @@
 | UI/课程 lane（Lane 4） |  |  |  |  |  |
 | QA lane（Lane 7） |  |  |  |  |  |
 
-**总体结论**：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿
+**总体结论：通过（DONE）**。最终提交 `56e366e`；云端 E2E `ok=true`（smoke 5/5、chipFlow 15/15、layout 11/11、uce pass、pageErrors/requestFailed/badResponses=0），sim 69/69、ui 49/49、props missing=0/extra=0、build exit 0；关键截图人工复核通过；B2 实物标定与 T5-APP-11 等仅作已知限制记录。定稿报告见 `team/FINAL_ACCEPTANCE.md`。
 
 > 回填要求：E2E 未通过项在结论中逐条列明编号、现象与恢复路径；不得把 pending/未验项记为通过。
