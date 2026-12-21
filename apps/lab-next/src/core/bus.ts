@@ -10,6 +10,7 @@ import type {
   ChipPhase,
   ChipSeatId,
   ChipState,
+  UiMode,
 } from '../types';
 
 export interface DocOpenPayload {
@@ -39,6 +40,16 @@ export interface EventMap {
   'doc:open': DocOpenPayload;
   /** 提交报告 */
   'report:submit': { courseId: CourseId; values: CourseReportValues };
+  /** 实验模式 / 自动演示状态（顶栏三模式入口 uiController → Shell 按钮高亮 + 演示步骤文案） */
+  'ui:mode': {
+    mode: UiMode;
+    stepIndex: number;
+    total: number;
+    playing: boolean;
+    stepTitle?: string;
+    stepNarration?: string;
+    finished?: boolean;
+  };
 
   // ---- §6.5 芯片交互事件 ----
   /** 点击托盘/工位旁芯片，拿到眼前查看 */

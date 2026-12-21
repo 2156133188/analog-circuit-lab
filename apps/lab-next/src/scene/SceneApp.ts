@@ -177,7 +177,12 @@ export class SceneApp {
       'chip:phase', 'chip:inspect', 'chip:clamp', 'chip:align', 'chip:seat',
       'chip:press', 'chip:eject', 'chip:return', 'chip:swap', 'chip:cancel', 'chip:feedback',
     ] as const;
-    for (const evt of chipEvents) subscribe(evt, () => this.publishProbe());
+    for (const evt of chipEvents) subscribe(evt, () => {
+      this.publishProbe();
+      // 芯片命令/阶段变化会改写 ChipStates → 驱动仿真重算 chipStatus（seated/loose/reversed/misaligned/empty）。
+      // 注意排除 chip:feedback：它由 solve() 的 applyChipStatus 回显产生，若再触发 scheduleSolve 会形成求解自激环。
+      if (evt !== 'chip:feedback') this.scheduleSolve();
+    });
   }
 
   private async loadLab(): Promise<void> {

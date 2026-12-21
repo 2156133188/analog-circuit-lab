@@ -7,7 +7,7 @@
  */
 import { bus } from '../core/bus';
 import { logger } from '../core/logger';
-import type { CourseId, CourseReportValues, BenchState, Lead, Endpoint } from '../types';
+import type { CourseId, CourseReportValues, BenchState, Lead, Endpoint, UiMode } from '../types';
 import {
   getBench,
   getLeads,
@@ -129,6 +129,11 @@ export class UiController {
   private demoTimer: ReturnType<typeof setTimeout> | null = null;
   private demoIndex = 0;
   private demoAuto = false;
+  /** 顶栏三模式入口：guide=引导+时间线；free=收起时间线；auto=逐步 apply autoDemo。 */
+  private mode: UiMode = 'guide';
+  private demoLastTitle: string | undefined;
+  private demoLastNarration: string | undefined;
+  private demoFinished = false;
 
   constructor(mounts: UiController['mounts']) {
     this.mounts = mounts;
@@ -219,11 +224,25 @@ export class UiController {
     }
     this.mountTimeline();
     this.mountHint();
+    this.mode = 'guide';
+    this.demoAuto = false;
+    if (this.demoTimer) { clearTimeout(this.demoTimer); this.demoTimer = null; }
+    this.demoIndex = 0;
+    this.demoFinished = false;
+    this.demoLastTitle = undefined;
+    this.demoLastNarration = undefined;
+    this.mounts.timeline.classList.remove('hidden');
     this.refreshGuide();
+    this.publishModeState();
   }
 
   private exitCourse(): void {
     this.stopDemo();
+    this.mode = 'guide';
+    this.demoFinished = false;
+    this.demoLastTitle = undefined;
+    this.demoLastNarration = undefined;
+    this.mounts.timeline.classList.remove('hidden');
     this.courseId = null;
     this.spec = null;
     this.livePhase = undefined;
@@ -233,6 +252,7 @@ export class UiController {
     this.timelineHandle = null;
     this.hintHandle = null;
     this.renderCover();
+    this.publishModeState();
   }
 
   // ---- 引导时间线 ----
@@ -442,6 +462,64 @@ export class UiController {
     });
   }
 
+  // ---- 三模式入口（引导 / 自由 / 自动演示） ----
+
+  getMode(): UiMode {
+    return this.mode;
+  }
+
+  isDemoPlaying(): boolean {
+    return this.demoAuto;
+  }
+
+  /** 切换实验模式：guide=显示引导时间线；free=收起时间线；auto=从第 1 步开始自动演示（再切其他模式即停止）。 */
+  setMode(mode: UiMode): void {
+    if (!this.courseId || !this.spec) {
+      this.mode = mode;
+      this.publishModeState();
+      return;
+    }
+    // 先停旧演示（不发布中间态），再进入新模式。
+    this.demoAuto = false;
+    if (this.demoTimer) { clearTimeout(this.demoTimer); this.demoTimer = null; }
+    this.demoIndex = 0;
+    this.demoFinished = false;
+    this.mode = mode;
+    if (mode === 'free') {
+      this.mounts.timeline.classList.add('hidden');
+      this.demoLastTitle = undefined;
+      this.demoLastNarration = undefined;
+      this.publishModeState();
+    } else if (mode === 'guide') {
+      this.mounts.timeline.classList.remove('hidden');
+      this.demoLastTitle = undefined;
+      this.demoLastNarration = undefined;
+      this.publishModeState();
+    } else {
+      // auto：时间线保持可见（与引导同样显示当前推进），从第 1 步开始播放。
+      this.mounts.timeline.classList.remove('hidden');
+      this.demoLastTitle = undefined;
+      this.demoLastNarration = undefined;
+      this.demoPlay();
+    }
+  }
+
+  private publishModeState(): void {
+    const total = this.spec?.autoDemo.length ?? 0;
+    const stepIndex = Math.min(this.demoIndex, total);
+    document.documentElement.dataset.uiMode = this.mode;
+    document.documentElement.dataset.demoStep = this.demoLastTitle ?? '';
+    bus.emit('ui:mode', {
+      mode: this.mode,
+      stepIndex,
+      total,
+      playing: this.demoAuto,
+      stepTitle: this.demoLastTitle,
+      stepNarration: this.demoLastNarration,
+      finished: this.demoFinished,
+    });
+  }
+
   // ---- autoDemo 单步 / 自动播放 ----
 
   /** 由 SceneApp 或顶栏按钮调用：单步演示。 */
@@ -452,17 +530,31 @@ export class UiController {
     const step = steps[this.demoIndex];
     updateBench(this.courseId, (bench) => step.apply(bench as unknown as Record<string, unknown>));
     bus.emit('state:changed', { scope: 'bench', courseId: this.courseId });
+    this.demoLastTitle = step.title;
+    this.demoLastNarration = step.narration;
     this.demoIndex += 1;
+    this.publishModeState();
   }
 
   demoPlay(): void {
     if (!this.spec || !this.courseId) return;
+    if (this.demoAuto) return;
     this.demoAuto = true;
+    this.demoFinished = false;
+    this.mode = 'auto';
+    this.mounts.timeline.classList.remove('hidden');
+    this.publishModeState();
     const tick = () => {
       if (!this.demoAuto) return;
-      if (this.demoIndex >= this.spec!.autoDemo.length) { this.stopDemo(); return; }
+      if (!this.spec || this.demoIndex >= this.spec.autoDemo.length) {
+        this.demoAuto = false;
+        this.demoTimer = null;
+        this.demoFinished = true;
+        this.publishModeState();
+        return;
+      }
       this.demoStep();
-      const wait = this.spec!.autoDemo[this.demoIndex - 1]?.waitMs ?? 1200;
+      const wait = this.spec.autoDemo[this.demoIndex - 1]?.waitMs ?? 1200;
       this.demoTimer = setTimeout(tick, wait);
     };
     tick();

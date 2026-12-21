@@ -127,6 +127,9 @@ export interface BenchInput {
 export type ChipId = string;
 export type ChipSeatId = string;
 
+/** 实验模式（顶栏三模式入口）：引导=显示引导时间线；自由=收起时间线；自动演示=按 autoDemo 逐步 apply。 */
+export type UiMode = 'guide' | 'free' | 'auto';
+
 /** 芯片规格（Lane 6 从 props.json chips 注入；占位阶段由 Lane 3 提供默认值） */
 export interface ChipSpec {
   id: ChipId;

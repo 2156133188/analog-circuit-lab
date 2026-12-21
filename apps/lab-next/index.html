@@ -70,10 +70,21 @@
         border-radius: 10px;
         padding: 8px 14px;
         font-size: 14px;
+        line-height: 1.25;
+        white-space: nowrap;
+        min-height: 34px;
         cursor: pointer;
-        backdrop-filter: blur(10px);
       }
       .shell-btn:hover { border-color: var(--accent); }
+      /* 顶栏三模式入口：引导 / 自由 / 自动演示 + 演示当前步骤文案 */
+      #shell-mode-bar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+      .shell-mode-btn { padding: 8px 12px; font-size: 13px; }
+      .shell-mode-btn.is-active { background: rgba(58, 160, 255, 0.24); border-color: var(--accent); color: #fff; }
+      #shell-demo-label {
+        margin-left: 4px; font-size: 12px; color: #fbbf24;
+        max-width: min(34vw, 420px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #shell-demo-label:empty { display: none; }
       #shell-course-label {
         color: #e8edf2; font-size: 14px; font-weight: 600;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
@@ -107,10 +118,16 @@
       <!-- 3D 场景挂载点（Lane 3 scene 层） -->
       <div id="lab-canvas"></div>
 
-      <!-- 壳层顶栏：返回封面 / 当前课程 / 退出实验 -->
+      <!-- 壳层顶栏：返回封面 / 当前课程 / 三模式入口（引导·自由·自动演示） -->
       <div id="shell-topbar" data-hud-region="topbar" class="hidden">
         <button id="btn-back" class="shell-btn" type="button">← 返回封面</button>
         <span id="shell-course-label"></span>
+        <div id="shell-mode-bar" role="group" aria-label="实验模式">
+          <button id="btn-mode-guide" class="shell-btn shell-mode-btn is-active" type="button" data-mode="guide" aria-pressed="true">引导</button>
+          <button id="btn-mode-free" class="shell-btn shell-mode-btn" type="button" data-mode="free" aria-pressed="false">自由</button>
+          <button id="btn-mode-auto" class="shell-btn shell-mode-btn" type="button" data-mode="auto" aria-pressed="false">自动演示</button>
+        </div>
+        <span id="shell-demo-label" aria-live="polite"></span>
       </div>
 
       <!-- Lane 4 挂载点：封面 / 选课 UI -->

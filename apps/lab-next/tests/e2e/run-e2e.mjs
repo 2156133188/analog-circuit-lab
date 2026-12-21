@@ -469,15 +469,72 @@ try {
   await waitReady();
   await freezeRender();
 
-  // 轮询 simOutput / hudReadings 非空（进入课程后默认应已求解上电；读数未就绪则等待若干秒）
-  const uceDeadline = Date.now() + 15000;
+  // ---- 三模式入口 + 02 上电（Wave 6：02 默认未上电；顶栏「自动演示」逐步 apply：step1 打开讲义 → step2 合正电源约 1.2s） ----
+  const modeProbe = {
+    buttons: { guide: false, free: false, auto: false },
+    freeHidesTimeline: false,
+    guideShowsTimeline: false,
+    autoActive: false,
+    powered: false,
+    label: '',
+    waitedMs: 0,
+  };
+  const clickSel = (sel) => page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return false;
+    el.click();
+    return true;
+  }, sel);
+  const hasBtns = await page.evaluate(() => {
+    const g = document.querySelector('#btn-mode-guide');
+    const f = document.querySelector('#btn-mode-free');
+    const a = document.querySelector('#btn-mode-auto');
+    return { guide: Boolean(g), free: Boolean(f), auto: Boolean(a) };
+  });
+  modeProbe.buttons = hasBtns;
+  if (!hasBtns.guide || !hasBtns.free || !hasBtns.auto) {
+    const miss = Object.entries(hasBtns).filter(([, v]) => !v).map(([k]) => k).join('、');
+    const msg = `缺少三模式入口按钮（缺：${miss}；需 #btn-mode-guide / #btn-mode-free / #btn-mode-auto）`;
+    recordFailure('uceCheck', 'lab-02-mode', msg, hasBtns);
+  } else {
+    // 自由模式：收起引导时间线
+    await clickSel('#btn-mode-free');
+    await wait(200);
+    modeProbe.freeHidesTimeline = await page.evaluate(() => {
+      const t = document.querySelector('#shell-timeline');
+      return Boolean(t && (t.classList.contains('hidden') || getComputedStyle(t).display === 'none'));
+    });
+    // 引导模式：恢复显示时间线
+    await clickSel('#btn-mode-guide');
+    await wait(200);
+    modeProbe.guideShowsTimeline = await page.evaluate(() => {
+      const t = document.querySelector('#shell-timeline');
+      return Boolean(t && !t.classList.contains('hidden') && getComputedStyle(t).display !== 'none');
+    });
+    if (!modeProbe.freeHidesTimeline) recordFailure('uceCheck', 'lab-02-mode', '自由模式未收起引导时间线', modeProbe);
+    if (!modeProbe.guideShowsTimeline) recordFailure('uceCheck', 'lab-02-mode', '引导模式未恢复显示引导时间线', modeProbe);
+    // 自动演示：逐步 apply
+    await clickSel('#btn-mode-auto');
+    await wait(200);
+    modeProbe.autoActive = await page.evaluate(() => {
+      const b = document.querySelector('#btn-mode-auto');
+      return Boolean(b && b.classList.contains('is-active')) && document.documentElement.dataset.uiMode === 'auto';
+    });
+    if (!modeProbe.autoActive) recordFailure('uceCheck', 'lab-02-mode', '点击自动演示后未进入 auto 模式（按钮未高亮或 data-ui-mode≠auto）', modeProbe);
+  }
+
+  // 轮询自动演示上电 + B/C/E 读数（留 35s 余量适配 swiftshader）
+  const tUce = Date.now();
+  const uceDeadline = tUce + 35000;
   let readings = null;
+  let poweredSeen = false;
   while (Date.now() < uceDeadline) {
     readings = await page.evaluate(() => {
       const lab = window.__lab;
       const nv = lab?.hudReadings?.nodeVoltages ?? lab?.simOutput?.nodeVoltages ?? lab?.app?.hudReadings?.nodeVoltages ?? null;
       const powered = lab?.hudReadings?.powered ?? lab?.simOutput?.powered ?? null;
-      if (!nv) return { nv: null, powered, keys: [] };
+      const label = document.querySelector('#shell-demo-label')?.textContent?.trim() ?? '';
+      if (!nv) return { nv: null, powered, label, keys: [] };
       const pick = (names) => names.map((n) => nv[n]).find((v) => typeof v === 'number');
       return {
         nv: {
@@ -486,16 +543,26 @@ try {
           E: pick(['E', 'KIT.E', 'KIT/E', 'q_E']),
         },
         powered,
+        label,
         keys: Object.keys(nv),
         raw: nv,
       };
     });
+    if (readings.powered === true) poweredSeen = true;
     const nv = readings.nv;
-    if (nv && ['B', 'C', 'E'].every((k) => typeof nv[k] === 'number')) break;
+    if (poweredSeen && nv && ['B', 'C', 'E'].every((k) => typeof nv[k] === 'number')) break;
     await wait(500);
   }
+  modeProbe.waitedMs = Date.now() - tUce;
+  modeProbe.powered = readings?.powered === true;
+  modeProbe.label = readings?.label ?? '';
+  if (!modeProbe.powered) {
+    recordFailure('uceCheck', 'lab-02', '02 自动演示后仍未上电（hudReadings.powered≠true）或读数超时', { modeProbe, readings });
+  }
+  // 停止自动演示（回到引导，避免后续断言期间台面继续被改）
+  await clickSel('#btn-mode-guide');
 
-  const uce = { readings, verdict: 'fail', failures: [], note: '' };
+  const uce = { readings, verdict: 'fail', failures: [], note: '', mode: modeProbe };
   const missing = [];
   if (!readings || !readings.nv) missing.push('hudReadings.nodeVoltages / simOutput');
   else {
@@ -503,9 +570,8 @@ try {
       if (typeof readings.nv[k] !== 'number') missing.push(k);
     }
   }
-  if (readings && readings.powered === false) {
-    uce.failures.push('02 未上电（psuOn/powered=false）');
-    recordFailure('uceCheck', 'lab-02', '02 未上电（psuOn/powered=false）', readings);
+  if (readings && readings.powered !== true) {
+    uce.failures.push('02 未上电（hudReadings.powered≠true）');
   }
   if (missing.length) {
     uce.note = `未暴露 02 电极读数：缺键 ${missing.join('、')}（nodeVoltages 现有键：${(readings?.keys ?? []).join(', ') || '无'}；不得判通过）`;
@@ -621,14 +687,18 @@ async function chipStep(label, shotName, action, assertions = {}) {
   const entry = { step: label, ok: true, failures: [], state: null };
   try {
     if (action) await action();
-    // 轮询阶段/状态到位（上限 STEP_TIMEOUT_MS），而非固定等待
+    // 轮询阶段/状态/仿真 chipStatus 到位（上限 STEP_TIMEOUT_MS），而非固定等待
+    // 注意：压紧/入座后 chipStatus 由异步 solve 回写（debounce 220ms + worker），必须一起轮询，否则会读到上一帧。
+    const statusEntry = (s) => s.chipStatus?.UQ ?? Object.values(s.chipStatus ?? {})[0] ?? null;
     const deadline = Date.now() + STEP_TIMEOUT_MS;
     let st = await readChipState();
     while (Date.now() < deadline) {
       st = await readChipState();
       const phaseOk = !assertions.phase || assertions.phase.includes(st.phase);
       const stateOk = !assertions.state || assertions.state.includes(st.state);
-      if (phaseOk && stateOk) break;
+      const statusOk = !assertions.statusCode || assertions.statusCode.includes(statusEntry(st)?.code);
+      const okTrueOk = !assertions.okTrue || statusEntry(st)?.ok === true;
+      if (phaseOk && stateOk && statusOk && okTrueOk) break;
       await wait(150);
     }
     entry.state = st;

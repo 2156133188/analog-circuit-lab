@@ -383,8 +383,9 @@ export class ChipController {
     });
     this.emitOwn('chip:press', { seatId: SOCKET_SEAT, chipId: cur.chipId });
     bus.emit('chip:feedback', { seatId: SOCKET_SEAT, code: 'seated', message: '压紧完成，芯片已入座。', severity: 'info' });
-    this.held = null;
-    this.rig.returnSeat();
+    // 保留持片引用（phase=seated），否则 eject/returnToTray/swap/cancel 的 `if (!this.held) return` 全部空转，状态卡死 seated。
+    // 不调用 returnSeat：镜头保持 socket 特写便于确认已贴平座面；拔出/放回时再回入座视角。
+    if (this.held) this.held.phase = 'seated';
     this.broadcast('seated');
   }
 
