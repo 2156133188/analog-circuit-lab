@@ -623,9 +623,10 @@ export class SceneApp {
     else this.renderer.setAnimationLoop(this.loop);
   }
 
-  /** 暂停状态下手动渲染一帧（供截图/缩放后重绘；不影响状态机）。 */
+  /** 暂停状态下手动渲染一帧（供截图/缩放后重绘；不影响状态机）。
+   *  用 `rig.snap()` 直接落到当前目标机位（update(0) 的 lerp 系数为 0，暂停下相机会永远留在原地）。 */
   renderOnce(): void {
-    this.rig.update(0);
+    this.rig.snap();
     this.renderer.render(this.scene, this.rig.camera);
   }
 
