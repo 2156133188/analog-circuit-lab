@@ -7,9 +7,11 @@ var VT = 0.025852;
 var MODELS = {
   diode4148: { Is: 25e-10, n: 1.75, name: "1N4148" },
   diode4007: { Is: 12e-10, n: 1.85, name: "1N4007" },
-  q9013: { Is: 12e-15, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9013" },
-  q9012: { Is: 1e-14, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9012" },
-  q3904: { Is: 67e-16, betaF: 200, betaR: 2, nF: 1, nR: 1, VA: 120, name: "2N3904" }
+  // BJT：结理想因子由 nF/nR 分别控制（发射结/集电结）；n 为器件级发射系数占位，
+  // 缺省 1（理想因子 1），内核 `_stampBJT` 不读 m.n，仅满足 DeviceModel 结构完整。
+  q9013: { Is: 12e-15, n: 1, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9013" },
+  q9012: { Is: 1e-14, n: 1, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9012" },
+  q3904: { Is: 67e-16, n: 1, betaF: 200, betaR: 2, nF: 1, nR: 1, VA: 120, name: "2N3904" }
 };
 function solveLin(A, b, n) {
   for (let k = 0; k < n; k++) {
@@ -464,7 +466,9 @@ var Simulator = class {
 };
 function frequencyFromWave(time, values) {
   if (!time?.length || !values?.length) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / values.length;
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) sum += values[i];
+  const mean = sum / values.length;
   let previous = values[0] - mean, crossings = 0, first = null, last = null;
   for (let i = 1; i < values.length; i++) {
     const current = values[i] - mean;
@@ -684,7 +688,34 @@ var KIT_PORTS = {
     "KIT.Ui2": "in2",
     "KIT.Uo": "out",
     "KIT.INV": "inv",
-    "KIT.NON": "non"
+    "KIT.NON": "non",
+    // 板载固定元件的物理引脚标签（旧 kits/08.json ports）。这些元件不进仿真器件表：
+    // 电阻/电容值已由 PANEL_PASSIVES 银行阻容覆盖，K1/K2 为板上 SPST 选档开关。
+    // 对应网络保持孤立，仿真求解器不从这些引脚取电位；此处查表项仅为对齐 props 节点集合。
+    "KIT.R1a": "R1a",
+    "KIT.R1b": "R1b",
+    "KIT.R2a": "R2a",
+    "KIT.R2b": "R2b",
+    "KIT.R3a": "R3a",
+    "KIT.R3b": "R3b",
+    "KIT.R4a": "R4a",
+    "KIT.R4b": "R4b",
+    "KIT.R5a": "R5a",
+    "KIT.R5b": "R5b",
+    "KIT.R6a": "R6a",
+    "KIT.R6b": "R6b",
+    "KIT.R7a": "R7a",
+    "KIT.R7b": "R7b",
+    "KIT.R8a": "R8a",
+    "KIT.R8b": "R8b",
+    "KIT.C1a": "C1a",
+    "KIT.C1b": "C1b",
+    "KIT.C2a": "C2a",
+    "KIT.C2b": "C2b",
+    "KIT.K1a": "K1a",
+    "KIT.K1b": "K1b",
+    "KIT.K2a": "K2a",
+    "KIT.K2b": "K2b"
   },
   "09": {
     "KIT.VCC": "vcc",
@@ -951,8 +982,8 @@ function buildNetwork(input) {
     return find(physical(id) ?? id);
   }
   const kitNet = (id) => find(ALIASES[course][id] ?? id);
-  for (const [a, b] of patches) join(physical(a), physical(b));
-  if (course === "09") for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a), physical(b));
+  for (const [a, b] of patches) join(physical(a) ?? null, physical(b) ?? null);
+  if (course === "09") for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a) ?? null, physical(b) ?? null);
   const resolvedLead = {};
   for (const [k, v] of Object.entries(leads)) resolvedLead[k] = v ? node(v) : null;
   const active = /* @__PURE__ */ new Set();
@@ -960,8 +991,8 @@ function buildNetwork(input) {
     if (id) active.add(find(id));
   };
   for (const p of patches) {
-    touch(physical(p[0]));
-    touch(physical(p[1]));
+    touch(physical(p[0]) ?? null);
+    touch(physical(p[1]) ?? null);
   }
   for (const v of Object.values(resolvedLead)) touch(v);
   const elements = [];
@@ -978,9 +1009,9 @@ function buildNetwork(input) {
   const chipByRef = {};
   const seatForCourse = course === "08" ? { OA: "UQ" } : {};
   for (const chip of chips) {
-    chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
+    if (chip.chipId) chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
     if (chip.seatId) chipByRef[chip.seatId] = chip;
-    chipByRef[chip.chipId] = chip;
+    if (chip.chipId) chipByRef[chip.chipId] = chip;
   }
   const defaultChip = "seated";
   const chipFor = (ref) => chipByRef[ref] ?? chipByRef[seatForCourse[ref] ?? ""];
@@ -1282,6 +1313,16 @@ function solveCourse(input) {
   for (const k of ["ch1Tip", "ch1Gnd", "ch2Tip", "ch2Gnd", "meterTip", "meterGnd", "dmmRed", "dmmBlack"]) {
     if (l[k]) nodeVoltages[k] = dcAt(l[k]);
   }
+  const electrodeKeys = net.course === "02" ? [["B", net.kitNet("B")], ["C", net.kitNet("C")], ["E", net.kitNet("E")]] : net.course === "05" || net.course === "09" ? [
+    ["B1", net.kitNet("B1")],
+    ["C1", net.kitNet("C1")],
+    ["E1", net.kitNet("E1")],
+    ["B2", net.kitNet("B2")],
+    ["C2", net.kitNet("C2")],
+    ["E2", net.kitNet("E2")]
+  ] : [];
+  for (const [key, netName] of electrodeKeys) nodeVoltages[key] = dcAt(netName);
+  base.nodeVoltages = nodeVoltages;
   if (l.dmmRed && l.dmmBlack) {
     let reading = dcAt(l.dmmRed) - dcAt(l.dmmBlack);
     if (net.diodeTest && (reading > 3 || reading < -0.1)) {
@@ -1369,7 +1410,6 @@ function solveCourse(input) {
       needle01: overload ? 1 : Math.min(1, rms / rangeV)
     };
   }
-  base.nodeVoltages = nodeVoltages;
   return withWarnings(base, net);
 }
 function withWarnings(base, net) {

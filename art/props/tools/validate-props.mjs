@@ -59,12 +59,20 @@ check('seats', Object.keys(PROPS.seats), panel.sockets.map(s => s.id));
 
 // kits
 const kitsDir = path.join(OLD, 'real-case/kits');
+const kitComps = readJson(path.join(REPO, 'art/props/tools/kit-components.json'));
 for (const f of fs.readdirSync(kitsDir).filter(f => f.endsWith('.json'))) {
   const j = readJson(path.join(kitsDir, f));
   const kit = PROPS.kits[j.course];
   if (!kit) { sections.push({ name: `kits.${j.course}`, expected: 1, actual: 0, missing: [f], extra: [], note: 'kit missing' }); continue; }
   check(`kits.${j.course}.nodes`, Object.keys(kit.nodes), j.ports.map(p => p.id));
   check(`kits.${j.course}.controls`, Object.keys(kit.controls), (j.controls || []).map(c => c.id));
+  // components: sim KIT_COMPONENTS refs, order and case must match sidecar (synced from kit-data.ts)
+  const expComps = kitComps.components[j.course] || [];
+  const propComps = Array.isArray(kit.components) ? kit.components : [];
+  check(`kits.${j.course}.components`, propComps.map(c => c.ref), expComps.map(c => c.ref));
+  const expParts = kitComps.boardParts[j.course] || [];
+  const propParts = Array.isArray(kit.boardParts) ? kit.boardParts : [];
+  check(`kits.${j.course}.boardParts`, propParts.map(c => c.ref), expParts.map(c => c.ref));
 }
 
 // instrument GLB extras

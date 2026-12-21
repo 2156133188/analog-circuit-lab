@@ -71,7 +71,7 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
   - psu：terminals 3（+ / − / GND），controls 4（voltage / psuOn / negativeVoltage / negOn，negOn missingMesh）。
   - dmm：controls 5（dmmMode + dmmHold / dmmRange / dmmRel / dmmHz 四按钮），terminals 2（red=VΩHz / black=COM），显示面 `LCD glass`。
   - millivolt：controls 2（range 旋钮、needle 指针），terminal 1（INPUT），显示面 `screen.main`。
-- `kits`：01 节点 7、02 节点 10 + 控件 1、05 节点 13 + 控件 2、08 节点 32 + 控件 2、09 节点 17；芯片位引用 `UQ`。
+- `kits`：01 节点 7 / 器件 2、02 节点 10 + 控件 1 / 器件 11、05 节点 13 + 控件 2 / 器件 15、08 节点 32 + 控件 2 / 器件 1（`Cdiff`，另 `boardParts` 板载实物 12 件）、09 节点 17 / 器件 17；芯片位引用 `UQ`。`components` 对齐 sim `KIT_COMPONENTS`（位号/类型/数值/端子，顺序一致）；`boardParts` 对齐 `KIT_BOARD_PARTS`（仅 08，板载不进仿真器件表）。
 - `chips`：`uA741`（model/glb/silkscreen/notch/pin1Mark/package/pinCount/pins/initialSlot/seat）。
 - `seats`：seatId/device/封装/pin1Mark/pos/pitch/bodyWidth/source。
 - `tools.chipClip`：`tools/chip-clip.glb`，kind `esd_ic_tweezer`。
@@ -120,6 +120,7 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
   - chips.seat 跨引用
   - leads 分区：ID 集合对齐 leads-manifest.json；每件 anchors 必须存在于对应 GLB 节点名
   - boards 分区：ID 集合对齐 r2-manifest.json；每件 anchors 必须存在于对应 GLB 节点名
+  - kits 器件：`components` 位号/顺序对齐 `kit-components.json`（由 `sync-kit-components.mjs` 从 sim `kit-data.ts` 的 `KIT_COMPONENTS` 同步）；`boardParts` 对齐 `KIT_BOARD_PARTS`；sim 侧 `tests/sim/validate-props.ts` 复核无 components gap / extra-in-sim
   - GLB 文件落盘存在性
 - 报告：`art/props/PORT-DIFF.md`；退出码 0 表示 0 缺失、0 多余。
 
@@ -141,6 +142,11 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
 | kits.05.nodes / controls | 13 / 2 | 13 / 2 |
 | kits.08.nodes / controls | 32 / 2 | 32 / 2 |
 | kits.09.nodes / controls | 17 / 0 | 17 / 0 |
+| kits.01.components | 2 | 2 |
+| kits.02.components | 11 | 11 |
+| kits.05.components | 15 | 15 |
+| kits.08.components / boardParts | 1 / 12 | 1 / 12 |
+| kits.09.components | 17 | 17 |
 | scope.controls / terminals | 11 / 2 | 11 / 2 |
 | afg.controls / terminals | 23 / 1 | 23 / 1 |
 | psu.terminals | 3 | 3 |
@@ -167,7 +173,7 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
 
 1. **直流电源无 model-source blend**：psu.glb 沿用旧 `INS_PSU.glb`；`negOn` 控件无对应网格（props.json 标 `missingMesh`）。注：源目录另有 `仪器/台面器械/直流电源.blend`，待核对是否同机型。
 2. **万用表**：四个按钮已对位（dmmHold/dmmRange/dmmRel/dmmHz）；机身坐标为厘米 Z-up 源帧，待 Lane 3/5 归一化。
-3. **散件未建包**：香蕉线蓝/灰/黄已补齐（克隆红/黑线改色）；其余独立元件件（电阻/电容/二极管/三极管散件）未建包，待 E 任务排期。
+3. **散件未建包**：套件器件表 `kits[*].components` 已按 sim `KIT_COMPONENTS` 回填（01×2、02×11、05×15、08×1、09×17；08 `boardParts` 12 件板载实物）；其余独立元件件（电阻/电容/二极管/三极管散件包）未建包，待 E 任务排期。
 4. **旧复制 GLB 材质未精修**：trainer / case / scope / afg / psu / millivolt / kits / trays 仍为旧版材质，金属/塑料/玻璃/丝印对比与法线/粗糙度增强待排期。
 5. **芯片夹已精修一轮**：钳口镶片/防滑筋条/弹簧铰链已补；真实 ESD 取放夹的细节造型待后续参考实物再磨。
 6. **教材五项旧板**：`boards/BOARD_{01,02,05,08,09}.glb` 与 R2 同源，去留待产品评估。
@@ -190,9 +196,9 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
 1. **旧复制 GLB 材质精修**：trainer / case / scope / afg / psu / millivolt / kits / trays 统一做金属 / 塑料 / 玻璃 / 丝印对比、法线与粗糙度增强，重出 GLB；props.json 节点 ID 保持不变。
 2. ~~**香蕉线补色**：蓝/灰/黄香蕉线已完成（克隆红/黑线改色，入 `props.json.leads` 与 leads-manifest）。~~
 3. **散件包**：按需建电阻 / 电容 / 二极管 / 三极管独立元件件模型与索引（当前未建包）。
-4. **芯片夹实物造型精修**：按真实 ESD 取放夹参考，细化钳口镶片 / 防滑指垫 / 弹簧铰链，替代当前程序化占位模型。
-5. **万用表按钮补齐**：补 `RANGE` / `Hz` 按钮 extras 与网格对位（旧流程未使用）；与现有 `dmmMode` / `dmmHold` / `dmmRel` 一致。
-6. **R2 板卡与旧 boards 去留评估**：旧 `boards/BOARD_{01,02,05,08,09}.glb` 与 R2 同源，确认新包以 R2 重出版为准后，归档或移除旧板；结论回写 README / 本文件。
+4. ~~**芯片夹实物造型精修**：已由 A 轮完成（钳口镶片/防滑筋条/弹簧铰链）；后续实物细节参考再磨。~~
+5. ~~**万用表按钮补齐**：已由 B 轮完成（dmmRange/dmmHz 已对位，controls 5）。~~
+6. ~~**R2 板卡与旧 boards 去留评估**：静态结论见 `art/props/BOARD_DECOMMISSION.md`，五对节点名集合 0 差异；待产品确认归档。~~
 
 ### 6.1 Blender 排队清单（零资源准备，待 Chief 通知「Lane 5 已释放 Blender」后一次一任务启动）
 
@@ -211,9 +217,9 @@ Blender 可执行：`E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe`。
 | A | **芯片夹实物造型精修**（P0 点名：夹持/入座硬需求） | 程序化建模，单任务脚本 `art/props/tools/export_chip_clip.py` | `props/tools/chip-clip.glb`；预览 `art/props/previews/chip-clip.png` | ✅ 已完成（2026-12-22）；低风险，单进程 |
 | B | **DMM `RANGE` / `Hz` 按钮补全** | `model-source/仪器/台面器械/数字万用表.blend`，单任务脚本 `art/props/tools/export_dmm.py` | `props/instruments/dmm.glb` | ✅ 已完成；dmmRange/dmmHz 已入 props.json，controls 5 |
 | C | **香蕉线蓝 / 灰 / 黄**（Chief 批准克隆红/黑线改色） | `Test_Leads.blend` 红/黑香蕉线；单任务脚本 `art/props/tools/export_banana_colors.py` | `props/leads/LEAD_BANANA_BLUE.glb`、`LEAD_BANANA_GRAY.glb`、`LEAD_BANANA_YELLOW.glb` | ✅ 已完成（2026-12-22）；仅护套/握把/护套尾塑料改色，金属件保留；leads 12→15，校验 missing=0/extra=0 |
-| D | **旧复制 GLB 材质精修（批量 18 件）** | 模电V2 / 数电V2 / 固纬 GDS、AFG / 直流电源 / AC 毫伏表 / 蓝箱套件 / 托盘源；待建 `export_legacy_materials.py`，**一件一个 Blender 进程** | `props/trainer.glb`、`props/case.glb`、`props/instruments/{scope,afg,psu,millivolt}.glb`、`props/kits/*.glb`、`props/trays/*.glb` | 待排期；中风险；禁止逐实例 join 合并与渲染同跑；props.json 节点 ID 不变 |
-| E | **散件包 R / C / D / T** | `model-source/实验板/散件/components_assets.blend`（另有 `02_实验模块/可取元件与替换件.blend`、`实验板与可换元件.blend`）；待建 `export_discrete.py` | `props/discrete/<r,c,d,t>.glb` + `props.json` 索引 | 待排期；中风险；需核对封装 / 丝印与旧套件节点对应 |
-| F | **R2 与旧 boards 去留评估** | 纯静态文档，无 Blender | 无 GLB | 待产品评估；R2 五板已在包 |
+| D | **旧复制 GLB 材质精修（备料完成，待 Blender go；范围 Chief 已定 14 件）** | 单任务脚本 `art/props/tools/export_legacy_materials.py`，`--target <key>` 一件一进程；注册表 14 件：trainer / case / scope / afg / psu / millivolt / kit-01/02/05/08/09 / kit-ua741 / tray-sample / tray-rc；源 blend 优先，无 blend 回退旧 GLB 导入 | `props/` 下对应 14 个旧复制 GLB | 待排期；中风险；**禁 join 合并与渲染同跑**；props.json 节点 ID / extras 不变；psu 先跑 `inspect_psu_source.py` 只读核对同机型——同机型才重出 `psu.glb`，否则跳过并在本文记明原因。小 blend（固纬/kits/毫伏表/托盘）单件 ≈20–40s、工作集 150–300MB；大 blend（case/psu 13MB）单件 ≈45–90s、工作集 300–700MB；看门狗超阈值即停。**教材五项低模 / 数电V2 等 4 件不在 lab-next 引用范围，本轮不纳入，留档即可** |
+| E | **散件包 R / C / D / T（备料完成，待 Blender go）** | 源 `model-source/实验板/散件/components_assets.blend`；单任务脚本 `art/props/tools/export_discrete.py`，`--target resistor|capacitor|diode|transistor`，一件一进程；`IC_UA741` 已由 `chips/uA741.glb` 覆盖，不重复导出 | `props/discrete/discrete-{resistor,capacitor,diode,transistor}.glb` + `discrete-manifest.json`，并入 props.json 索引 | 待排期；中风险；单件 ≈15–30s、工作集 150–250MB；放行后先核对 blend 内对象名前缀（RES_/CAP_/DIODE_/TRANSISTOR_）与 OBJECTS.md 一致 |
+| F | **R2 与旧 boards 去留评估** | 静态文档 `art/props/BOARD_DECOMMISSION.md`，脚本 `compare_boards.js` / `inspect_old_boards.js` | 无 GLB | ✅ 静态核对完成：五对旧 BOARD_*.glb 与 R2 r2-*.glb 节点名集合 0 差异；建议 lab-next 只留 r2-*，旧板留档待产品确认；教材五项低模是否纳入另评 |
 
 各任务 Blender 命令模板（`--noaudio` 在 Blender 5.3 不识别，已去掉；D/E 待建脚本后补）：
 
@@ -227,11 +233,16 @@ Blender 可执行：`E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe`。
 # C 香蕉线蓝/灰/黄（已完成，单进程三件串行）
 & "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\export_banana_colors.py"
 
-# D 旧复制 GLB 材质（待建脚本，一件一进程，禁止批量合并）
-& "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\export_legacy_materials.py"
+# D 旧复制 GLB 材质（备料完成；一件一进程，禁止批量合并；--list 可列注册表）
+& "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\export_legacy_materials.py" -- --target trainer
+# 其余 key：case / scope / afg / psu / millivolt / kit-01 / kit-02 / kit-05 / kit-08 / kit-09 / kit-ua741 / tray-sample / tray-rc
 
-# E 散件包（待建脚本）
-& "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\export_discrete.py"
+# D 前置：psu 同机型核对（只读 inspect，不导出/不渲染）
+& "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\inspect_psu_source.py"
+
+# E 散件包（备料完成；一件一进程）
+& "E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe" --background --factory-startup -t 4 --python "G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\art\props\tools\export_discrete.py" -- --target resistor
+# 其余 target：capacitor / diode / transistor
 ```
 
 Blender 之后（非 Blender，需 MainAgent 批准串行跑）：`node art/props/tools/build_props_json.mjs` 重建索引，`node art/props/tools/validate-props.mjs` 复跑对齐校验，结果回写 PORT-DIFF.md。
@@ -241,6 +252,7 @@ Blender 之后（非 Blender，需 MainAgent 批准串行跑）：`node art/prop
 ## 7. 阻塞与本轮状态
 
 - **Blender 已释放**：A/B/C 全部完成；本轮 Blender 进程单任务串行退出，结束后 blender 进程 0；看门狗日志全程 `ok`，无 WARN / `STOPPED-blender-guard`。
-- 校验：`build_props_json.mjs` → `validate-props.mjs` 串行跑一次，**missing=0 / extra=0**，glb.files 36；leads 15（149 anchors）；dmm controls 5（dmmMode + dmmHold/dmmRange/dmmRel/dmmHz）、terminals 2。
-- 阻塞：D（旧复制 GLB 18 件材质精修）、E（散件包 R/C/D/T）待排期，等云端验证回传后再排；psu 源 blend 同机型待核对。
+- 校验：`sync-kit-components.mjs` → `build_props_json.mjs` → `validate-props.mjs` 串行跑一次，**missing=0 / extra=0**，glb.files 36；leads 15（149 anchors）；kits.components 01×2 / 02×11 / 05×15 / 08×1（boardParts 12）/ 09×17；sim 侧 `tests/sim/validate-props.ts` 复核无 components gap、无 extra-in-sim；dmm controls 5、terminals 2。
+- 备料完成，等 Chief 给 Blender go 后按 **D → E** 串行开工（一次一进程，`-t 4`）：D 范围已定 **14 件**（`export_legacy_materials.py --target <key>`；教材五项低模 / 数电V2 等 4 件不纳入、留档），E 散件 4 类（`export_discrete.py --target <type>`）；psu 先跑 `inspect_psu_source.py` 核对同机型，不同机型则跳过 psu 并记明原因。F 去留评估已出静态结论（`BOARD_DECOMMISSION.md`），待产品确认。
+- 待核对：psu 源 blend 是否同机型待 inspect 结果；其余无阻塞项。
 - 命令备注：Blender 5.3 不识别 `--noaudio`（会被当成文件路径报错），模板命令使用 `--background --factory-startup -t 4 --python <脚本>`，不加 `--noaudio`。

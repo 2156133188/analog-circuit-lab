@@ -37,6 +37,18 @@ interface TrayChip {
   home: THREE.Vector3;
 }
 
+/** QA 探针快照形状（__lab.chip 同源；Lane 7 E2E 只读）。 */
+export interface ChipProbe {
+  seatId: string;
+  chipId: ChipId | null;
+  phase: ChipPhase | ChipState;
+  state: ChipState | null;
+  rotationDeg: number;
+  held: boolean;
+  /** 控制器已装配（runner 据此判断芯片交互钩子可用）。 */
+  hasController: boolean;
+}
+
 function makeChipBody(spec: ChipSpec): THREE.Group {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
@@ -195,13 +207,19 @@ export class ChipController {
     const clip = this.props.tools.chipClip;
     if (!clip) return null;
     try {
-      const gltf = await this.loader.loadAsync(propsUrl(clip.glb));
+      // 超时兜底：夹体 GLB 加载挂起/失败都不阻塞进入对准阶段（降级无夹体渲染）。
+      const gltf = await Promise.race([
+        this.loader.loadAsync(propsUrl(clip.glb)),
+        new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new Error('chip-clip.glb 加载超时 6000ms')), 6000);
+        }),
+      ]);
       this.clipGroup = new THREE.Group();
       this.clipGroup.add(gltf.scene);
       this.clipLoaded = true;
       return this.clipGroup;
     } catch (err) {
-      logger.warn('芯片夹 GLB 加载失败', err);
+      logger.warn('芯片夹 GLB 加载失败，继续进入对准阶段', err);
       return null;
     }
   }
@@ -418,6 +436,34 @@ export class ChipController {
       chipId: this.held?.spec.id ?? null,
       ...extra,
     });
+  }
+
+  /** QA 探针：当前芯片快照（__lab.chip 同源；Lane 7 E2E 只读，不改变状态）。 */
+  public snapshot(): ChipProbe {
+    const saved = getChipState(SOCKET_SEAT);
+    return {
+      seatId: SOCKET_SEAT,
+      chipId: this.held?.spec.id ?? saved?.chipId ?? null,
+      phase: this.held?.phase ?? saved?.phase ?? 'tray',
+      state: saved?.state ?? null,
+      rotationDeg: this.rotationDeg,
+      held: this.held !== null,
+      hasController: true,
+    };
+  }
+
+  /**
+   * QA 测试钩子（仅测试用，非用户操作入口）：在 inspect/aligning 阶段确定性设置旋转角，
+   * 同步模型姿态并经 chip:align / chip:phase 广播，使 E2E 不必依赖像素级拖拽即可判定
+   * 反插 180°→reversed、偏 45°~90°→misaligned、0°→loose。非 inspect/aligning 阶段不生效。
+   */
+  public setRotationDeg(deg: number): void {
+    if (!this.held) return;
+    if (this.held.phase !== 'inspect' && this.held.phase !== 'aligning') return;
+    this.rotationDeg = deg;
+    this.held.group.rotation.y = THREE.MathUtils.degToRad(deg);
+    this.emitOwn('chip:align', { seatId: SOCKET_SEAT, rotationDeg: deg });
+    this.broadcast(this.held.phase === 'inspect' ? 'inspect' : 'aligning', { rotationDeg: deg });
   }
 
   /** 恢复上次入座状态（刷新 / 重进实验）。 */

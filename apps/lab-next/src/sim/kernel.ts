@@ -24,16 +24,19 @@ export interface DeviceModel {
 export const MODELS: Record<string, DeviceModel> = {
   diode4148: { Is: 2.5e-9, n: 1.75, name: '1N4148' },
   diode4007: { Is: 1.2e-9, n: 1.85, name: '1N4007' },
-  q9013: { Is: 1.2e-14, betaF: 120, betaR: 2, nF: 1.0, nR: 1.0, VA: 100, name: '9013' },
-  q9012: { Is: 1.0e-14, betaF: 120, betaR: 2, nF: 1.0, nR: 1.0, VA: 100, name: '9012' },
-  q3904: { Is: 6.7e-15, betaF: 200, betaR: 2, nF: 1.0, nR: 1.0, VA: 120, name: '2N3904' },
+  // BJT：结理想因子由 nF/nR 分别控制（发射结/集电结）；n 为器件级发射系数占位，
+  // 缺省 1（理想因子 1），内核 `_stampBJT` 不读 m.n，仅满足 DeviceModel 结构完整。
+  q9013: { Is: 1.2e-14, n: 1, betaF: 120, betaR: 2, nF: 1.0, nR: 1.0, VA: 100, name: '9013' },
+  q9012: { Is: 1.0e-14, n: 1, betaF: 120, betaR: 2, nF: 1.0, nR: 1.0, VA: 100, name: '9012' },
+  q3904: { Is: 6.7e-15, n: 1, betaF: 200, betaR: 2, nF: 1.0, nR: 1.0, VA: 120, name: '2N3904' },
 };
 
 /** 求解器元素（与旧内核 element 对象字段对齐）。 */
 export interface SimElement {
   type: 'R' | 'C' | 'V' | 'VSIN' | 'I' | 'D' | 'Q' | 'OA' | 'POT' | 'SW';
-  a: string | null;
-  b: string | null;
+  // R/C/V/SW/POT 用 a/b；Q 用 c/b/e；OA 用 p/n/out。a/b 对 Q/OA 不适用，故可选。
+  a?: string | null;
+  b?: string | null;
   value?: number;
   w?: string | null;
   c?: string | null;
@@ -534,9 +537,11 @@ export function stats(wave: number[], t: number[], from = 0) {
   return { mean, rms, vpp: max - min, min, max, freq, period, crosses: cross };
 }
 
-export function frequencyFromWave(time: number[], values: number[] | undefined | null): number | null {
+export function frequencyFromWave(time: ArrayLike<number>, values: ArrayLike<number> | undefined | null): number | null {
   if (!time?.length || !values?.length) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / values.length;
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) sum += values[i];
+  const mean = sum / values.length;
   let previous = values[0] - mean, crossings = 0, first: number | null = null, last: number | null = null;
   for (let i = 1; i < values.length; i++) {
     const current = values[i] - mean;

@@ -2,22 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-// apps/lab-next/src/ui/report-reader.ts
-function draftKey(courseId) {
-  return `lab-next:v1:report:${courseId}`;
-}
-function serializeDraft(values) {
-  return JSON.stringify(values);
-}
-function parseDraft(raw) {
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 // apps/lab-next/src/course/_helpers.ts
 function docUrls(id) {
   return {
@@ -188,7 +172,9 @@ var spec = {
         }))
       }
     ],
-    // 旧 guideFields：page/row/col → report-2.svg（页下标 1）字段下标；01 为特殊映射
+    // 01 特殊映射（report-2.svg 页下标 1）：
+    //  - `g/r/c` 键：表 g、行 r、列 c，沿用旧 original-documents.js 字段下标；
+    //  - `cell:<语义键>` 键：旧指南行/列布局与新模型不一致，按语义键直映字段下标。
     guideFields: {
       "0/0/1": 4,
       "0/0/2": 3,
@@ -214,14 +200,14 @@ var spec = {
       "0/3/4": 27,
       "0/3/5": 22,
       "0/3/6": 23,
-      "1/0/1": 28,
-      "1/0/2": 30,
-      "1/0/3": 29,
-      "1/1/1": 31,
-      "1/1/2": 32,
-      "1/1/3": 33,
-      "1/1/4": 34,
-      "1/1/5": 35
+      "cell:fwd_ab": 28,
+      "cell:rev_ab": 30,
+      "cell:fwd_12": 31,
+      "cell:rev_12": 32,
+      "cell:fwd_13": 29,
+      "cell:rev_13": 33,
+      "cell:fwd_23": 34,
+      "cell:rev_23": 35
     }
   },
   guide,
@@ -301,9 +287,9 @@ var guide2 = [
   {
     id: "02:q-point",
     title: "\u5173\u95ED\u4FE1\u53F7\u6E90\u8F93\u51FA\uFF0C\u4E07\u7528\u8868\u6D4B\u9759\u6001\u5DE5\u4F5C\u70B9\u5E76\u8C03 RP\u2081",
-    instruction: "\u5148\u6309 OUTPUT \u5173\u95ED MAIN\uFF1B\u4E07\u7528\u8868\u9ED1\u8868\u7B14\u63A5 GND\uFF0C\u7EA2\u8868\u7B14\u4F9D\u6B21\u6D4B B\u3001C\u3001E \u5BF9\u5730\u7535\u538B\uFF1B\u8C03\u8282\u677F\u4E0A RP\u2081 \u4F7F Vc \u843D\u5728 6.0\xB10.5 V\uFF085.5~6.5 V\uFF0C+12V \u4E2D\u70B9\uFF09\uFF0CVBE\u22480.6~0.7 V\u3002\u521D\u59CB\u53F0\u9762\u672A\u8C03\u65F6 Vc\u22488.087 V \u4EC5\u4E3A\u8C03\u8282\u524D\u521D\u59CB\u8BFB\u6570\uFF0C\u4E0D\u662F\u5408\u683C\u76EE\u6807\u3002",
-    why: "\u9759\u6001\u5DE5\u4F5C\u70B9\u51B3\u5B9A\u8F93\u51FA\u662F\u5426\u5931\u771F\uFF1BB \u7EA6 0.6~0.7 V\u3001E\u2248VB\u2212VBE\u3001C \u4E3A\u6B63\u504F\u96C6\u7535\u6781\u7535\u4F4D\u662F\u7845\u7BA1\u5171\u5C04\u7684\u6B63\u5E38\u504F\u7F6E\u3002\u6D4B\u9759\u6001\u5FC5\u987B\u5728\u65E0\u5916\u52A0\u4EA4\u6D41\u4E0B\u8FDB\u884C\uFF0C\u5426\u5219\u76F4\u6D41\u8BFB\u6570\u88AB\u4EA4\u6D41\u53E0\u52A0\u8DF3\u52A8\u3002",
-    observe: "B \u6709\u7EA6 0.6~0.7 V \u6B63\u5411\u504F\u7F6E\uFF0CE \u63A5\u8FD1 0 V\uFF1B\u8C03 RP\u2081 \u540E C \u843D\u5728 5.5~6.5 V\u3002\u521D\u59CB\u672A\u8C03\u65F6 C\u22488.09 V\uFF1B\u82E5 C \u63A5\u8FD1 0 V \u6216 12 V \u8BF4\u660E\u5DE5\u4F5C\u70B9\u9971\u548C/\u622A\u6B62\uFF0C\u8BB0\u5F55 8.087 V \u5E94\u5224\u300C\u672A\u8C03\u597D\u300D\u3002",
+    instruction: "\u5148\u6309 OUTPUT \u5173\u95ED MAIN\uFF1B\u4E07\u7528\u8868\u9ED1\u8868\u7B14\u63A5 GND\uFF0C\u7EA2\u8868\u7B14\u4F9D\u6B21\u6D4B B\u3001C\u3001E \u5BF9\u5730\u7535\u538B\u3002\u8C03\u8282\u677F\u4E0A RP\u2081 \u4F7F **UCE = Vc \u2212 Ve \u2248 6.0 V\uFF08\u5408\u683C\u533A\u95F4 5.5~6.5 V\uFF09**\uFF0C**VBE = Vb \u2212 Ve \u2248 0.6~0.7 V**\u3002\u5BF9\u5730\u53C2\u8003\uFF1AVc\u22488.0\u20138.3 V\u3001Vb\u22482.4\u20132.5 V\u3001Ve\u22481.8\u20131.9 V\uFF1B\u9ED8\u8BA4\u53F0\u9762 bias=0.5 \u5DF2\u5408\u683C\uFF08Vc\u22488.1 V\u3001VCE\u22486.29 V\uFF09\u3002VCE \u504F\u5C0F\uFF08\u504F\u7F6E\u8FC7\u6DF1\u3001Q \u70B9\u504F\u9AD8\uFF09\u2192 \u9971\u548C\u5931\u771F\uFF0C\u8F93\u51FA\u8D1F\u534A\u5468/\u5E95\u90E8\u524A\u5E73\uFF1BVCE \u504F\u5927\uFF08\u504F\u7F6E\u8FC7\u6D45\u3001Q \u70B9\u504F\u4F4E\uFF09\u2192 \u622A\u6B62\u5931\u771F\uFF0C\u8F93\u51FA\u6B63\u534A\u5468/\u9876\u90E8\u524A\u5E73\u3002",
+    why: "\u9759\u6001\u5DE5\u4F5C\u70B9\u7531\u7BA1\u538B\u964D UCE \u4E0E\u53D1\u5C04\u7ED3\u538B\u964D VBE \u5224\u65AD\uFF0C\u4E0D\u80FD\u7528 Vc \u5BF9\u5730\u76F4\u63A5\u5BF9\u6807 6 V\uFF1B\u6D4B\u9759\u6001\u5FC5\u987B\u5728\u65E0\u5916\u52A0\u4EA4\u6D41\u4E0B\u8FDB\u884C\uFF0C\u5426\u5219\u76F4\u6D41\u8BFB\u6570\u88AB\u4EA4\u6D41\u53E0\u52A0\u8DF3\u52A8\u3002",
+    observe: "\u7528 B/C/E \u5BF9\u5730\u7535\u538B\u76F8\u51CF\u5224\u65AD\uFF1AVCE=Vc\u2212Ve \u843D\u5728 5.5~6.5 V\uFF0CVBE=Vb\u2212Ve \u5728 0.55~0.75 V\u3002\u9ED8\u8BA4\u53F0\u9762 Vc\u22488.1 / Vb\u22482.46 / Ve\u22481.80\uFF08VCE\u22486.29\uFF09\u5DF2\u5408\u683C\uFF1BVCE\u22483.16 V\uFF08Vc\u22485.96 / Ve\u22482.79\uFF09\u5C5E\u4F4E\u7BA1\u538B\u964D\u3001\u9971\u548C\u65B9\u5411\uFF0C\u8F93\u51FA\u5E95\u90E8/\u8D1F\u534A\u5468\u524A\u5E73\u3001\u6446\u5E45\u5C0F\uFF1BVCE \u8FC7\u5927\u5219\u5C5E\u622A\u6B62\u65B9\u5411\uFF0C\u8F93\u51FA\u9876\u90E8/\u6B63\u534A\u5468\u524A\u5E73\u3002",
     target: { kind: "port", device: "dmm", id: "tp.B", label: "B \u6D4B\u70B9" },
     hint: "\u6676\u4F53\u7BA1\u5DF2\u88C5\u5728\u677F\u4E0A\uFF0C\u6D4B\u91CF\u65F6\u6838\u5BF9 B/C/E \u5F15\u811A\u5BF9\u5E94\uFF0C\u4E0D\u8981\u77ED\u63A5\u76F8\u90BB\u6D4B\u70B9\u3002",
     done: (ctx) => {
@@ -314,9 +300,11 @@ var guide2 = [
       };
       const vc = read("q_C");
       const vb = read("q_B");
-      const vcOk = vc !== null && vc >= 5.5 && vc <= 6.5;
-      const vbeOk = vb !== null && vb >= 0.4 && vb <= 0.9;
-      return vcOk && vbeOk;
+      const ve = read("q_E");
+      if (vc === null || vb === null || ve === null) return false;
+      const uce = vc - ve;
+      const vbe = vb - ve;
+      return uce >= 5.5 && uce <= 6.5 && vbe >= 0.55 && vbe <= 0.75;
     }
   },
   {
@@ -340,9 +328,9 @@ var guide2 = [
   {
     id: "02:distortion",
     title: "\u89C2\u5BDF\u524A\u9876\u5931\u771F\uFF08E1\uFF09",
-    instruction: "\u9010\u6B65\u52A0\u5927\u8F93\u5165\u5E45\u5EA6\uFF0C\u76F4\u5230\u8F93\u51FA\u6CE2\u5F62\u521A\u51FA\u73B0\u524A\u9876\uFF1B\u89C2\u5BDF\u662F\u4E0B\u534A\u5468\u524A\u5E73\uFF08\u622A\u6B62\u5931\u771F\uFF0C\u5DE5\u4F5C\u70B9\u504F\u4F4E\uFF09\u8FD8\u662F\u4E0A\u534A\u5468\u524A\u5E73\uFF08\u9971\u548C\u5931\u771F\uFF0C\u5DE5\u4F5C\u70B9\u504F\u9AD8\uFF09\uFF0C\u8BB0\u5F55\u5931\u771F\u5F62\u6001\u3002",
+    instruction: "\u5206\u522B\u628A\u504F\u7F6E\u8C03\u5411 VCE \u504F\u5C0F/\u504F\u5927\uFF08\u5FC5\u8981\u65F6\u518D\u52A0\u5927\u8F93\u5165\u5E45\u5EA6\uFF09\uFF0C\u76F4\u5230\u8F93\u51FA\u6CE2\u5F62\u521A\u51FA\u73B0\u524A\u9876\uFF1B\u89C2\u5BDF\u662F\u5E95\u90E8\uFF08\u4E0B\u534A\u5468/\u8D1F\u534A\u5468\uFF09\u524A\u5E73\uFF08\u9971\u548C\u5931\u771F\uFF0CQ \u70B9\u504F\u9AD8\u3001VCE \u8FC7\u5C0F\uFF09\u8FD8\u662F\u9876\u90E8\uFF08\u4E0A\u534A\u5468/\u6B63\u534A\u5468\uFF09\u524A\u5E73\uFF08\u622A\u6B62\u5931\u771F\uFF0CQ \u70B9\u504F\u4F4E\u3001VCE \u8FC7\u5927\uFF09\uFF0C\u8BB0\u5F55\u5931\u771F\u5F62\u6001\u3002",
     why: "\u5931\u771F\u7C7B\u578B\u76F4\u63A5\u6307\u793A\u5DE5\u4F5C\u70B9\u5F80\u54EA\u4E2A\u65B9\u5411\u8C03\u6574\uFF1B\u622A\u6B62\u5931\u771F\u4E0E\u9971\u548C\u5931\u771F\u5BF9\u5E94\u76F8\u53CD\u7684\u504F\u7F6E\u504F\u5DEE\u3002",
-    observe: "\u4E0B\u534A\u5468\u88AB\u524A\u5E73 \u2192 \u5DE5\u4F5C\u70B9\u504F\u4F4E\uFF08\u622A\u6B62\uFF09\uFF1B\u4E0A\u534A\u5468\u88AB\u524A\u5E73 \u2192 \u5DE5\u4F5C\u70B9\u504F\u9AD8\uFF08\u9971\u548C\uFF09\uFF1B\u6CE2\u5F62\u51FA\u5C4F\u6216\u5224\u4E0D\u6E05\u65F6\u5148\u56DE\u8C03\u6FC0\u52B1\u5E45\u5EA6\u3002",
+    observe: "\u5E95\u90E8\uFF08\u4E0B\u534A\u5468/\u8D1F\u534A\u5468\uFF09\u88AB\u524A\u5E73 \u2192 \u9971\u548C\u5931\u771F\u3001Q \u70B9\u504F\u9AD8\uFF08VCE \u8FC7\u5C0F\uFF09\uFF1B\u9876\u90E8\uFF08\u4E0A\u534A\u5468/\u6B63\u534A\u5468\uFF09\u88AB\u524A\u5E73 \u2192 \u622A\u6B62\u5931\u771F\u3001Q \u70B9\u504F\u4F4E\uFF08VCE \u8FC7\u5927\uFF09\uFF1B\u6CE2\u5F62\u51FA\u5C4F\u6216\u5224\u4E0D\u6E05\u65F6\u5148\u56DE\u8C03\u6FC0\u52B1\u5E45\u5EA6\u3002",
     target: { kind: "device", device: "scope", id: "scope" },
     hint: "\u5E45\u5EA6\u518D\u964D\u56DE\u4E0D\u5931\u771F\u533A\u95F4\u540E\u7EE7\u7EED\u8BB0\u5F55\u589E\u76CA\u8868\u3002",
     done: (ctx) => reportFilled(ctx, "distortion_type") || Boolean(getState(ctx, "scope.ch2.vpp"))
@@ -402,9 +390,9 @@ var spec2 = {
         title: "\u9759\u6001\u5DE5\u4F5C\u70B9",
         columns: ["\u6D4B\u70B9", "\u7535\u538B V"],
         rows: [
-          { id: "row-B", label: "B", cells: [fixed("B"), num("q_B", 0.65, 0.1, "V", "\u7845\u7BA1 VBE\u22480.6~0.7 V")] },
-          { id: "row-C", label: "C", cells: [fixed("C"), num("q_C", 6, 0.083, "V", "\u6807\u51C6\u76EE\u6807 VC=6.0\xB10.5 V\uFF085.5~6.5\uFF0C+12V \u4E2D\u70B9\uFF09\uFF1B\u521D\u59CB\u53F0\u9762\u672A\u8C03 RP\u2081 \u65F6\u5B9E\u6D4B \u22488.087 V \u4E3A\u8C03\u8282\u524D\u521D\u59CB\u8BFB\u6570\uFF0C\u975E\u5408\u683C\u76EE\u6807\uFF0C\u8BB0\u5F55\u8BE5\u503C\u5E94\u63D0\u793A\u300C\u672A\u8C03\u597D\u300D")] },
-          { id: "row-E", label: "E", cells: [fixed("E"), num("q_E", 0, 0.5, "V", "VE\u2248VB\u2212VBE\uFF0C\u63A5\u8FD1\u5730\u7535\u4F4D")] }
+          { id: "row-B", label: "B", cells: [fixed("B"), num("q_B", 2.46, 0.1, "V", "\u5BF9\u5730\u53C2\u8003 Vb\u22482.4\u20132.5 V\uFF1B\u5408\u683C\u5224\u5B9A\u770B VBE=Vb\u2212Ve\u22480.6~0.7 V")] },
+          { id: "row-C", label: "C", cells: [fixed("C"), num("q_C", 8.15, 0.08, "V", "\u5BF9\u5730\u53C2\u8003 Vc\u22488.0\u20138.3 V\uFF1B\u5408\u683C\u5224\u5B9A\u770B UCE=Vc\u2212Ve\u2208[5.5,6.5]\uFF0C\u4E0D\u4EE5 Vc \u5BF9\u5730\u5BF9\u6807 6 V")] },
+          { id: "row-E", label: "E", cells: [fixed("E"), num("q_E", 1.8, 0.12, "V", "\u5BF9\u5730\u53C2\u8003 Ve\u22481.8\u20131.9 V\uFF1BVBE=Vb\u2212Ve\u3001UCE=Vc\u2212Ve \u7531 B/C/E \u5BF9\u5730\u7535\u538B\u76F8\u51CF\u5F97\u5230")] }
         ]
       },
       {
@@ -466,7 +454,7 @@ var spec2 = {
     {
       id: "02:demo-3",
       title: "\u6D4B\u91CF\u9759\u6001\u5DE5\u4F5C\u70B9",
-      narration: "\u4E07\u7528\u8868\u9ED1\u8868\u7B14\u63A5\u5730\uFF0C\u7EA2\u8868\u7B14\u4F9D\u6B21\u6D4B B\u3001C\u3001E\uFF1B\u8C03\u8282 RP\u2081 \u4F7F\u96C6\u7535\u6781\u7535\u538B\u843D\u5728 6.0\xB10.5 V\uFF08\u521D\u59CB\u672A\u8C03\u65F6\u7EA6 8.09 V\uFF0C\u4EC5\u4F5C\u8BFB\u6570\u89C2\u5BDF\uFF09\u3002",
+      narration: "\u4E07\u7528\u8868\u9ED1\u8868\u7B14\u63A5\u5730\uFF0C\u7EA2\u8868\u7B14\u4F9D\u6B21\u6D4B B\u3001C\u3001E \u5BF9\u5730\u7535\u538B\uFF1B\u8C03\u8282 RP\u2081 \u4F7F UCE=Vc\u2212Ve\u22486 V\uFF08\u9ED8\u8BA4\u53F0\u9762 Vc\u22488.1 / Ve\u22481.8\uFF0CVCE\u22486.29\uFF0C\u5DF2\u5408\u683C\uFF09\u3002",
       apply: (draft) => {
         draft.dmm = { mode: "dcV" };
       },
@@ -1159,6 +1147,37 @@ function collectInputCells(spec6) {
   }
   return cells;
 }
+function fieldRefMap(spec6) {
+  const map = /* @__PURE__ */ new Map();
+  const guideFields = spec6.report.guideFields ?? {};
+  for (const [key, fieldIndex] of Object.entries(guideFields)) {
+    if (key.startsWith("cell:")) {
+      map.set(key.slice(5), { page: 1, field: fieldIndex });
+      continue;
+    }
+    const parts = key.split("/").map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) continue;
+    const [g, r, c] = parts;
+    const cell = spec6.report.tables[g]?.rows[r]?.cells[c];
+    if (cell && "input" in cell && typeof cell.key === "string") {
+      map.set(cell.key, { page: 1, field: fieldIndex });
+    }
+  }
+  if (map.size === 0) {
+    let field = 0;
+    for (const table of spec6.report.tables) {
+      for (const row of table.rows) {
+        for (const cell of row.cells) {
+          if ("input" in cell) {
+            map.set(cell.key, { page: 0, field });
+            field += 1;
+          }
+        }
+      }
+    }
+  }
+  return map;
+}
 function judgeCell(cell, raw) {
   if (raw === null || raw === void 0 || String(raw).trim() === "") {
     return { ok: false, detail: "\u672A\u586B\u5199" };
@@ -1178,11 +1197,20 @@ function judgeCell(cell, raw) {
   };
 }
 var PASS_THRESHOLD = 0.7;
+function lookupValue(reportValues, scored, refs) {
+  if (!reportValues) return void 0;
+  const direct = reportValues[scored.key];
+  if (direct !== void 0) return direct;
+  const ref = refs.get(scored.key);
+  if (ref) return reportValues[`${ref.page}:${ref.field}`];
+  return void 0;
+}
 function scoreSubmission(courseId, progress) {
   const spec6 = getCourse(courseId);
   const cells = collectInputCells(spec6);
+  const refs = fieldRefMap(spec6);
   const items = cells.map((scored) => {
-    const raw = progress.reportValues?.[scored.key];
+    const raw = lookupValue(progress.reportValues, scored, refs);
     const { ok, detail } = judgeCell(scored.cell, raw);
     return {
       id: scored.key,
@@ -1196,6 +1224,22 @@ function scoreSubmission(courseId, progress) {
   const total = items.filter((i) => i.ok).length;
   const passed = max > 0 && total / max >= PASS_THRESHOLD;
   return { total, max, passed, items };
+}
+
+// apps/lab-next/src/ui/report-reader.ts
+function draftKey(courseId) {
+  return `lab-next:v1:report:${courseId}`;
+}
+function serializeDraft(values) {
+  return JSON.stringify(values);
+}
+function parseDraft(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
 // apps/lab-next/tests/ui/draft-roundtrip.test.ts

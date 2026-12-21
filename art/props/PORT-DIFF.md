@@ -14,14 +14,24 @@
 | seats | 13 | 13 | — | — |  |
 | kits.01.nodes | 7 | 7 | — | — |  |
 | kits.01.controls | 0 | 0 | — | — |  |
+| kits.01.components | 2 | 2 | — | — |  |
+| kits.01.boardParts | 0 | 0 | — | — |  |
 | kits.02.nodes | 10 | 10 | — | — |  |
 | kits.02.controls | 1 | 1 | — | — |  |
+| kits.02.components | 11 | 11 | — | — |  |
+| kits.02.boardParts | 0 | 0 | — | — |  |
 | kits.05.nodes | 13 | 13 | — | — |  |
 | kits.05.controls | 2 | 2 | — | — |  |
+| kits.05.components | 15 | 15 | — | — |  |
+| kits.05.boardParts | 0 | 0 | — | — |  |
 | kits.08.nodes | 32 | 32 | — | — |  |
 | kits.08.controls | 2 | 2 | — | — |  |
+| kits.08.components | 1 | 1 | — | — |  |
+| kits.08.boardParts | 12 | 12 | — | — |  |
 | kits.09.nodes | 17 | 17 | — | — |  |
 | kits.09.controls | 0 | 0 | — | — |  |
+| kits.09.components | 17 | 17 | — | — |  |
+| kits.09.boardParts | 0 | 0 | — | — |  |
 | instruments.scope.controls | 11 | 11 | — | — |  |
 | instruments.scope.terminals | 2 | 2 | — | — |  |
 | instruments.afg.controls | 23 | 23 | — | — |  |
@@ -48,14 +58,24 @@
 - seats: 旧源 13 / props 13
 - kits.01.nodes: 旧源 7 / props 7
 - kits.01.controls: 旧源 0 / props 0
+- kits.01.components: 旧源 2 / props 2
+- kits.01.boardParts: 旧源 0 / props 0
 - kits.02.nodes: 旧源 10 / props 10
 - kits.02.controls: 旧源 1 / props 1
+- kits.02.components: 旧源 11 / props 11
+- kits.02.boardParts: 旧源 0 / props 0
 - kits.05.nodes: 旧源 13 / props 13
 - kits.05.controls: 旧源 2 / props 2
+- kits.05.components: 旧源 15 / props 15
+- kits.05.boardParts: 旧源 0 / props 0
 - kits.08.nodes: 旧源 32 / props 32
 - kits.08.controls: 旧源 2 / props 2
+- kits.08.components: 旧源 1 / props 1
+- kits.08.boardParts: 旧源 12 / props 12
 - kits.09.nodes: 旧源 17 / props 17
 - kits.09.controls: 旧源 0 / props 0
+- kits.09.components: 旧源 17 / props 17
+- kits.09.boardParts: 旧源 0 / props 0
 - instruments.scope.controls: 旧源 11 / props 11
 - instruments.scope.terminals: 旧源 2 / props 2
 - instruments.afg.controls: 旧源 23 / props 23

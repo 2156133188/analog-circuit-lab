@@ -1,6 +1,6 @@
 # 跨 lane 接口契约（CONTRACT.md）
 
-> 版本：v0.4.1（2026-12-22，Lane 3 修订；变更记录见文末 §7）  
+> 版本：v0.5（2026-12-22，Lane 3 修订；变更记录见文末 §7）  
 > 维护者：Lane 3 `app`（后续修订由 app 写入本文件，并在文末「变更记录」登记；字段变更必须同步通知受影响 lane）
 > 所有 lane 以此文件为共享接口的唯一事实来源；与各自进度文件冲突时以本文件为准。
 
@@ -303,11 +303,63 @@ interface SimOutput {
 
 **读数单位约定**（§0 重申，仿真/UI 一致）：电压 V（峰峰值 Vpp，有效值另给 `vrms`）、电流 A、电阻 Ω、频率 Hz、时间 s；示波器时间轴 `timebaseUsPerDiv` 单位 μs，波形周期 `periodUs` 单位 μs；`dmm.mode = 'ohm'` 时读数单位 Ω。UI 显示可按 μs/ms 换算，但仿真输出字段单位保持本约定。
 
-### 6.5.6 就绪事件与课程直达（v0.4）
+### 6.5.6 就绪事件、`window.__lab` 探针与课程直达（v0.5）
 
-- 场景、器材、芯片装配完成后，壳层在 `window.__lab` 暴露 `ready: boolean`、`chips: boolean`（芯片是否可用）、`failed: string[]`（失败资源标签列表，便于诊断），并派发 DOM 事件 `lab:ready`，载荷 `{ chips: boolean, failed: string[] }`。QA/验收可零延时等待该事件再断言。
-- 课程直达：`?lab=<courseId>`（查询参数；`#lab/<courseId>` 兼容）进入实验，`courseId ∈ {01,02,05,08,09}`。
-- 单器材 GLB 加载失败只降级该件，不阻塞其它器材与后续芯片装配；加载器注册 `MeshoptDecoder`，单件超时（默认 9s）后重试 1 次，仍失败记入 `failed` 列表。
+**ready 语义**：`window.__lab.ready` 只能在以下条件全部满足后置 `true`：
+1. `lab.glb` 场景加载 settled（成功加载进场景，或失败 / 缺失降级占位）；
+2. props.json、仪器 GLB、引线 `allSettled` 完成；
+3. `assembleChips()` 已执行；
+4. 首帧渲染已挂载。
+
+加载期间 `__lab.phase = 'loading'`、`ready = false`；就绪后 `phase = 'ready'`。就绪后壳层清除「正在加载…」状态文案。`lab:ready` DOM 事件与 `__lab.ready` 同步派发，载荷 `{ chips: boolean, failed: string[] }`。
+
+**`window.__lab` 探针形状（QA / E2E 只读）**：
+
+```ts
+window.__lab = {
+  ready: boolean;
+  courseId: string | null;
+  labLoaded: boolean;                 // lab.glb 是否已 settled
+  phase: 'loading' | 'ready';
+  app: SceneApp;                      // 控制器实例（验收钩子入口）
+  chips: ChipProbe[] | null;
+  failedAssets: string[];
+  hudReadings: {
+    nodeVoltages: Record<string, number>;
+    dmm: SimOutput['dmm'] | null;
+    meter: SimOutput['meter'] | null;
+    powered: boolean;
+    negativePowered: boolean;
+    fault: SimOutput['fault'];
+    oscillating: boolean;
+    chipStatus: SimOutput['chipStatus'];
+    oscFreqHz: number | null;
+  };
+  simOutput: SimOutput | null;
+  chip: ChipProbe | null;
+};
+
+interface ChipProbe {
+  seatId: string;
+  chipId: ChipId | null;
+  phase: ChipPhase | ChipState;
+  state: ChipState | null;
+  rotationDeg: number;
+  held: boolean;
+  /** 控制器已装配（runner 据此判断芯片交互钩子可用）。 */
+  hasController: boolean;
+}
+```
+
+- `hudReadings` / `simOutput` 与 `renderReadings(output)` 同源，每次 `solve()` 成功后刷新；`nodeVoltages` 直接取 `output.nodeVoltages` 的键，不另造键名。
+- `chip` 字段随 `chip:phase / chip:inspect / chip:clamp / chip:align / chip:seat / chip:press / chip:eject / chip:return / chip:swap / chip:cancel / chip:feedback` 事件刷新。
+- **02 `nodeVoltages` 键名（当前 sim 实现）**：`ch1Tip, ch1Gnd, ch2Tip, ch2Gnd, meterTip, meterGnd, dmmRed, dmmBlack`（仅已接线的键存在）；当前 `nodeVoltages` **不含 B/C/E 电极键**。Vb/Vc/Ve 由万用表红表笔接 B/C/E 时的 `dmmRed` 对地读数给出，`VBE = Vb − Ve`、`UCE = Vc − Ve` 由 UI / 测试侧相减；B/C/E 电极节点直读属 Lane 2 待补。
+
+**芯片 QA 测试钩子（仅测试用，非用户操作入口）**：`window.__lab.app.setRotationDeg(deg: number)`（`SceneApp` 公有方法）转交内部 `ChipController`：在 `inspect` / `aligning` 阶段设置 `rotationDeg`，同步 `held.group.rotation.y` 并经 `chip:align` / `chip:phase` 广播；非这两个阶段不生效。调用后 `SceneApp` 立即 `publishProbe()`，使 `__lab.chip.rotationDeg` 立刻反映新值。`ChipController.snapshot()` 返回的 `ChipProbe` 携带 `rotationDeg` 与 `hasController: true`（runner 据此判断钩子可用）。E2E 据此确定性判定：反插 180° → `reversed`、偏 45°~90° → `misaligned`、0° → `loose`，不必依赖像素级拖拽。
+
+**课程直达**：`?lab=<courseId>`（查询参数；`#lab/<courseId>` 兼容）进入实验，`courseId ∈ {01,02,05,08,09}`。
+
+**降级规则**：单器材 GLB 加载失败只降级该件，不阻塞其它器材与后续芯片装配；加载器注册 `MeshoptDecoder`，单件超时（默认 9s）重试 1 次，仍失败记入 `failedAssets`。切课时页面卸载取消未完成的 lab.glb fetch，`net::ERR_ABORTED` 属预期（导航导致，不计失败）。
 
 ### 6.5.7 引线 / 探头索引（Lane 6 `props.json.leads`）
 
@@ -333,3 +385,5 @@ interface SimOutput {
 - v0.3 2026-12-21 Lane 3（Chief 审定产品定位）：产品定位为「真实大学实验课课前云端预习模拟」，非游戏化通关；新增 §6.5 芯片取放/查看/夹持/入座交互契约（状态机、事件载荷、props.json `chips/seats/tools/trays` 扩展、镜头与持久化规则）；类型增补 §2.1；清单汇总器纳入 chips/seats/tools。
 - v0.4 2026-12-22 Lane 3：合并 §6.5 重复块（v0.2 正文并入 v0.3，仅留一节）；登记兼容别名 `inspecting ≡ inspect`、`inserting ≡ aligning`（Lane 2 侧接受别名并归一）；§6.5.5 合入仿真细化——`BenchInput.chips`、`SimOutput.chipStatus`、故障码枚举（chip_reversed/misaligned/loose/missing、ground_not_common、short_circuit、power_wiring、circuit_nonconvergent、transient_failed、wiring_fault）与读数单位约定；§6.5.6 登记 `lab:ready` 事件（`__lab.ready/chips/failed`）与 `?lab=` 课程直达；§6.5.7 登记引线/探头 GLB 索引与 TubeGeometry 兜底；新增 `chip:phase` 事件载荷。
 - v0.4.1 2026-12-22 Lane 3：芯片控制器命令事件「订阅 + emitOwn 防自触发」守卫。`bus.emit` 同步遍历订阅者，而 `ChipController` 既订阅同一批命令事件、内部阶段切换时又对外 emit 同名事件，未加守卫会回环触发自身处理器，造成同步栈溢出 / async 无限递归（被 bus try/catch 吞成海量 console.error）。现控制器增加 `emittingOwn` 重入守卫与 `emitOwn()` 方法，`bindBus` 各处理器开头跳过内部广播；守卫覆盖 `chip:inspect / chip:clamp / chip:align / chip:seat / chip:press / chip:eject / chip:return / chip:swap / chip:cancel`。`chip:phase / chip:feedback / chip:inspect-close` 无订阅回环，仍直连 `bus.emit`。命令事件契约与载荷不变，Lane 4 chip-hint 按钮仍经 bus 发命令。
+- v0.5 2026-12-22 Lane 3：`window.__lab` QA 探针契约落地。ready 语义收紧为「lab.glb settled + props/仪器/引线 allSettled + assembleChips + 首帧」全部满足后置位；探针扩展 `ready/courseId/labLoaded/phase/app/chips/failedAssets/hudReadings/simOutput/chip`，`hudReadings`/`simOutput` 与 `renderReadings` 同源、每次 solve 后刷新，`chip` 随芯片事件刷新；新增芯片 QA 测试钩子 `setRotationDeg(deg)`（仅测试用），支持确定性判定 reversed/misaligned/loose；登记 02 `nodeVoltages` 真实键名（ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/meterTip/meterGnd/dmmRed/dmmBlack，无 B/C/E 电极键）；favicon 空图标消除控制台 404；切课卸载取消 lab.glb 导致的 `ERR_ABORTED` 属预期。修复 `THREE.GLTF` 命名空间不存在导致的 TS2694（改为从 GLTFLoader 模块导入 `type GLTF`）。
+- v0.5.1 2026-12-22 Lane 3：QA 钩子层级对齐 runner。`__lab.app` 为 `SceneApp` 实例，原 `setRotationDeg` 仅存在于 `ChipController`，runner 调 `lab.app.setRotationDeg` 取不到函数；现 `SceneApp` 增加公有方法 `setRotationDeg(deg)` 转交内部控制器，调用后立即 `publishProbe()` 刷新探针；`ChipProbe.snapshot()` 增补 `hasController: true`（runner 据此判断钩子可用），并保留 `rotationDeg`。控制器侧 `setRotationDeg` 已核对同步 `held.group.rotation.y`、`rotationDeg`、`emitOwn('chip:align')`、`broadcast('chip:phase', { rotationDeg })`。

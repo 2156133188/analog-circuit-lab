@@ -30,7 +30,30 @@
 1. **02 静态工作点 UCE 口径订正**（TEAM_STATE §3.2，Chief 复核 `analog-course-guide.js:28`）：合格判定改为 **UCE=Vc−Ve∈[5.5,6.5] V** 且 **VBE=Vb−Ve∈[0.55,0.75] V**；对地参考 Vc≈8.0–8.3 / Vb≈2.4–2.5 / Ve≈1.8–1.9 V；默认台面 bias=0.5 已合格（Vc≈8.1、VCE≈6.29）。删除「Vc 对地对标 6V / 8.087 判未调好」错误文案。
 2. **chip-hint 状态机**：阶段由总线 `chip:*` 事件实时驱动（可选注入 bus；无总线时由壳层 `update(phase)` 同步），覆盖 tray/inspect/clamped/aligning/seated/misaligned/reversed/loose（兼容别名 inspecting≡inspect、inserting≡aligning）；补齐查看/夹持/对准/入座/压紧/拔出/换片/放回/取消按钮回调；异常态含原因 + 恢复步骤。
 3. **报告草稿键映射**：`src/course/index.ts` 提供 `reportValueKey(courseId, cell)`（规范键 = 语义 cell.key）与 `fieldRefMap(spec)`（语义 key → `page:field`；01 走 guideFields 反向映射，02–09 位置对齐）；`scoreSubmission` 同时接受语义键与 `page:field` 草稿；报告阅读器按映射写语义键持久化。
-4. **本地未跑测试/构建**：依 RESOURCE_POLICY，`run-tests.ps1` / npm / tsc / vite / E2E 全部交云端 MainAgent 验证；本轮未编造运行结果（清单见 §4.4）。
+4. **验证分工**：Wave 3 当时本地未跑测试/构建；Wave 4 经 Chief 追加授权，本地单次串行跑轻量单测（§4.2，42/42），npm / tsc / vite / E2E 仍交云端 MainAgent 复验（清单见 §4.4）。
+
+### 1.5 Wave 4 · T4-5：01 报告字段映射补全（2026-12-22，本地单测 42/42，云端复验待跑）
+
+**云端真实结果（云主机 clone `deepseek/lab-rewrite@cacd74c`，日志 `docs/deepseek/qa/cloud-runs/2026-12-22/ui-tests.log`）**：ui 测试 **40/42，2 fail**；sim 49/49、E2E 五课直达通过。
+- fail 7「课程 01：reportValueKey 与 fieldRefMap 键映射合法」：refs **28 ≠ 输入格 32**。
+- fail 39「01 草稿按 page:field 键存储也可正确评分」：`缺少字段引用：fwd_13`。
+
+**根因**：旧 guideFields 的键为 `g/r/c`（旧模型行列布局），新模型 t2 为 4 行 × 2 列（fwd/rev），字段下标到 `tables[g].rows[r].cells[c]` 的定位在旧布局下漏掉 4 格——`fwd_13 / rev_13 / fwd_23 / rev_23`；旧指南行 1 曾把判定列（col3–5）写进同一行，与新模型行列不对齐。
+
+**修法**：
+- 01 表 2 器件测量改用 `cell:<语义键>` 直映字段下标（`cell:fwd_ab=28`、`cell:rev_ab=30`、`cell:fwd_12=31`、`cell:rev_12=32`、`cell:fwd_13=29`、`cell:rev_13=33`、`cell:fwd_23=34`、`cell:rev_23=35`）；表 1 信号测量 24 格沿用旧 `g/r/c` 映射不变。
+- `fieldRefMap` 解析同时支持 `cell:` 直映键与 `g/r/c` 定位键；测试补「同一字段框不得被多格共用」断言。
+- 32 格字段下标 1–35 全部落在 report-2（38 格）范围内、互不重复；02–09 位置映射规则未改。
+- **本地轻量实跑结果**（2026-12-22，`node apps/lab-next/tests/ui/run-tests.mjs`，Node v22.23.2）：**42/42 通过，fail 0，duration 210.5 ms**；云端 CI 复验仍待跑（§4.4）。
+
+### 1.6 Wave 4 · T4-5b：02 失真方向文案订正（2026-12-22，本地单测 42/42）
+
+Lane 1 复核发现 02.ts E1 失真步骤把饱和/截止与削平侧写反。以 SOP `02-单级共射放大.md` §6 E1 为准订正：
+- **饱和失真**（偏置过深、VCE 过小、Q 点偏高）→ 输出**负半周/底部削平**。
+- **截止失真**（偏置过浅、VCE 过大、Q 点偏低）→ 输出**正半周/顶部削平**。
+- 改动字段：`02:q-point` 的 `instruction`/`observe`、`02:distortion` 的 `instruction`/`observe`；`why`/`hint`/`autoDemo` 无方向断言，未改。
+- 全量 grep `src/course/*.ts` 与 `src/ui/**`：01/05/08/09 仅含通用「削顶/饱和」描述，无饱和-截止与削平侧的反向绑定；08/09 无需改。
+- **本地轻量实跑结果**（2026-12-22，同命令，Node v22.23.2）：**42/42 通过，fail 0，duration 195.8 ms**；云端 CI 复验仍待跑（§4.4）。
 
 ## 2. 五课 CourseSpec 覆盖摘要（Wave 2 实测）
 
@@ -102,18 +125,26 @@ cd G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab
 node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tests/ui/_build/scoring.test.mjs apps/lab-next/tests/ui/_build/draft-roundtrip.test.mjs
 ```
 
-### 4.2 真实结果（Wave 2b 最后一次本地运行；Wave 3 改动尚未跑，见 §4.4）
+### 4.2 本地轻量验证结果（2026-12-22，用户授权单次串行执行）
+
+命令（仓库根，单次、不并发、不跑构建/浏览器）：`node apps/lab-next/tests/ui/run-tests.mjs`（esbuild 打包 → `node --test` 显式 .mjs）；Node v22.23.2。
 
 ```
-# tests 36
+# tests 42
 # suites 0
-# pass 36
+# pass 42
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 258.7229   # node --test 阶段；run-tests.ps1 全程含 esbuild 打包约 10.66 s
+# duration_ms 210.5147
 ```
+
+- 42/42 全绿：含 Wave 4 · T4-5 修复的 01 映射两例（用例 7「reportValueKey 与 fieldRefMap 键映射合法」、用例 39「01 草稿按 page:field 键存储也可正确评分」）。
+- T4-5b 订正 02 失真方向后第二次串行跑：**42/42 通过，fail 0，duration 195.8 ms**（2026-12-22，同命令；见 §1.6）。
+- 本次为**本地轻量单测验证**；类型自检（tsc）、工程主构建（`npm run build`）与云端 E2E 联调仍待云端 MainAgent 复验，见 §4.4。
+
+> 历史基线：Wave 2b 本地 36/36（duration 258.7 ms）；云端 2026-12-22 基线 40/42（2 fail 为 01 映射，见 §1.5）。
 
 覆盖项：五课 meta/tasks/documents 完整性；guide 步骤含 title/instruction/why 且谓词为函数；autoDemo 含 narration 与 apply 草稿变更；报告输入格 key 全局唯一、数量不超过 SVG 字段数；guideFields 映射落在 SVG 字段范围内；评分空提交/全对/部分对错/不可解析/未知 ID；草稿 round-trip（含绘图笔画数组）与损坏草稿回退；08 芯片查看/夹持/对准/入座压紧关键词。
 
@@ -123,19 +154,21 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 - 工程主 `npx tsc --noEmit`：当前无报错（Wave 1 遗留的 Lane 3 `src/scene/SceneApp.ts` TS2554 已由 Lane 3 修复）。
 - 注：本地 `node_modules` 未装 typescript，`npx tsc` 回退占位命令；以上类型检查结论以云端 MainAgent 串行跑一次为准。
 
-### 4.4 待云端验证清单（Wave 3，本地未跑）
+### 4.4 云端复验清单（本地轻量单测已过，构建/E2E 待云端）
 
-> 依 RESOURCE_POLICY §1：本机不跑测试/构建/浏览器；以下命令由 MainAgent 在云主机执行，结果回传 `docs/deepseek/qa/cloud-runs/<日期>/`。
+> 依 RESOURCE_POLICY：除经授权的本地单测（§4.2）外，构建/浏览器/E2E 由 MainAgent 在云主机执行，结果回传 `docs/deepseek/qa/cloud-runs/<日期>/`。
+>
+> **上一次云端基线**（2026-12-22，`ui-tests.log`）：ui **40/42**，2 fail 均为 01 字段映射（见 §1.5）；sim 49/49、E2E 五课直达通过。
 
-| 项 | 命令 | 期望 | 风险点 |
+| 项 | 命令 | 期望 / 状态 | 风险点 |
 |---|---|---|---|
-| UI 单测 | `pwsh apps/lab-next/tests/ui/run-tests.ps1` | `# tests 42 / # pass 42 / # fail 0`（Wave 2b 36 例 + 本轮新增 6 例：五课 reportValueKey/fieldRefMap 合法性各 1、01 `page:field` 草稿评分 1） | 02 done 谓词改 UCE/VBE 相减；fieldRefMap 01 字段下标不得越界 |
-| 类型自检 | `npx tsc -p apps/lab-next/tests/ui/tsconfig.check.json --noEmit` | 无报错 | chip-hint `ChipBus` 结构类型、report-reader 导入 `fieldRefMap/collectInputCells` |
-| 工程主构建 | `npm run build`（Lane 3 主权命令） | 构建通过，无 TS 报错 | 与 Lane 3 `src/types.ts`、`shell/uiController.ts` 接线一致性 |
+| UI 单测 | `pwsh apps/lab-next/tests/ui/run-tests.ps1`（等价 `node apps/lab-next/tests/ui/run-tests.mjs`） | **本地已绿 42/42**（§4.2）；云端 CI 复验待跑，期望仍 42/42 | 01 八个 `cell:` 直映字段 28–35 互不重复且不越界；02 done 谓词 UCE/VBE 相减 |
+| 类型自检 | `npx tsc -p apps/lab-next/tests/ui/tsconfig.check.json --noEmit` | 无报错（云端待跑；本地未装 typescript） | chip-hint `ChipBus` 结构类型、report-reader 导入 `fieldRefMap/collectInputCells` |
+| 工程主构建 | `npm run build`（Lane 3 主权命令） | 构建通过，无 TS 报错（云端待跑） | 与 Lane 3 `src/types.ts`、`shell/uiController.ts` 接线一致性 |
 | 草稿键联调 | 云端 E2E：打开 01/08 报告 → 填写 → 刷新回读 | 草稿按语义键持久化；`scoreSubmission` 能读 `page:field` 与语义键两种草稿 | 02–09 位置对齐依赖模型输入格顺序与 SVG 字段顺序一致，需走查覆盖 |
 | chip-hint 状态机 | 云端 E2E：托盘→查看→夹持→对准→入座→压紧；插偏/反插/未压紧 | 阶段随 `chip:*` 事件实时切换；按钮回调齐备；异常态原因 + 恢复文案可见 | 控制器 `onAction('cancel')` 需映射 `chip:cancel`；别名归一 |
 
-**本轮未在本地执行**：`run-tests.ps1`、`npm/tsc/vite/build/dev`、Playwright/Edge、E2E、截图；无本地运行结果可引用。
+**本地未执行**：`npm/tsc/vite/build/dev`、Playwright/Edge、E2E、截图；这些项的结果以云端复验为准。
 
 ## 5. 黄金值回填状态（Wave 2b）
 
@@ -157,7 +190,7 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
   - 规范持久化键 = 语义 `cell.key`（`reportValueKey(courseId, cell)`）；`fieldRefMap(spec)` 给语义 key → `page:field` 映射（01 走 guideFields，02–09 位置对齐）。
   - 存草稿：阅读器已按映射写语义键；壳层 `setReportValue(courseId, key, value)` 的 key 用语义键即可。
   - 读草稿/提交评分：`scoreSubmission(courseId, { reportValues })` 同时接受语义键与 `page:field` 两种草稿，无需 app 侧转换。
-  - 01 特殊：guideFields 键 `g/r/c` → report-2（页下标 1）字段下标；02–09 位置映射待云端 E2E 对照 SVG 填写区复核。
+  - 01 特殊：guideFields 同时含 `cell:<语义键>` 直映（表 2 八格）与 `g/r/c` 定位（表 1 二十四格），均映射到 report-2（页下标 1）字段下标；02–09 位置映射待云端 E2E 对照 SVG 填写区复核。
 - guide `done` 谓词读取的状态字段（源码已标 TODO，待 shell/state 落地接通）：
   - `handoutOpened: boolean`；
   - `leads.genTip / leads.ch1Tip / leads.ch2Tip / leads.meterTip / leads.dmmRed / leads.dmmBlack`；
@@ -181,9 +214,9 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 
 **当前阻塞**
 - Lane 2 黄金用例部分定稿：§5 已回填项见上表；剩余字段（01 其余频点、02 Ri/Ro、05 静态六点、08 调零容差、09 反馈支路幅值）待黄金用例补齐。
-- 02 静态口径已按 Wave 3 订正为 UCE=Vc−Ve 判定（不再以 Vc 对地对标 6V）；spec/guide/autoDemo/测试已同步，待云端跑测确认。
+- 02 静态口径已按 Wave 3 订正为 UCE=Vc−Ve 判定（不再以 Vc 对地对标 6V）；spec/guide/autoDemo/测试已同步，本地 42/42 含 02 用例，云端复验待跑。
 - Lane 3 状态/导线/芯片状态结构未最终接入课程层：部分 guide `done` 谓词为防御性实现并标 TODO，联调时接通；chip-hint 的 bus 注入与 `cancel` 事件映射待 Lane 3 接线。
-- 本轮（Wave 3）本地未跑测试/构建，全部验证项见 §4.4，待云端 MainAgent 执行。
+- T4-5 本地轻量单测已 42/42 通过（§4.2）；类型自检、工程主构建与 E2E 联调见 §4.4，待云端 MainAgent 复验。
 
 **Wave 2 待命事项**
 1. 与 shell 联调：挂载六类组件，对接 bus 事件；讲义/报告阅读器在 3D 工位（handout.slot / report.slot）唤起。
@@ -204,6 +237,9 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 - `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\index.ts`
 
 > Wave 3 改动：`02.ts` 静态口径订正为 UCE=Vc−Ve / VBE=Vb−Ve 判定；`chip-hint.ts` 总线驱动状态机 + 全流程操作入口；`report-reader.ts` 按键映射写语义草稿；`index.ts` 新增 `reportValueKey`/`fieldRefMap`，`scoreSubmission` 兼容 `page:field`；`course-spec.test.ts`/`scoring.test.ts` 补键映射断言。Wave 2b 黄金值回填保留（见 §1.3、§3.2、§5）。
+
+> Wave 4 · T4-5 改动：`01.ts` 表 2 八个器件格改 `cell:<语义键>` 直映字段下标；`index.ts` `fieldRefMap` 支持 `cell:` 直映键；`course-spec.test.ts` 补字段框唯一性断言。修复云端 40/42 中 01 映射 2 个 fail（见 §1.5、§4.4）。
+> Wave 4 · T4-5b 改动：`02.ts` 订正 E1 饱和/截止与削平侧方向（饱和→负半周/底部削平；截止→正半周/顶部削平），涉及 `02:q-point`、`02:distortion` 的 instruction/observe（见 §1.6）。
 
 UI：
 - `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\dom.ts`

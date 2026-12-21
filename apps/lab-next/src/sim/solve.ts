@@ -135,6 +135,20 @@ export function solveCourse(input: BenchInput): SimOutput {
     if (l[k]) nodeVoltages[k] = dcAt(l[k]!);
   }
 
+  // 晶体管电极对地直流电压键（E2E 直读 Vb/Vc/Ve 判 UCE）。
+  // 02：B/C/E；05/09：B1/C1/E1（V1）、B2/C2/E2（V2）。网络名经 kitNet 归并。
+  const electrodeKeys: [string, string][] = net.course === '02'
+    ? [['B', net.kitNet('B')], ['C', net.kitNet('C')], ['E', net.kitNet('E')]]
+    : (net.course === '05' || net.course === '09')
+      ? [
+        ['B1', net.kitNet('B1')], ['C1', net.kitNet('C1')], ['E1', net.kitNet('E1')],
+        ['B2', net.kitNet('B2')], ['C2', net.kitNet('C2')], ['E2', net.kitNet('E2')],
+      ]
+      : [];
+  for (const [key, netName] of electrodeKeys) nodeVoltages[key] = dcAt(netName);
+  // 电极/表笔对地电压随输出带上；即使无示波器/毫伏表接线、提前返回也不丢失。
+  base.nodeVoltages = nodeVoltages;
+
   // ---- 万用表 ----
   if (l.dmmRed && l.dmmBlack) {
     let reading = dcAt(l.dmmRed) - dcAt(l.dmmBlack);
@@ -235,7 +249,6 @@ export function solveCourse(input: BenchInput): SimOutput {
     };
   }
 
-  base.nodeVoltages = nodeVoltages;
   return withWarnings(base, net);
 }
 

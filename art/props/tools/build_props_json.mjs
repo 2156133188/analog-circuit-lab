@@ -192,6 +192,7 @@ const millivolt = { glb: 'instruments/millivolt.glb', station: 'millivolt', cont
 
 // ---------- kits ----------
 const kitsDir = path.join(OLD, 'real-case/kits');
+const kitComps = readJson(path.join(REPO, 'art/props/tools/kit-components.json'));
 const kits = {};
 for (const f of fs.readdirSync(kitsDir).filter(f => f.endsWith('.json'))) {
   const j = readJson(path.join(kitsDir, f));
@@ -209,6 +210,8 @@ for (const f of fs.readdirSync(kitsDir).filter(f => f.endsWith('.json'))) {
     glb: `kits/${f.replace('.json', '.glb')}`,
     nodes,
     controls,
+    components: kitComps.components[id] || [],
+    boardParts: kitComps.boardParts[id] || [],
     chip: j.chip ? { socket: j.chip.socket, label: j.chip.label, pins: j.chip.pins } : null,
   };
 }

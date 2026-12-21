@@ -36,9 +36,9 @@ const guide: GuideStep[] = [
   {
     id: '02:q-point',
     title: '关闭信号源输出，万用表测静态工作点并调 RP₁',
-    instruction: '先按 OUTPUT 关闭 MAIN；万用表黑表笔接 GND，红表笔依次测 B、C、E 对地电压。调节板上 RP₁ 使 **UCE = Vc − Ve ≈ 6.0 V（合格区间 5.5~6.5 V）**，**VBE = Vb − Ve ≈ 0.6~0.7 V**。对地参考：Vc≈8.0–8.3 V、Vb≈2.4–2.5 V、Ve≈1.8–1.9 V；默认台面 bias=0.5 已合格（Vc≈8.1 V、VCE≈6.29 V）。RP₁ 偏低 → VCE 偏小 → 饱和方向削顶；RP₁ 偏高 → VCE 偏大 → 截止方向削顶。',
+    instruction: '先按 OUTPUT 关闭 MAIN；万用表黑表笔接 GND，红表笔依次测 B、C、E 对地电压。调节板上 RP₁ 使 **UCE = Vc − Ve ≈ 6.0 V（合格区间 5.5~6.5 V）**，**VBE = Vb − Ve ≈ 0.6~0.7 V**。对地参考：Vc≈8.0–8.3 V、Vb≈2.4–2.5 V、Ve≈1.8–1.9 V；默认台面 bias=0.5 已合格（Vc≈8.1 V、VCE≈6.29 V）。VCE 偏小（偏置过深、Q 点偏高）→ 饱和失真，输出负半周/底部削平；VCE 偏大（偏置过浅、Q 点偏低）→ 截止失真，输出正半周/顶部削平。',
     why: '静态工作点由管压降 UCE 与发射结压降 VBE 判断，不能用 Vc 对地直接对标 6 V；测静态必须在无外加交流下进行，否则直流读数被交流叠加跳动。',
-    observe: '用 B/C/E 对地电压相减判断：VCE=Vc−Ve 落在 5.5~6.5 V，VBE=Vb−Ve 在 0.55~0.75 V。默认台面 Vc≈8.1 / Vb≈2.46 / Ve≈1.80（VCE≈6.29）已合格；VCE≈3.16 V（Vc≈5.96 / Ve≈2.79）属低管压降、饱和方向摆幅小；VCE 过大则属截止方向。',
+    observe: '用 B/C/E 对地电压相减判断：VCE=Vc−Ve 落在 5.5~6.5 V，VBE=Vb−Ve 在 0.55~0.75 V。默认台面 Vc≈8.1 / Vb≈2.46 / Ve≈1.80（VCE≈6.29）已合格；VCE≈3.16 V（Vc≈5.96 / Ve≈2.79）属低管压降、饱和方向，输出底部/负半周削平、摆幅小；VCE 过大则属截止方向，输出顶部/正半周削平。',
     target: { kind: 'port', device: 'dmm', id: 'tp.B', label: 'B 测点' },
     hint: '晶体管已装在板上，测量时核对 B/C/E 引脚对应，不要短接相邻测点。',
     done: (ctx) => {
@@ -77,9 +77,9 @@ const guide: GuideStep[] = [
   {
     id: '02:distortion',
     title: '观察削顶失真（E1）',
-    instruction: '逐步加大输入幅度，直到输出波形刚出现削顶；观察是下半周削平（截止失真，工作点偏低）还是上半周削平（饱和失真，工作点偏高），记录失真形态。',
+    instruction: '分别把偏置调向 VCE 偏小/偏大（必要时再加大输入幅度），直到输出波形刚出现削顶；观察是底部（下半周/负半周）削平（饱和失真，Q 点偏高、VCE 过小）还是顶部（上半周/正半周）削平（截止失真，Q 点偏低、VCE 过大），记录失真形态。',
     why: '失真类型直接指示工作点往哪个方向调整；截止失真与饱和失真对应相反的偏置偏差。',
-    observe: '下半周被削平 → 工作点偏低（截止）；上半周被削平 → 工作点偏高（饱和）；波形出屏或判不清时先回调激励幅度。',
+    observe: '底部（下半周/负半周）被削平 → 饱和失真、Q 点偏高（VCE 过小）；顶部（上半周/正半周）被削平 → 截止失真、Q 点偏低（VCE 过大）；波形出屏或判不清时先回调激励幅度。',
     target: { kind: 'device', device: 'scope', id: 'scope' },
     hint: '幅度再降回不失真区间后继续记录增益表。',
     done: (ctx) => reportFilled(ctx, 'distortion_type') || Boolean(getState(ctx, 'scope.ch2.vpp')),

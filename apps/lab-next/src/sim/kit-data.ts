@@ -106,6 +106,15 @@ export const KIT_PORTS: Record<CourseId, Record<string, string>> = {
   '08': {
     'KIT.VCC': 'vcc', 'KIT.GND': 'gnd', 'KIT.VEE': 'vee', 'KIT.Ui1': 'in1', 'KIT.Ui2': 'in2',
     'KIT.Uo': 'out', 'KIT.INV': 'inv', 'KIT.NON': 'non',
+    // 板载固定元件的物理引脚标签（旧 kits/08.json ports）。这些元件不进仿真器件表：
+    // 电阻/电容值已由 PANEL_PASSIVES 银行阻容覆盖，K1/K2 为板上 SPST 选档开关。
+    // 对应网络保持孤立，仿真求解器不从这些引脚取电位；此处查表项仅为对齐 props 节点集合。
+    'KIT.R1a': 'R1a', 'KIT.R1b': 'R1b', 'KIT.R2a': 'R2a', 'KIT.R2b': 'R2b',
+    'KIT.R3a': 'R3a', 'KIT.R3b': 'R3b', 'KIT.R4a': 'R4a', 'KIT.R4b': 'R4b',
+    'KIT.R5a': 'R5a', 'KIT.R5b': 'R5b', 'KIT.R6a': 'R6a', 'KIT.R6b': 'R6b',
+    'KIT.R7a': 'R7a', 'KIT.R7b': 'R7b', 'KIT.R8a': 'R8a', 'KIT.R8b': 'R8b',
+    'KIT.C1a': 'C1a', 'KIT.C1b': 'C1b', 'KIT.C2a': 'C2a', 'KIT.C2b': 'C2b',
+    'KIT.K1a': 'K1a', 'KIT.K1b': 'K1b', 'KIT.K2a': 'K2a', 'KIT.K2b': 'K2b',
   },
   '09': {
     'KIT.VCC': 'vcc', 'KIT.GND': 'gnd', 'KIT.C': 'out', 'KIT.A': 'netout', 'KIT.B': 'netin',
@@ -171,6 +180,34 @@ export const KIT_COMPONENTS: Record<CourseId, KitComponent[]> = {
     { ref: 'R2', type: 'res', value: '16000', terminals: 'A|GND' },
     { ref: 'RF', type: 'res', value: '1000', terminals: 'F|E1' },
   ],
+};
+
+/**
+ * 板载实物器件清单（不进仿真器件表）。
+ *
+ * 与 `KIT_COMPONENTS`（仿真实际盖章的器件）区分：以下器件是 08 板上固定焊接/插拔件，
+ * 其电气参数已由面板银行阻容（PANEL_PASSIVES）与 08 电路配置映射覆盖；求解器不把它们
+ * 作为独立元件建模。props.kits[08].components 应按此权威清单回填（供 Lane 6 对齐）。
+ */
+export const KIT_BOARD_PARTS: Record<CourseId, KitComponent[]> = {
+  '01': [],
+  '02': [],
+  '05': [],
+  '08': [
+    { ref: 'R1', type: 'res', value: '10000', terminals: 'R1a|R1b' },
+    { ref: 'R2', type: 'res', value: '10000', terminals: 'R2a|R2b' },
+    { ref: 'R3', type: 'res', value: '9100', terminals: 'R3a|R3b' },
+    { ref: 'R4', type: 'res', value: '6200', terminals: 'R4a|R4b' },
+    { ref: 'R5', type: 'res', value: '100000', terminals: 'R5a|R5b' },
+    { ref: 'R6', type: 'res', value: '100000', terminals: 'R6a|R6b' },
+    { ref: 'R7', type: 'res', value: '100000', terminals: 'R7a|R7b' },
+    { ref: 'R8', type: 'res', value: '1000000', terminals: 'R8a|R8b' },
+    { ref: 'C1', type: 'film', value: '0.15µF', terminals: 'C1a|C1b' },
+    { ref: 'C2', type: 'film', value: '0.22µF', terminals: 'C2a|C2b' },
+    { ref: 'K1', type: 'slide', value: 'SPST', terminals: 'K1a|K1b' },
+    { ref: 'K2', type: 'slide', value: 'SPST', terminals: 'K2a|K2b' },
+  ],
+  '09': [],
 };
 
 /** 面板阻容排（旧 analog-case-data.js 的 bank 列表），value 为 Ω 或 F。 */

@@ -7,20 +7,21 @@
 > 归属 lane：1 sop · 2 sim · 3 app · 4 ui · 5 scene · 6 props。
 > 基线标注：标「旧版基线」的条目针对 `apps/lab3d`/`apps/lab2d`；已在 `lab-next` 复核的，在条目内注明新版状态。
 
-## 统计（Wave 3 收口）
+## 统计（Wave 4 收口，云端 2026-12-22 实跑）
 
 | 状态 | 数量 | ID |
 |---|---|---|
 | P0 open | 2 | L7-001、L7-002 |
 | P1 open（旧版基线待复验） | 7 | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011 |
-| P1 修复中（待云端复验） | 6 | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027 |
+| P1 修复中（待云端复验） | 9 | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032 |
+| P1 已修（待云端复验） | 2 | L7-030、L7-031 |
 | P1 待云端复验（场景重渲/ready） | 1 | L7-024 |
 | P2 open（旧版基线/知悉） | 5 | L7-012、L7-013、L7-014、L7-015、L7-025 |
 | P2 待云端复验 | 2 | L7-017、L7-026 |
 | verified | 4 | L7-003、L7-004、L7-016、L7-018 |
-| 合计 | 27 | |
+| 合计 | 32 | |
 
-> 注：Wave 2 本地实测 sim 35/35、ui 36/36（用例口径待云端复跑对齐，见 CLOUD_VERIFY §1.1）；`npm run build` 当时被 2 个 tsc 错误阻断（L7-019）；dev 下芯片控制器未装配（L7-022）。Wave 3 不本地复跑，结论以云端真实日志为准。
+> 注（Wave 4 云端实跑，日志 `/home/user/cloud-ci/repo/docs/deepseek/qa/cloud-runs/2026-12-22/`）：sim **49/49 pass**；ui **40/42**（L7-028 两例 fail）；E2E smoke **5/5** 标题正确、readyMs 3660–4660ms、pageErrors=0、badResponses=0；`npm run build` **exit 2，tsc 15 错误**（L7-019）；芯片 CHIP-01…12 仅快照、停在 lab.glb 加载，未通过（L7-029）。归档基线：Wave 2 本地 sim 35/35、ui 36/36，已被云端结果取代。
 
 ---
 
@@ -280,24 +281,32 @@
 - **证据**：`docs/deepseek/qa/baseline/screenshots/`；`perf-baseline.json` 的 `browser` 段（webgl/shots/fpsReason）。
 - **复验备注（Wave 2）**：新版 `main.ts` 已支持 `?lab=<id>` 直达课程，调试句柄 `window.__lab.app/shell/manifest` 已暴露；遗留：场景就绪事件/可交互标志未定义，无头仍靠固定等待；RAF 帧率未采样；真机手感待有头会话。
 - **建议归属**：3 app（ready 事件/调试句柄/课程直达）· qa 流程。
-- **状态**：待云端复验（D6）：`?lab=` 直达句柄已落；ready 事件/FPS 采样由 Lane 3 补，云端 E2E 零延时等待后复核。
+- **状态**：待云端复验（D6）。Wave 4 云端 smoke 五课直达 5/5、readyMs 3660–4660ms；但 ready 在 lab.glb 加载完成前置 true（L7-029），FPS 仍未采样；ready 语义修正后 E2E 零延时等待复核。
 
 ---
 
 ## Wave 2 新发现（apps/lab-next）
 
-### L7-019 · lab-next 构建阻断：tsc 报 TS2564（props 未初始化）与 TS2345（芯片状态形状漂移）
+### L7-019 · lab-next 构建阻断：tsc 15 个错误（Lane 2 14 + Lane 3 1）
 
 - **课程/模式**：新应用 / 工程构建（通用）。
 - **严重级**：P1（阻断打包与真机走查，优先修复）。
 - **复现步骤**：`cd apps/lab-next; npm run build`。
-- **期望**：`tsc --noEmit && vite build` 通过并产出 dist。
-- **实际（Wave 2 实测，日志 `docs/deepseek/qa/walkthrough/lab-next-build.log`）**：
-  1. `src/scene/SceneApp.ts(43,11): TS2564: Property 'props' has no initializer and is not definitely assigned in the constructor.`——`props` 在异步 `loadPropsData()` 里赋值，构造函数未初始化（应加 `!:` 或显式占位）。
-  2. `src/scene/SceneApp.ts(233,43): TS2345: Argument of type … is not assignable to parameter of type 'BenchInput'`：`chips` 元素缺 `state`、`rotationDeg`。`simClient.ts:93-112` 的 `toSimChips()` 返回 `{chipId, phase, seatId, yawDeg,…}` 窄形状；`src/types.ts:187-194` 的 `ChipInstanceState` 要求 `state/rotationDeg`，而 `src/sim/types.ts:65-77` 同名字段为可选——三处接口定义漂移，未对齐。
-- **证据**：`apps/lab-next/src/scene/SceneApp.ts:43,233`；`apps/lab-next/src/core/simClient.ts:93-112`；`apps/lab-next/src/sim/types.ts:65-77`；`apps/lab-next/src/types.ts:187-194`；日志 `docs/deepseek/qa/walkthrough/lab-next-build.log:5-9`。
-- **建议归属**：3 app（类型对齐）· 2 sim（BenchInput 芯片契约收口）。
-- **状态**：修复中（D1，Lane 3/2 已派单；待云端复验 build/tsc 0 错误）。
+- **期望**：`tsc --noEmit && vite build` exit 0 并产出 dist。
+- **实际（Wave 4 云端实测，日志 `cloud-runs/2026-12-22/build.log`）**：`npm run build` **exit 2**，tsc 15 个错误：
+  1. `src/scene/SceneApp.ts(191,87)` TS2694：类型 `GLTF` 未找到（Three GLTF 类型引用）——归属 3 app。
+  2. `src/sim/kernel.ts(27-29)`：`DeviceModel` 缺字段 `n`——归属 2 sim。
+  3. `src/sim/network.ts(212,213)`：元件缺节点 `a`/`b`——归属 2 sim。
+  4. `src/sim/network.ts(221)`（×2）：节点引用类型 `string|undefined` 不可用——归属 2 sim。
+  5. `src/sim/network.ts(326,330,333)`：元件缺节点 `a`/`b`——归属 2 sim。
+  6. `src/sim/network.ts(384,388)`：节点引用类型 `string|undefined` 不可用——归属 2 sim。
+  7. `src/sim/solve.ts(96)`：`phase` 类型 `string` 不能赋给 `ChipPhase`——归属 2 sim。
+  8. `src/sim/solve.ts(172)`：`Float64Array` 不能赋给 `number[]`——归属 2 sim。
+  （按云端摘录归并；重跑后以 `build.log` 逐条行号为准。）
+- **证据**：云端 `docs/deepseek/qa/cloud-runs/2026-12-22/build.log`；源码 `src/scene/SceneApp.ts:191`、`src/sim/kernel.ts:27-29`、`src/sim/network.ts:212,213,221,326,330,333,384,388`、`src/sim/solve.ts:96,172`。
+- **归档**：Wave 2 本地曾记 TS2564（props 未初始化）、TS2345（chips 缺 state/rotationDeg），已被本轮 15 个新错误取代，不沿用。
+- **建议归属**：2 sim（kernel/network/solve 14 个严格类型）· 3 app（SceneApp GLTF 类型 1 个）。
+- **状态**：修复中（D1；待云端复验 build exit 0、tsc 0 错误、dist 产出）。
 
 ### L7-020 · Web Worker 在 dev 下以经典脚本加载，报 SyntaxError；求解挂起且不回退同步
 
@@ -308,7 +317,7 @@
 - **实际（Wave 2 实测，`docs/deepseek/qa/walkthrough/probe.json`）**：`src/sim/client.ts:34` 用 `new Worker(new URL('./worker.ts', import.meta.url))`，未带 `{ type: 'module' }`；dev 下 `/src/sim/worker.ts` 以 `text/javascript` 经典脚本载入，抛出 `SyntaxError: Cannot use import statement outside a module`。构造 Worker 不抛错，`worker` 非 null，`postMessage` 的请求永不到达，也**不回退同步求解**；仿真 Promise 悬挂，HUD 读数停留占位。
 - **证据**：`apps/lab-next/src/sim/client.ts:30-47,55-62`；`apps/lab-next/src/sim/worker.ts:11-15`；`probe.json` `pageErrors`、`responses`（`/src/sim/worker.ts` text/javascript）。
 - **建议归属**：3 app（Worker 打包/回退）· 2 sim。
-- **状态**：修复中（D2，Lane 2/3 已派单；待云端复验模块 Worker 可用或自动回退同步）。
+- **状态**：修复中（D2）。Wave 4 云端 sim 49/49 通过（仿真内核与故障码可用）；Worker 模块加载/失败自动回退同步待 build 与 E2E 复验。
 
 ### L7-021 · trainer.glb 为 meshopt 压缩但未注册解码器，加载失败回退占位板；afg.glb 间歇 Failed to fetch
 
@@ -321,7 +330,7 @@
   - `仪器 afg 加载失败：TypeError: Failed to fetch` → 函数发生器保留占位块；其余仪器逐个 `loadAsync`，任一挂起会拖住后续装配（见 L7-022）。
 - **证据**：`apps/lab-next/src/scene/SceneApp.ts:221-226,263-273`；`probe.json` `console`（trainer/afg 两条 error）；`public/assets/props/trainer.glb`、`instruments/afg.glb`。
 - **建议归属**：3 app（解码器注册/加载容错）· 6 props（资产压缩格式核对）。
-- **状态**：修复中（D3，Lane 3 已派单；待云端复验 meshopt 解码与器材降级不阻塞装配）。
+- **状态**：修复中（D3）。待云端复验 meshopt 解码、器材重试/降级且不阻塞其余装配。
 
 ### L7-022 · 芯片控制器在工位未装配完成：探针 9s 后 `app.chips` 仍为 undefined
 
@@ -332,7 +341,7 @@
 - **实际（Wave 2 实测，`probe.json` `lab` 段）**：9s 后 `hasChips: false`、`held: null`。`loadProps()` 依次 `await mountTrainer()` → `await mountInstruments()` → `assembleChips()`；mountTrainer 失败已 return，mountInstruments 串行 await 五个仪器 GLB，任一加载悬挂即阻塞后续 `assembleChips()`；探针未取得装配完成证据。
 - **证据**：`apps/lab-next/src/scene/SceneApp.ts:165-172,175-181,255-296`；`probe.json` `lab.hasChips=false`。
 - **建议归属**：3 app（装配编排/容错）· 6 props（GLB 可加载性）。
-- **状态**：修复中（D4，Lane 3 已派单；待云端复验 `app.chips` 装配完成、芯片流程可达）。
+- **状态**：修复中（D4）。Wave 4 云端芯片流程仍停在 lab.glb 加载、`app.chips` 未取得（见 L7-029）；assembleChips 完成与流程可达待 E2E 复验。
 
 ### L7-023 · 芯片提示条阶段不同步控制器内存态；缺夹持/入座/压紧操作入口
 
@@ -345,7 +354,7 @@
   - 提示条动作按钮仅挂「查看 / 放回托盘 / 提取 / 换片」（`uiController.ts:294-319`），**没有夹持、入座、压紧按钮**；这几步目前只能依赖 3D 拾取/拖拽，而拾取链路在 L7-022 未装配完成时不可达。
 - **证据**：`apps/lab-next/src/ui/chip-hint.ts:22-45,97-106`；`apps/lab-next/src/shell/uiController.ts:294-319`；`apps/lab-next/src/interaction/chip.ts:221-256`。
 - **建议归属**：4 ui（提示条状态机/操作入口）· 3 app（事件接线）。
-- **状态**：修复中（D5，Lane 4/3 已派单；待云端复验阶段同步与夹持/入座/压紧入口）。
+- **状态**：修复中（D5）。待云端复验提示条阶段同步与夹持/入座/压紧/拔出/换片入口。
 
 ### L7-024 · 新场景渲染 `render_fp_main.png` 黑板/投影仍为数字逻辑内容，与模电定位冲突
 
@@ -377,18 +386,77 @@
 - **实际（Wave 2 实测）**：lab.glb 29.9 MB，部分导航出现 `Failed to fetch`；05 直达在固定等待内未进入可测状态；浏览器侧未定义就绪事件，qa 只能固定延时等待（关联 L7-017）。
 - **证据**：`probe.json` `requestFailed`/`badResponses`；`docs/deepseek/qa/walkthrough/result.json`（05 直达超时）；`apps/lab-next/public/assets/lab/lab.glb` 体积 29,928,404 字节。
 - **建议归属**：5 scene（模型体积/压缩）· 3 app（加载容错/ready 事件）。
-- **状态**：待云端复验（D6）：重试/预取/ready 标志由 Lane 3 补；大模型体积优化待 Lane 5 放行后评估。
+- **状态**：待云端复验（D6）。Wave 4 云端 smoke 直达可用、无未处理 fetch 失败；`lab.glb ERR_ABORTED` ×2 为切课卸载取消 fetch（预期）。重试/预取/ready 语义由 Lane 3 补；大模型体积优化待 Lane 5 放行后评估。
 
 ### L7-027 · 实验 02 静态工作点口径：UCE≈6V 被误写为 Vc 对地 6V（修复中，L1/L2/L4）
 
 - **课程/模式**：02 / 引导·静态工作点。
 - **严重级**：P1（教学正确性判据）。
 - **复现步骤**：对照 SOP、引导步骤与记录表 2-1 的工作点目标、完成判定与参考值。
-- **期望**：合格判据为 **`VCE = V_C − V_E ∈ [5.5, 6.5] V`**，且 **`VBE = V_B − V_E ∈ [0.55, 0.75] V`**；**不得用 Vc 对地直接对标 6 V**。参考对地电压（默认台面）：Vc ≈ 8.0–8.3 V、Vb ≈ 2.4–2.5 V、Ve ≈ 1.8–1.9 V；默认 bias=0.5 → VCE ≈ 6.29 V，落在合格区间。
-- **实际**：旧引导 `analog-course-guide.js:28` 写「万用表接 C—E 时应约为 6 V」，指 **UCE = Vc − Ve**；SOP/UI 曾误写为「Vc = 6.0±0.5 V」，并把默认台面对应 Vc=8.096 V 判为「未调好」。根因已查明（TEAM_STATE §3.2）：bias≈0.24 时 VCE≈3.16 V 属低管压降/饱和方向，RP₁ 过高则趋向截止削顶；学生应观察 B/C/E 对地电压自行判断 VCE 是否在 6.0±0.5 V。
-- **证据**：`apps/lab3d/game/analog-course-guide.js:28`；`docs/deepseek/team/TEAM_STATE.md` §3.2；sim 默认 bias=0.5：Vc=8.096 / Vb=2.464 / Ve=1.803 / VCE=6.293 V；E2E 断言见 `apps/lab-next/tests/e2e/chip-flow.e2e.spec.md` §3。
+- **期望**：合格判据为 **`VCE = C − E ∈ [5.5, 6.5] V`**，且 **`VBE = B − E ∈ [0.55, 0.75] V`**；**不得用集电极对地电压直接对标 6 V**。取值读 `nodeVoltages.B/C/E`（兼容 `KIT.*`）；参考对地电压（默认 bias=0.5）：B≈2.464、C≈8.096、E≈1.803 → VCE≈6.293、VBE≈0.661，落在合格区间。
+- **实际**：旧引导 `analog-course-guide.js:28` 写「万用表接 C—E 时应约为 6 V」，指 **UCE = C − E**；SOP/UI 曾误写为「Vc = 6.0±0.5 V」，并把默认台面对应 C=8.096 V 判为「未调好」。根因已查明（TEAM_STATE §3.2）：bias≈0.24 时 VCE≈3.16 V 属低管压降/饱和方向，RP₁ 过高则趋向截止削顶；学生应观察 B/C/E 对地电压自行判断 VCE 是否在 6.0±0.5 V。
+- **证据**：`apps/lab3d/game/analog-course-guide.js:28`；`docs/deepseek/team/TEAM_STATE.md` §3.2；sim 默认 bias=0.5：B=2.464 / C=8.096 / E=1.803 / VCE=6.293 / VBE=0.661 V；E2E 断言见 `apps/lab-next/tests/e2e/chip-flow.e2e.spec.md` §3。
 - **建议归属**：1 sop（口径订正）· 2 sim（02 UCE 断言）· 4 ui（CourseSpec/记录表文案）。
-- **状态**：修复中（D7，Lane 1/2/4 已派单；待云端复验 02 UCE 用例）。
+- **状态**：修复中（D7）。sim 49/49 已含 02 断言内核；UI 文案与 E2E UCE 真值判定待云端复验。
+
+### L7-028 · ui 01 报告键映射与草稿反向映射两例 fail（修复中，Lane 4）
+
+- **课程/模式**：01 / 记录·报告草稿。
+- **严重级**：P1。
+- **复现步骤**：云端 `node apps/lab-next/tests/ui/run-tests.mjs`。
+- **期望**：`reportValueKey` 与 `fieldRefMap` 键映射合法；草稿按 `page:field` 键存储可正确评分（guideFields 反向映射完整）。
+- **实际（Wave 4 云端，ui 40/42）**：
+  1. 「课程 01：reportValueKey 与 fieldRefMap 键映射合法」fail：字段引用数 **28 ≠ 输入格数 32**。
+  2. 「01 草稿按 page:field 键存储也可正确评分（guideFields 反向映射）」fail：缺字段引用 **`fwd_13`**。
+- **证据**：云端 `docs/deepseek/qa/cloud-runs/2026-12-22/ui-tests.log`；ui 测试 course-spec / draft-roundtrip。
+- **建议归属**：4 ui。
+- **状态**：修复中（待云端复验 ui 42/42）。
+
+### L7-029 · E2E chipFlow 仅快照未真正验证；旧快照 ready 过早、缺 hudReadings/simOutput/chip 探针与 setRotationDeg 钩子（修复中，v0.5 已交付待云端复验，Lane 3 + Lane 7）
+
+- **课程/模式**：新应用 / 08 芯片流程 + 02 读数链路。
+- **严重级**：P1（直接阻断 L7-001 芯片流程真机复验）。
+- **复现步骤**：云端 `node apps/lab-next/tests/e2e/run-e2e.mjs --server preview`。
+- **期望（v0.5 契约，CONTRACT §6.5.6）**：`ready` 在 lab.glb settled + props/仪器/引线 allSettled + assembleChips + 首帧后置 true；`window.__lab` 暴露 `hudReadings`（`nodeVoltages`/`chipStatus`/`powered`）、`simOutput`、`chip` 探针（`seatId/chipId/phase/state/rotationDeg/held`）。`setRotationDeg` 在 `ChipController` 上，`__lab.app` 是 `SceneApp`（`this.chips` private）——**Lane 3 需在 SceneApp 增加公有转发 `app.setRotationDeg(deg)` 并刷新探针**；runner 要求该钩子为函数，缺失直接 fail，不回写快照 rotationDeg。CHIP-01…12 按真实状态机点击并断言阶段/状态/旋转角/故障码；02 UCE 取 `nodeVoltages.B/C/E`（兼容 `KIT.B/KIT.C/KIT.E`）判定。
+- **实际（Wave 4 云端旧快照）**：12 次快照全部停在「正在加载实验室场景模型（lab.glb，约 29.9 MiB）…」；hint 仍托盘、按钮仅「查看芯片」（CHIP-12 除外）。根因：`window.__lab.ready` 在 lab.glb 加载完成前置 true；未暴露 `app/hudReadings`，uceCheck `readings={}` 恒 pending。**不能算通过**。v0.5 探针契约与钩子转发待 Lane 3 落地后重跑复验。
+- **T4-3b runner 已对齐真实状态机**：`clamp()` 直达 aligning（CHIP-03 不点「对准芯座」）；拔出后 tray 态（无「从托盘取芯片」，仅 empty 态有）；「更换芯片」仅 seated 态；loose 态只有重新压紧/拔出芯片；按钮严格匹配，找不到记失败并写明期望文案/当前按钮列表。
+- **证据**：云端 `docs/deepseek/qa/cloud-runs/2026-12-22/result.json` 与 chipFlow 快照；CONTRACT §6.5.6；`src/ui/chip-hint.ts:101-135` PHASE_ACTIONS；`src/interaction/chip.ts:301-312` clamp、`459-466` setRotationDeg；`src/scene/SceneApp.ts:281-292` `app: this`。
+- **建议归属**：3 app（ready 语义、SceneApp 转发 setRotationDeg、`__lab` 暴露 hudReadings/simOutput/chip 探针）· 7 qa（runner 断言与钩子女方）。
+- **状态**：修复中（待云端复验 smoke 5/5、chipFlow 12/12 断言通过、uce pass）。
+
+### L7-030 · run-e2e.mjs repoRoot 少一级（已修，待云端复验，Lane 7）
+
+- **课程/模式**：测试工程 / E2E runner 路径。
+- **严重级**：P1（测试工程问题，不影响产品）。
+- **实际**：`repoRoot = path.resolve(here,'..','..','..')` 少一级，云端临时 sed 改四级才跑通。
+- **修复**：仓库内正式改为四级 `path.resolve(here,'..','..','..','..')`；runner 静态语法校验通过。
+- **证据**：`apps/lab-next/tests/e2e/run-e2e.mjs` repoRoot 行。
+- **建议归属**：7 qa。
+- **状态**：已修（待云端复验 E2E 正常取到仓库根与产物目录）。
+
+### L7-031 · 控制台 1 条 404（疑似 favicon）（已修，待云端复验，Lane 3 + Lane 7 定位）
+
+- **课程/模式**：新应用 / 首屏资源。
+- **严重级**：P2。
+- **实际**：Wave 4 云端 console 1 条 404，疑似 favicon；runner 已记录 404 URL/资源类型便于确认。
+- **修复**：Lane 3 已在 `index.html` 加 `<link rel="icon" href="data:,">` 消除控制台 404。
+- **期望（复验）**：badResponses / 404 = 0。
+- **证据**：云端 console；`apps/lab-next/index.html`。
+- **建议归属**：3 app · 7 qa。
+- **状态**：已修（fixed-pending-cloud，待云端复验 404=0）。
+
+### L7-032 · validate-props：08 extra-in-sim 24 节点 + 五课 `kits[].components` 缺失（修复中，Lane 2 + Lane 6）
+
+- **课程/模式**：新应用 / props 查表 ↔ props.json 契约。
+- **严重级**：P1。
+- **复现步骤**：`node apps/lab-next/tests/sim/build-validate.mjs && node apps/lab-next/tests/sim/dist/validate-props.mjs`。
+- **期望**：missing=0、extra-in-sim=0、五课 `kits[].components` 无缺口（除非 Lane 2 给白名单）。
+- **实际（Wave 4 云端）**：exit 0，missing=0；但 08 extra-in-sim **24 个 `KIT.R*/C*/K*` 节点**；01/02/05/08/09 `kits[].components` 缺失提示。
+- **证据**：云端 `docs/deepseek/qa/cloud-runs/2026-12-22/validate-props.log`；`tests/sim/validate-props.ts`；`public/assets/props/props.json`。
+- **建议归属**：2 sim（sim 侧节点口径/白名单）· 6 props（props.json components 补齐）。
+- **状态**：修复中（待云端复验 extra-in-sim=0、components 无缺口或有白名单）。
+
+> 备注（预期行为，不计失败）：`assets/lab/lab.glb net::ERR_ABORTED` ×2 为切课时页面卸载取消 fetch；runner 已按「导航导致的 ERR_ABORTED 不计失败」分类，其它 requestFailed 必须失败。
 
 ---
 

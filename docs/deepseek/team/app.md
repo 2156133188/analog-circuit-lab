@@ -74,6 +74,16 @@
 - **uiController 补漏**：`handleChipAction()` 原缺 `cancel` 分支（default 丢弃，提示条「取消」按钮无效），已补 `chip:cancel`（`fromPhase` 取当前内存/持久化阶段）。
 - **ID 一致性核对**：chip 键 `uA741`（props.json `chips.uA741`、chip.ts 占位规格、uiController 字面量三处一致）；芯座 `UQ`（chip.ts `SOCKET_SEAT`、uiController `CHIP_SEAT` 一致）。
 
+### D10 / T4-2 ready 语义、`__lab` 探针与芯片 QA 钩子
+- **TS2694 修复**：`SceneApp.loadGltf` 返回类型 `THREE.GLTF`（three 模块无此命名空间）改为从 `'three/examples/jsm/loaders/GLTFLoader.js'` 导入的 `type GLTF`；全 app 静态通读已无其它 `THREE.GLTF` / 错误命名空间引用。
+- **ready 语义收紧**：`__lab.ready` 仅在「lab.glb 已 settled（成功加载或降级占位）+ props/仪器/引线 `allSettled` 完成 + `assembleChips()` 已执行 + 首帧渲染」全部满足后置 `true`；加载期间 `__lab.phase='loading'`、`ready=false`；就绪后壳层清除「正在加载…」状态文案。
+- **`__lab` 探针扩展**：`ready / courseId / labLoaded / phase / app / chips / failedAssets / hudReadings / simOutput / chip`；`hudReadings` 与 `simOutput` 和 `renderReadings(output)` 同源，每次 `solve()` 成功后刷新；`chip` 快照随芯片 `*` 事件刷新（见 CONTRACT §6.5.6）。
+- **芯片 QA 钩子（仅测试用）**：`__lab.app.setRotationDeg(deg)`（`SceneApp` 公有方法）转交 `ChipController`，仅 `inspect` / `aligning` 阶段生效，同步 `held.group.rotation.y` 与 `rotationDeg` 并经 `chip:align` / `chip:phase` 广播；调用后立即 `publishProbe()` 使 `__lab.chip.rotationDeg` 立刻反映新值。`ChipController.snapshot()` 返回 `{ seatId, chipId, phase, state, rotationDeg, held, hasController: true }`，runner 据 `hasController` 判断钩子可用。E2E 不必依赖像素级拖拽即可判定：反插 180°→`reversed`、偏 45°~90°→`misaligned`、0°→`loose`。
+- **夹持容错**：chip-clip.glb 加载挂起/失败走 6s 超时兜底，夹体缺失继续进入 `aligning`，不卡住流程。
+- **favicon 404**：`index.html` 加 `<link rel="icon" href="data:,">`，消除浏览器默认 favicon 请求。
+- **02 `nodeVoltages` 键名（当前 sim 实现）**：`ch1Tip / ch1Gnd / ch2Tip / ch2Gnd / meterTip / meterGnd / dmmRed / dmmBlack`（仅已接线的键存在）；当前**不含 B/C/E 电极键**，Vb/Vc/Ve 由万用表红表笔接 B/C/E 时的 `dmmRed` 对地读数给出，`VBE=Vb−Ve`、`UCE=Vc−Ve` 由 UI/测试侧相减；B/C/E 电极节点直读属 Lane 2 待补。
+- **`ERR_ABORTED` 说明**：切课时页面卸载取消未完成的 lab.glb fetch，`net::ERR_ABORTED` 属预期（导航导致，不计失败）；Lane 7 runner 按「导航导致的 ERR_ABORTED 不计失败」处理。
+
 ### D8 待办收尾
 - **引线 GLB**：`leads.ts` 按 `Lead.kind`（缺省由 `color` 映射）加载 `leads/*.glb`，GLB 缺失 / 失败回退 `TubeGeometry`；索引见 CONTRACT §6.5.7。当前 GLB 按两端点距离缩放、轴向沿 a→b 摆放，精细挂点 / 夹子姿态待 Lane 6 锚点对齐后细化。
 - **02 / 05 / 09 芯座位号**：已核对 `props.json`——`seats` 仅有 DIP 插座 UA/UB/UC/UD/UH/UG/UI/UJ/UK/UM/UO/UP/UQ；`chips` 仅 `uA741`（座 `UQ`）；02/05/09 套件 `chip: null`，**无 V1/V2 等晶体管座号键**。未编造 ID；待 Lane 1 SOP / Lane 6 补齐晶体管座号后对齐 `chipStates` 寻址。
@@ -95,6 +105,9 @@ npm run build      # tsc --noEmit && vite build，期望零错误；仿真 Worke
 - 开发探活（`npm run dev`，端口 5193）：`/`、`/src/course/index.ts`、`/src/ui/index.ts`、`/src/sim/index.ts`、`/assets/props/props.json`、`/assets/lab/anchors.json`、`/assets/lab/lab.glb`、trainer / uA741 / chip-clip / kit / scope / lead GLB、`/assets/docs/<id>/index.json` 均 200；按 Content-Type 排除 SPA 兜底误判。
 - 测试：`tests/ui`、`tests/sim`（Node 直跑）；E2E 覆盖封面卡片、实验台真实模型、芯片查看 / 夹持 / 入座 / 异常反馈 / 拔出换片 / Esc 恢复。
 - CHIP-01…12 专项：查看不被自动关闭；夹持 → 对准 → 入座 → 压紧 → 拔出 → 换片 全流程无 `[bus] handler ... failed` 刷屏 / console.error 递归日志；Esc 取消回到 tray 或 seated 稳定态；提示条「取消」按钮有效。
+- `__lab` 探针核对：`ready / courseId / labLoaded / phase / app / chips / failedAssets / hudReadings / simOutput / chip` 齐全；`ready` 在 lab.glb 加载完成前不为 `true`；`hudReadings` 随每次 solve 更新；`chip.held / phase / rotationDeg` 与控制器实时一致。
+- QA 钩子确定性判定：`__lab.app.setRotationDeg(180)` → 入座判定 `reversed`；`45~90` → `misaligned`；`0` → `loose`；非 inspect/aligning 阶段调用不生效；`__lab.chip.hasController === true` 且调用后 `rotationDeg` 立即更新。
+- 控制台资源错误：除导航导致的 `ERR_ABORTED` 外无资源 404；favicon 请求已由空图标消除。
 - 截图落 `docs\deepseek\team\shots\`：`cover.png`（真课程卡片）、`lab-bench.png`（真实 lab.glb + 仪器 + 套件）、`chip-inspect.png`、`chip-clamp.png`。
 
 > 上一轮（Wave 2）本地最后一次成功 build：44 modules / 737.31 kB / gzip 201.87 kB，退出码 0；本轮改动后的 build 结果以云端执行为准，未编造。
@@ -109,20 +122,22 @@ npm run build      # tsc --noEmit && vite build，期望零错误；仿真 Worke
 - 引导时间线按 `guide[].done` 只读判定驱动高亮 / 推进；讲义 / 报告阅读器、提交复核挂入壳层；autoDemo 单步 / 自动播放 / 停止。
 - 仿真读数（万用表 / 毫伏表 / 正负电源 / 起振 / 振荡频率）回写 HUD；仿真异常码转芯片反馈上屏。
 
-## 5. 契约变更通知（CONTRACT v0.4，受影响 lane 请同步）
+## 5. 契约变更通知（CONTRACT v0.5，受影响 lane 请同步）
 
 - **§6.5 合并**：旧 v0.2 重复块已并入 v0.3，只保留一节；旧词表 `inspecting` / `inserting` 仅作兼容别名。
 - **别名约定**：`inspecting ≡ inspect`、`inserting ≡ aligning`；Lane 2 仿真侧须接受两组别名并归一到规范词表 `tray | inspect | clamped | aligning | seated | misaligned | reversed | loose`。
 - **仿真细化**：`BenchInput.chips?: ChipInstanceState[]`（缺省视为全部 seated）；`SimOutput.chipStatus?: Record<seatId, { phase, ok, code }>`、`oscFreqHz?: number | null`。
 - **故障码枚举**：`chip_reversed / chip_misaligned / chip_loose / chip_missing / ground_not_common / short_circuit / power_wiring / circuit_nonconvergent / transient_failed / wiring_fault`。
 - **读数单位**：V / A / Ω / Hz / s；示波器时间轴 μs，周期 μs；Vpp 为主，有效值另给 `vrms`。
-- **就绪事件**：`lab:ready` 事件 + `__lab.ready/chips/failed`；`?lab=<courseId>` 课程直达。
+- **就绪事件与 `__lab` 探针（v0.5）**：`lab:ready` 事件 + `__lab.ready/chips/failed`；探针扩展 `courseId/labLoaded/phase/app/chips/failedAssets/hudReadings/simOutput/chip`，ready 语义见 §6.5.6；`?lab=<courseId>` 课程直达。
+- **芯片 QA 钩子**：`__lab.app` 对应 `ChipController.setRotationDeg(deg)`（仅测试用），确定性判定 reversed/misaligned/loose。
 - **引线索引**：§6.5.7 登记 banana/clip/probe-ch1/ch2/probe-dmm 红黑 GLB 键与兜底规则。
-- 变更记录已追加 v0.4（2026-12-22）。
+- 变更记录已追加 v0.5（2026-12-22）。
 
 ## 6. 已知问题 / 未完成项（不编造运行结果）
 
 1. **sim 静态分包待 Lane 2 清洁**：静态引用会让 tsc 跟随 `src/sim/**`；若 Lane 2 内部严格错误未清，云端 build 报错属 Lane 2 待修，Lane 3 对接层已按契约收口。
+1a. **02 `nodeVoltages` 无 B/C/E 电极键**：当前 sim 只回 ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/meterTip/meterGnd/dmmRed/dmmBlack；B/C/E 电极节点直读待 Lane 2 补齐，在此之前 Vb/Vc/Ve 由 dmmRed 对地读数相减。
 2. **晶体管座号未对齐**：02/05/09 晶体管在 `props.json` 无对应 seatId（V1/V2 等），芯片寻址与入座反馈待 Lane 1/Lane 6 补齐后接线。
 3. **报告草稿键映射缺口**：`reportValueKey` 待 Lane 4 提供；当前草稿键原样存读，评分匹配可能错位。
 4. **引线 GLB 姿态为近似摆放**：挂点 / 夹子 / 引线走向未按锚点精调，TubeGeometry 兜底保留。

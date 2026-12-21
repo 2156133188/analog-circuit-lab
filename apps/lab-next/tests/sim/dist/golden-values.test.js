@@ -7,9 +7,11 @@ var VT = 0.025852;
 var MODELS = {
   diode4148: { Is: 25e-10, n: 1.75, name: "1N4148" },
   diode4007: { Is: 12e-10, n: 1.85, name: "1N4007" },
-  q9013: { Is: 12e-15, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9013" },
-  q9012: { Is: 1e-14, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9012" },
-  q3904: { Is: 67e-16, betaF: 200, betaR: 2, nF: 1, nR: 1, VA: 120, name: "2N3904" }
+  // BJT：结理想因子由 nF/nR 分别控制（发射结/集电结）；n 为器件级发射系数占位，
+  // 缺省 1（理想因子 1），内核 `_stampBJT` 不读 m.n，仅满足 DeviceModel 结构完整。
+  q9013: { Is: 12e-15, n: 1, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9013" },
+  q9012: { Is: 1e-14, n: 1, betaF: 120, betaR: 2, nF: 1, nR: 1, VA: 100, name: "9012" },
+  q3904: { Is: 67e-16, n: 1, betaF: 200, betaR: 2, nF: 1, nR: 1, VA: 120, name: "2N3904" }
 };
 function solveLin(A, b, n) {
   for (let k = 0; k < n; k++) {
@@ -464,7 +466,9 @@ var Simulator = class {
 };
 function frequencyFromWave(time, values) {
   if (!time?.length || !values?.length) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / values.length;
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) sum += values[i];
+  const mean = sum / values.length;
   let previous = values[0] - mean, crossings = 0, first = null, last = null;
   for (let i = 1; i < values.length; i++) {
     const current = values[i] - mean;
@@ -684,7 +688,34 @@ var KIT_PORTS = {
     "KIT.Ui2": "in2",
     "KIT.Uo": "out",
     "KIT.INV": "inv",
-    "KIT.NON": "non"
+    "KIT.NON": "non",
+    // 板载固定元件的物理引脚标签（旧 kits/08.json ports）。这些元件不进仿真器件表：
+    // 电阻/电容值已由 PANEL_PASSIVES 银行阻容覆盖，K1/K2 为板上 SPST 选档开关。
+    // 对应网络保持孤立，仿真求解器不从这些引脚取电位；此处查表项仅为对齐 props 节点集合。
+    "KIT.R1a": "R1a",
+    "KIT.R1b": "R1b",
+    "KIT.R2a": "R2a",
+    "KIT.R2b": "R2b",
+    "KIT.R3a": "R3a",
+    "KIT.R3b": "R3b",
+    "KIT.R4a": "R4a",
+    "KIT.R4b": "R4b",
+    "KIT.R5a": "R5a",
+    "KIT.R5b": "R5b",
+    "KIT.R6a": "R6a",
+    "KIT.R6b": "R6b",
+    "KIT.R7a": "R7a",
+    "KIT.R7b": "R7b",
+    "KIT.R8a": "R8a",
+    "KIT.R8b": "R8b",
+    "KIT.C1a": "C1a",
+    "KIT.C1b": "C1b",
+    "KIT.C2a": "C2a",
+    "KIT.C2b": "C2b",
+    "KIT.K1a": "K1a",
+    "KIT.K1b": "K1b",
+    "KIT.K2a": "K2a",
+    "KIT.K2b": "K2b"
   },
   "09": {
     "KIT.VCC": "vcc",
@@ -951,8 +982,8 @@ function buildNetwork(input) {
     return find(physical(id) ?? id);
   }
   const kitNet = (id) => find(ALIASES[course][id] ?? id);
-  for (const [a, b] of patches) join(physical(a), physical(b));
-  if (course === "09") for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a), physical(b));
+  for (const [a, b] of patches) join(physical(a) ?? null, physical(b) ?? null);
+  if (course === "09") for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a) ?? null, physical(b) ?? null);
   const resolvedLead = {};
   for (const [k, v] of Object.entries(leads)) resolvedLead[k] = v ? node(v) : null;
   const active = /* @__PURE__ */ new Set();
@@ -960,8 +991,8 @@ function buildNetwork(input) {
     if (id) active.add(find(id));
   };
   for (const p of patches) {
-    touch(physical(p[0]));
-    touch(physical(p[1]));
+    touch(physical(p[0]) ?? null);
+    touch(physical(p[1]) ?? null);
   }
   for (const v of Object.values(resolvedLead)) touch(v);
   const elements = [];
@@ -978,9 +1009,9 @@ function buildNetwork(input) {
   const chipByRef = {};
   const seatForCourse = course === "08" ? { OA: "UQ" } : {};
   for (const chip of chips) {
-    chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
+    if (chip.chipId) chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
     if (chip.seatId) chipByRef[chip.seatId] = chip;
-    chipByRef[chip.chipId] = chip;
+    if (chip.chipId) chipByRef[chip.chipId] = chip;
   }
   const defaultChip = "seated";
   const chipFor = (ref) => chipByRef[ref] ?? chipByRef[seatForCourse[ref] ?? ""];
@@ -1282,6 +1313,16 @@ function solveCourse(input) {
   for (const k of ["ch1Tip", "ch1Gnd", "ch2Tip", "ch2Gnd", "meterTip", "meterGnd", "dmmRed", "dmmBlack"]) {
     if (l[k]) nodeVoltages[k] = dcAt(l[k]);
   }
+  const electrodeKeys = net.course === "02" ? [["B", net.kitNet("B")], ["C", net.kitNet("C")], ["E", net.kitNet("E")]] : net.course === "05" || net.course === "09" ? [
+    ["B1", net.kitNet("B1")],
+    ["C1", net.kitNet("C1")],
+    ["E1", net.kitNet("E1")],
+    ["B2", net.kitNet("B2")],
+    ["C2", net.kitNet("C2")],
+    ["E2", net.kitNet("E2")]
+  ] : [];
+  for (const [key, netName] of electrodeKeys) nodeVoltages[key] = dcAt(netName);
+  base.nodeVoltages = nodeVoltages;
   if (l.dmmRed && l.dmmBlack) {
     let reading = dcAt(l.dmmRed) - dcAt(l.dmmBlack);
     if (net.diodeTest && (reading > 3 || reading < -0.1)) {
@@ -1369,7 +1410,6 @@ function solveCourse(input) {
       needle01: overload ? 1 : Math.min(1, rms / rangeV)
     };
   }
-  base.nodeVoltages = nodeVoltages;
   return withWarnings(base, net);
 }
 function withWarnings(base, net) {
@@ -1498,7 +1538,7 @@ function dcNodes(input, nodes) {
   for (const n of nodes) out[n] = dc.ok ? sim.vAt(dc.v, net.kitNet(n)) : NaN;
   return out;
 }
-test("02 \u9ED8\u8BA4 bias=0.5\uFF1AVc\u22488.1V\uFF08SOP \u76EE\u6807 8.087 \xB110%\uFF09", () => {
+test("02 \u9ED8\u8BA4 bias=0.5\uFF1A\u5BF9\u5730\u53C2\u8003 Vc\u22488.1V\uFF08\u6807\u51C6\u5224\u5B9A\u770B VCE\uFF0C\u89C1\u4E0B\u6761\uFF09", () => {
   const r = dcNodes(makeInput("02", {
     psuOn: true,
     genOn: false,
@@ -1506,20 +1546,63 @@ test("02 \u9ED8\u8BA4 bias=0.5\uFF1AVc\u22488.1V\uFF08SOP \u76EE\u6807 8.087 \xB
     leads: { dmmRed: "KIT.B", dmmBlack: "KIT.GND" },
     caseSettings: { bias: 0.5, courseId: "02" }
   }), ["B", "C", "E"]);
-  record({ course: "02", item: "\u9ED8\u8BA4 Q \u70B9 Vc", expected: "7.28\u20138.90 V", actual: r.C.toFixed(3), pass: r.C > 7.28 && r.C < 8.9 });
+  record({ course: "02", item: "\u9ED8\u8BA4 Q \u70B9\u5BF9\u5730 Vc", expected: "7.28\u20138.90 V", actual: r.C.toFixed(3), pass: r.C > 7.28 && r.C < 8.9 });
   assert.ok(r.C > 7.28 && r.C < 8.9, `Vc=${r.C}`);
   assert.ok(Math.abs(r.B - r.E - 0.66) < 0.08, `Vbe=${r.B - r.E}`);
 });
-test("02 bias\u22480.24 \u53EF\u8C03\u5165 Vc 5.5\u20136.5V \u533A\u95F4\uFF08\u4F4E Q \u70B9\u8BBE\u7F6E\uFF09", () => {
+test("02 \u9ED8\u8BA4 bias=0.5\uFF1A\u6807\u51C6\u53E3\u5F84 VCE=Vc\u2212Ve \u2208 [5.8,6.6]\uFF0CVBE \u2208 [0.55,0.75]", () => {
   const r = dcNodes(makeInput("02", {
+    psuOn: true,
+    genOn: false,
+    patches: [["SUP.+12", "KIT.VCC"], ["KIT.GND", "GND.1"]],
+    leads: { dmmRed: "KIT.B", dmmBlack: "KIT.GND" },
+    caseSettings: { bias: 0.5, courseId: "02" }
+  }), ["B", "C", "E"]);
+  const vce = r.C - r.E;
+  const vbe = r.B - r.E;
+  record({
+    course: "02",
+    item: "\u9ED8\u8BA4 Q \u70B9 VCE",
+    expected: "VCE\u2208[5.8,6.6] V, VBE\u2208[0.55,0.75] V",
+    actual: `Vc=${r.C.toFixed(3)} Ve=${r.E.toFixed(3)} VCE=${vce.toFixed(3)} VBE=${vbe.toFixed(3)}`,
+    pass: vce >= 5.8 && vce <= 6.6 && vbe >= 0.55 && vbe <= 0.75
+  });
+  assert.ok(vce >= 5.8 && vce <= 6.6, `VCE=${vce}`);
+  assert.ok(vbe >= 0.55 && vbe <= 0.75, `VBE=${vbe}`);
+});
+test("02 bias \u4F4E\u4F4D \u2192 VCE \u660E\u663E\u4E0B\u964D\uFF08\u9971\u548C\u65B9\u5411\uFF09\uFF1B\u9AD8\u4F4D \u2192 VCE \u589E\u5927\uFF08\u622A\u6B62\u65B9\u5411\uFF09", () => {
+  const low = dcNodes(makeInput("02", {
     psuOn: true,
     genOn: false,
     patches: [["SUP.+12", "KIT.VCC"], ["KIT.GND", "GND.1"]],
     leads: { dmmRed: "KIT.B", dmmBlack: "KIT.GND" },
     caseSettings: { bias: 0.24, courseId: "02" }
   }), ["B", "C", "E"]);
-  record({ course: "02", item: "\u4F4E Q \u70B9 Vc(bias .24)", expected: "5.5\u20136.5 V", actual: r.C.toFixed(3), pass: r.C >= 5.5 && r.C <= 6.5 });
-  assert.ok(r.C >= 5.5 && r.C <= 6.5, `Vc=${r.C}`);
+  const lowVce = low.C - low.E;
+  record({
+    course: "02",
+    item: "bias=0.24 VCE\uFF08\u9971\u548C\u65B9\u5411\uFF09",
+    expected: "VCE < 4.0 V",
+    actual: `Vc=${low.C.toFixed(3)} Ve=${low.E.toFixed(3)} VCE=${lowVce.toFixed(3)}`,
+    pass: lowVce < 4
+  });
+  assert.ok(lowVce < 4, `low VCE=${lowVce}`);
+  const high = dcNodes(makeInput("02", {
+    psuOn: true,
+    genOn: false,
+    patches: [["SUP.+12", "KIT.VCC"], ["KIT.GND", "GND.1"]],
+    leads: { dmmRed: "KIT.B", dmmBlack: "KIT.GND" },
+    caseSettings: { bias: 0.8, courseId: "02" }
+  }), ["B", "C", "E"]);
+  const highVce = high.C - high.E;
+  record({
+    course: "02",
+    item: "bias=0.8 VCE\uFF08\u622A\u6B62\u65B9\u5411\uFF09",
+    expected: "VCE > 7.5 V",
+    actual: `Vc=${high.C.toFixed(3)} Ve=${high.E.toFixed(3)} VCE=${highVce.toFixed(3)}`,
+    pass: highVce > 7.5
+  });
+  assert.ok(highVce > 7.5, `high VCE=${highVce}`);
 });
 test("02 \u4E09\u6863\u8F93\u5165\u589E\u76CA |Av|\u224820.4\uFF081 kHz\uFF09", () => {
   for (const [vpp, uiExp, uoExp] of [[0.03, 0.0128, 0.2617], [0.05, 0.0213, 0.4361], [0.07, 0.0299, 0.6105]]) {

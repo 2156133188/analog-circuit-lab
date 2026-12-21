@@ -53,7 +53,7 @@ export interface NormNet {
   resistanceTest: boolean;
   oscNodes: { out: string; netin: string; netout: string };
   warnings: { code: string; message: string; severity: 'info' | 'warn' | 'error' }[];
-  chipStatus: Record<string, { phase: string; ok: boolean; code: string | null }>;
+  chipStatus: Record<string, { phase: ChipPhase; ok: boolean; code: string | null }>;
   kitNet: (id: string) => string;
   node: (id: string) => string;
   drivers: Map<string, { ground: string; volts: number; dynamic?: boolean }>;
@@ -209,8 +209,8 @@ export function buildNetwork(input: BenchInput): NormNet {
   }
   const kitNet = (id: string) => find(ALIASES[course][id] ?? id);
 
-  for (const [a, b] of patches) join(physical(a), physical(b));
-  if (course === '09') for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a), physical(b));
+  for (const [a, b] of patches) join(physical(a) ?? null, physical(b) ?? null);
+  if (course === '09') for (const [a, b] of KIT09_INTERNAL_PATCHES) join(physical(a) ?? null, physical(b) ?? null);
 
   // 引线按归并后的网络根节点存储（旧版 lead[key] = node(id)），保证共地判定按网络而非物理串号。
   const resolvedLead: Record<string, string | null> = {};
@@ -218,7 +218,7 @@ export function buildNetwork(input: BenchInput): NormNet {
 
   const active = new Set<string>();
   const touch = (id: string | null) => { if (id) active.add(find(id)); };
-  for (const p of patches) { touch(physical(p[0])); touch(physical(p[1])); }
+  for (const p of patches) { touch(physical(p[0]) ?? null); touch(physical(p[1]) ?? null); }
   for (const v of Object.values(resolvedLead)) touch(v);
 
   const elements: SimElement[] = [];
@@ -250,7 +250,7 @@ export function buildNetwork(input: BenchInput): NormNet {
   ]);
   const isNonSeated = (p: ChipPhase) => NON_SEATED.has(p);
 
-  function markChip(chipId: string, phase: string, ok: boolean, code: string | null) {
+  function markChip(chipId: string, phase: ChipPhase, ok: boolean, code: string | null) {
     if (chipStatus[chipId]) { chipStatus[chipId] = { phase, ok, code }; }
     else chipStatus[chipId] = { phase, ok, code };
   }

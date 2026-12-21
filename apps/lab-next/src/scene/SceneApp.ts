@@ -3,7 +3,7 @@
  * 资源缺失时全部走占位几何与 Mock 读数，保证壳层可打开、可操作。
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CourseId, DeviceId, Endpoint, Lead, Patch } from '../types';
@@ -22,6 +22,19 @@ import { createSimClient, type SimClient, type SimOutput } from '../core/simClie
 import { getBench, getLeads, getChipStates, getSave } from '../state/save';
 import { loadPropsData, propsUrl, EMPTY_PROPS, type PropsData, type PropTerminal } from './propsStage';
 import type { Shell } from '../shell/shell';
+
+/** __lab.hudReadings 快照形状（与 SimOutput 同源，见 CONTRACT v0.5）。 */
+interface HudReadingsSnapshot {
+  nodeVoltages: Record<string, number>;
+  dmm: SimOutput['dmm'] | null;
+  meter: SimOutput['meter'] | null;
+  powered: boolean;
+  negativePowered: boolean;
+  fault: SimOutput['fault'];
+  oscillating: boolean;
+  chipStatus: SimOutput['chipStatus'];
+  oscFreqHz: number | null;
+}
 
 const CHIP_FAULT_MESSAGE: Record<string, string> = {
   chip_reversed: '芯片反插：缺口 / 1 脚方向与芯座标记不一致，请取出旋转 180° 重新对准。',
@@ -53,6 +66,10 @@ export class SceneApp {
   private gltfLoader = new GLTFLoader();
   private failedAssets: string[] = [];
   private ready = false;
+  /** lab.glb 场景是否已 settled（成功加载或降级占位）；ready 必须等它为 true。 */
+  private labLoaded = false;
+  /** 最近一次仿真输出（__lab.simOutput / hudReadings 同源）。 */
+  private lastSimOutput: SimOutput | null = null;
 
   constructor(container: HTMLElement, manifest: Manifest, shell: Shell) {
     this.container = container;
@@ -111,6 +128,8 @@ export class SceneApp {
     this.bindResize();
 
     this.renderer.setAnimationLoop(this.loop);
+    // 初始探针：phase='loading'、ready=false，资源 settled 后由 publishProbe 刷新为 ready。
+    this.publishProbe();
   }
 
   private setupLights(): void {
@@ -141,8 +160,15 @@ export class SceneApp {
     bus.on('course:exit', () => {
       this.courseId = null;
       this.rig.returnSeat();
+      this.publishProbe();
     });
     bus.on('state:changed', () => this.scheduleSolve());
+    // 芯片阶段 / 反馈事件回写 __lab.chip 快照（探针只读，事件驱动刷新）。
+    const chipEvents = [
+      'chip:phase', 'chip:inspect', 'chip:clamp', 'chip:align', 'chip:seat',
+      'chip:press', 'chip:eject', 'chip:return', 'chip:swap', 'chip:cancel', 'chip:feedback',
+    ] as const;
+    for (const evt of chipEvents) bus.on(evt, () => this.publishProbe());
   }
 
   private async loadLab(): Promise<void> {
@@ -164,6 +190,9 @@ export class SceneApp {
     } else {
       logger.warn('lab.glb 缺失，使用占位实验台');
     }
+    // 场景模型已 settled（成功或降级占位）；ready 仍需等 props/仪器/引线 allSettled 与芯片装配完成。
+    this.labLoaded = true;
+    this.publishProbe();
     await this.loadProps();
   }
 
@@ -188,7 +217,7 @@ export class SceneApp {
   }
 
   /** 单个 GLB 加载：超时（默认 9s）后重试 1 次；仍失败记入 failedAssets，返回 null 由调用方降级。 */
-  private async loadGltf(url: string, label: string, timeoutMs = 9000): Promise<THREE.GLTF | null> {
+  private async loadGltf(url: string, label: string, timeoutMs = 9000): Promise<GLTF | null> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const gltf = await Promise.race([
@@ -211,15 +240,56 @@ export class SceneApp {
     this.leads.refresh();
   }
 
-  /** 场景/器材/芯片装配完成：置 __lab.ready 标志并派发 `lab:ready`（含 chips 可用性与失败资源列表）。 */
+  /**
+   * 场景/器材/芯片装配完成：置 __lab.ready 标志并派发 `lab:ready`。
+   * ready 语义：仅在 lab.glb 已 settled（成功或降级占位）、props/仪器/引线 allSettled 完成、
+   * assembleChips() 已执行之后置 true；加载期间 __lab.phase 保持 'loading'。
+   */
   private signalReady(): void {
     this.ready = true;
-    const chipsAvailable = this.chips !== null;
-    const detail = { chips: chipsAvailable, failed: [...this.failedAssets] };
-    const handle = window as unknown as Record<string, unknown>;
-    const prev = (handle.__lab ?? {}) as Record<string, unknown>;
-    handle.__lab = { ...prev, ready: true, chips: chipsAvailable, failed: detail.failed };
+    this.shell.setStatus('资源清单完整。');
+    this.publishProbe();
+    const detail = { chips: this.chips !== null, failed: [...this.failedAssets] };
     window.dispatchEvent(new CustomEvent('lab:ready', { detail }));
+  }
+
+  /** 探针快照形状：与 __lab 契约（CONTRACT v0.5）一一对应。 */
+  private readingsSnapshot(output: SimOutput | null): HudReadingsSnapshot {
+    if (!output) {
+      return {
+        nodeVoltages: {}, dmm: null, meter: null, powered: false, negativePowered: false,
+        fault: null, oscillating: false, chipStatus: undefined, oscFreqHz: null,
+      };
+    }
+    return {
+      nodeVoltages: output.nodeVoltages ?? {},
+      dmm: output.dmm,
+      meter: output.meter,
+      powered: output.powered,
+      negativePowered: output.negativePowered,
+      fault: output.fault,
+      oscillating: output.oscillating,
+      chipStatus: output.chipStatus,
+      oscFreqHz: output.oscFreqHz ?? null,
+    };
+  }
+
+  /** 把当前应用状态写入 window.__lab（QA 探针；只读快照，不含内部可写状态）。 */
+  private publishProbe(): void {
+    const handle = window as unknown as Record<string, unknown>;
+    const chipSnap = this.chips ? this.chips.snapshot() : null;
+    handle.__lab = {
+      ready: this.ready,
+      courseId: this.courseId,
+      labLoaded: this.labLoaded,
+      phase: this.ready ? 'ready' : 'loading',
+      app: this,
+      chips: this.chips ? [chipSnap] : null,
+      failedAssets: [...this.failedAssets],
+      hudReadings: this.readingsSnapshot(this.lastSimOutput),
+      simOutput: this.lastSimOutput,
+      chip: chipSnap,
+    };
   }
 
   /** 装配芯片控制器（真实芯座 / 工具 GLB 就位后）。 */
@@ -234,6 +304,15 @@ export class SceneApp {
     if (chipAction === 'inspect' || chipAction === 'clamp') {
       void this.chips.debugAction(chipAction);
     }
+  }
+
+  /**
+   * QA 钩子（仅测试用，非用户操作入口）：转交 ChipController 设置旋转角；
+   * 仅 inspect/aligning 阶段生效。调用后立即刷新探针，使 __lab.chip.rotationDeg 立刻反映新值。
+   */
+  public setRotationDeg(deg: number): void {
+    this.chips?.setRotationDeg(deg);
+    this.publishProbe();
   }
 
   /** 真实实训板：归一化到台面 footprint，按 props.json ports 建端子节点。 */
@@ -360,6 +439,7 @@ export class SceneApp {
     this.leads.setCourse(courseId);
     this.controls.setCourse(courseId);
     void this.mountKit(courseId);
+    this.publishProbe();
     this.scheduleSolve();
   }
 
@@ -396,9 +476,11 @@ export class SceneApp {
     if (!input) return;
     try {
       const output = await this.sim.solve(input);
+      this.lastSimOutput = output;
       bus.emit('sim:updated', { output });
       this.applyChipStatus(output);
       this.renderReadings(output);
+      this.publishProbe();
     } catch (err) {
       logger.error('仿真求解失败', err);
     }

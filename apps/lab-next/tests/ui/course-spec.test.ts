@@ -118,10 +118,14 @@ for (const id of COURSE_IDS) {
     const cells = collectInputCells(spec);
     assert.ok(refs.size === cells.length, `字段引用数 ${refs.size} ≠ 输入格数 ${cells.length}`);
     const hasGuideFields = Object.keys(spec.report.guideFields ?? {}).length > 0;
+    const usedBoxes = new Map<string, string>();
     for (const scored of cells) {
       assert.equal(reportValueKey(id, scored.cell), scored.key);
       const ref = refs.get(scored.key);
       assert.ok(ref, `缺少字段引用：${scored.key}`);
+      const boxKey = `${ref.page}:${ref.field}`;
+      assert.ok(!usedBoxes.has(boxKey), `字段框 ${boxKey} 被多个格共用：${usedBoxes.get(boxKey)}、${scored.key}`);
+      usedBoxes.set(boxKey, scored.key);
       if (hasGuideFields) {
         // 01 显式映射：page/field 必须落在 SVG 字段范围内
         const pageMeta = manifest.report[ref.page];

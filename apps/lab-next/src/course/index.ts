@@ -73,8 +73,14 @@ export function fieldRefMap(spec: CourseSpec): Map<string, { page: number; field
   const map = new Map<string, { page: number; field: number }>();
   const guideFields = spec.report.guideFields ?? {};
 
-  // 01：guideFields 条目 `g/r/c` → 表 g、行 r、列 c；字段下标在 report-2（页下标 1）
+  // 01：guideFields 条目
+  //  - `cell:<语义键>`：直接按语义 cell.key 映射到 report-2（页下标 1）字段下标；
+  //  - `g/r/c`：表 g、行 r、列 c 定位到模型输入格，字段下标在 report-2（页下标 1）。
   for (const [key, fieldIndex] of Object.entries(guideFields)) {
+    if (key.startsWith('cell:')) {
+      map.set(key.slice(5), { page: 1, field: fieldIndex });
+      continue;
+    }
     const parts = key.split('/').map(Number);
     if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) continue;
     const [g, r, c] = parts;

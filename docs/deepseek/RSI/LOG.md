@@ -129,3 +129,72 @@ P0×4（L7-001/002/003/004）、P1×7（L7-005…011）、P2×4（L7-012…015�
 ### 下一轮动作
 1. MainAgent 按 CLOUD_VERIFY.md 打包并执行 V1–V7，回传日志/截图到 cloud-runs/<日期>/。
 2. 云端结果回来后：fail 项回写 ISSUES 证据；pending 项注明阻塞依赖；verified 项核对云端日志。
+
+## 2026-12-22 · Round 4（Wave 4 云端实跑收口）
+
+**执行人**：Lane 7 qa（`s_000oiw2GUnJ`）
+
+### 边界
+- 本地仍只做轻量源码/文档编辑；未跑 Playwright/浏览器/构建/并行 npm/Blender；不碰 main/旧目录；不 git；不派生子代理。
+- 云端实跑：clone `deepseek/lab-rewrite@cacd74c`，云主机 2 核 4G Linux、Node 22、Python 3.12、Playwright 1.66、chromium；日志 `/home/user/cloud-ci/repo/docs/deepseek/qa/cloud-runs/2026-12-22/`。
+
+### 云端真实结果（写回 CLOUD_VERIFY/ISSUES）
+- **通过**：`npm ci` 根+lab-next 成功；`check:analog` exit 0 全绿；**sim 49/49 pass**（以 49 为准）；props validate exit 0、missing=0；E2E smoke 五课直达 **5/5** 标题正确，readyMs 3660–4660ms，pageErrors=0、badResponses=0，18 张截图。
+- **失败/未验证**：
+  1. `npm run build` **exit 2，tsc 15 错误**（L7-019；Lane 2 14 + Lane 3 1）：SceneApp GLTF 类型；kernel DeviceModel.n；network 节点 a/b 与 string|undefined；solve phase/Float64Array。dist 未产出。
+  2. ui **40/42**（L7-028，Lane 4）：01 reportValueKey/fieldRefMap 键映射非法（引用 28≠格数 32）；草稿反向映射缺 `fwd_13`。
+  3. 芯片 CHIP-01…12 **仅 12 次快照、全部停在 lab.glb 加载**，hint 托盘、按钮仅查看芯片，**未通过**（L7-029）。根因：`__lab.ready` 在 lab.glb 加载完成前置 true；未暴露 `app/hudReadings`，uceCheck readings={} 恒 pending。
+  4. `run-e2e.mjs` repoRoot 少一级（L7-030）：仓库内已正式改四级，待云端复验。
+  5. 控制台 1 条 404（疑似 favicon，L7-031）；待 index.html 加 `<link rel="icon" href="data:,">`。
+  6. validate-props：08 extra-in-sim 24 节点 + 五课 `kits[].components` 缺口提示（L7-032，Lane 2/6）。
+- **预期（不计失败）**：`lab.glb ERR_ABORTED` ×2 为切课卸载取消 fetch；runner 已分类，其它 requestFailed 必须失败。
+
+### 本轮改动
+1. 修 `run-e2e.mjs`：repoRoot 四级；等 `ready===true` 且 `labLoaded!==false`（超时 90s，轮询 phase，不固定长延时）；CHIP-01…12 真实点击提示条按钮并断言阶段/持久态/旋转角/chipStatus 故障码；反插/插偏经 `chip.setRotationDeg(180/60)` 后置位；压紧后 `chipStatus.ok===true`；拔出/换片/放回/Esc/重进持久态；02 UCE 等 `hudReadings.nodeVoltages` 键后断言 VCE/VBE，缺读数或越界记 fail（不再 pending）；ERR_ABORTED 导航取消归类不计失败；断言失败入 `result.json` failures。`node --check` 通过。
+2. `CLOUD_VERIFY.md`：顶部 Wave 4 实跑结果；旧「两错」口径更正为 15 条 tsc 清单；增补 Playwright 1.66 驱动与系统 chromium 准备（`PLAYWRIGHT_CHROMIUM_PATH` 或 `PLAYWRIGHT_BROWSERS_PATH` 软链）；Wave 4 修复后重跑顺序与期望（§4.8）。
+3. ISSUES：新增 L7-028…032；L7-019 改 15 错误清单；L7-020/021/022/023/017/026 补云端证据；总数 32。
+4. RSI 四件套与 `team/qa.md` 同步 Wave 4 口径。
+
+### 阻塞 / 遗留
+- D1 build 15 错、D4 chips 未装配、L7-029 ready 过早/读数未暴露、L7-028 ui 两例：修复中，待云端重跑。
+- 芯片电气后果联动、丝印/缺口/1 脚圆点可读性、帧率手感、逐课板书截图，待云端 E2E 或有头会话复核。
+- sim 用例口径已由云端对齐为 49；归档基线 35/35、36/36 仅历史对照。
+
+### 下一轮动作
+1. Lane 2/3/4/6 按 L7-019/028/029/031/032 修复后，MainAgent 按 CLOUD_VERIFY §4.8 单并发重跑 V1–V7。
+2. 云端结果回来后：fail 项回写 ISSUES 证据；pending 项注明阻塞依赖；verified 项核对云端日志。
+
+---
+
+## Round 4b · v0.5 探针契约对齐 + L7-031 状态收口（2026-12-22）
+
+### 背景（Chief 两次补充口径）
+- Lane 3 交付 `window.__lab` v0.5（CONTRACT §6.5.6 / app.md）：`hudReadings.nodeVoltages` 镜像 `SimOutput.nodeVoltages`；chip 探针 `{seatId,chipId,phase,state,rotationDeg,held}`；QA 钩子 `app.setRotationDeg(deg)`（180→reversed、45–90→misaligned、0→loose）；`ready` 仅在 lab.glb settled + props 装配 + assembleChips + 首帧后为 true。
+- Lane 2 已落地 02 电极键 **`B`、`C`、`E`**（05/09 为 `B1/C1/E1`、`B2/C2/E2`），并修复无示波器/毫伏表接线时提前返回丢键问题（02 只接万用表也带键）；本地实跑 B=2.464、C=8.096、E=1.803（VCE=6.293、VBE=0.661），sim 49/49，validate-props missing=0、08 extra-in-sim=0（仅剩 kits components gap，Lane 6 补）。
+
+### 本轮改动（additive，未回改历史）
+1. `run-e2e.mjs`：探针改读 `__lab.chip`、控制器走 `__lab.app`；旋转经 `app.setRotationDeg`；02 UCE 轮询 simOutput/hudReadings 非空（15s），主键 B/C/E，兼容 `KIT.*`/`q_*`；缺键或 `powered===false` 记 fail 并列明缺键与现有键；真实读数入 `result.json` `uceCheck`（verdict pass/fail，不再 pending）。`node --check` 通过。
+2. `chip-flow.e2e.spec.md` §3：取值口径改 B/C/E 电极键与别名，写明轮询、缺键 fail、不 pending。
+3. ISSUES：L7-031 由 fixing 移到 **fixed-pending-cloud**（favicon 已由 `index.html` 加 `<link rel="icon" href="data:,">` 消除）；L7-027 口径改 C−E/B−E；L7-029 补 v0.5 探针/钩子已交付待复验。计数：P1 fixing 9、P1 fixed-pending-cloud 2，总数仍 32。
+4. STATE.json / QUEUE.md / `team/qa.md` 同步上述计数、列表与证据；STATE.json 解析合法、计数一致（fixing 9 / fixed 2 / total 32）。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。L7-030/031 与 v0.5 探针/钩子的通过结论**均待云端重跑验证**，未标已通过。
+
+---
+
+## Round 4c · runner 对齐真实芯片状态机（T4-3b，2026-12-22）
+
+### 复核发现（对照 `chip-hint.ts` PHASE_ACTIONS 与 `chip.ts` 控制器）
+1. `setRotationDeg` 在 `ChipController` 上；`__lab.app` 是 `SceneApp`（`this.chips` private）。需 Lane 3 在 SceneApp 补公有转发 `app.setRotationDeg(deg)` 并刷新探针；runner 要求该钩子为函数，**缺失直接 fail**，不再静默回写快照 `rotationDeg`（无效）。
+2. 按钮文案/出现阶段以 PHASE_ACTIONS 为准：tray→查看芯片；inspect→IC 夹夹持/取消；clamped→对准芯座/取消；aligning→入座/取消；seated→压紧/拔出芯片/更换芯片/放回托盘；loose→重新压紧/拔出芯片；misaligned→重新对准/拔出芯片；reversed→旋转 180° 重对齐/拔出芯片；empty→从托盘取芯片。拔出后 livePhase=tray，**无「从托盘取芯片」按钮**（仅 empty 态）；「更换芯片」仅 seated 态；loose 态无更换芯片。
+3. `clamp()` 在 `ensureClip()` 后设 clamped 即立刻转 aligning 并广播，不停在 clamped；CHIP-03 不再点「对准芯座」，直接轮询断言 aligning 并截图。
+4. `clickHintButton` 改严格模式：找不到按钮返回 false 并记失败（写明期望文案 + 当前 hint/按钮列表），不静默继续。
+
+### 本轮改动（additive）
+1. `run-e2e.mjs`：探针 `__lab.chip`；`applyRotation(deg)` 经 `app.setRotationDeg` 转发，钩子缺失记 fail，调用后轮询探针 rotationDeg≈deg（±1°）再入座；12 步重排与状态机一致（07/08 插反/偏位后各加一步「拔出芯片」恢复 tray/empty）；严格按钮失败带上下文；`node --check` 通过。
+2. `chip-flow.e2e.spec.md`：§2 补状态机按钮表、runner 序列、旋转钩子纪律；§5 拾取口径改探针 + app 转发。
+3. ISSUES/STATE/QUEUE/`team/qa.md` 同步：L7-029 注明 SceneApp 转发钩子待 Lane 3 补齐、runner 已对齐真实状态机；未新增问题单，总数仍 32。
+
+### 边界
+- 本地未跑浏览器/构建/dev；未碰 main/旧目录；未 git；未派生子代理。runner 的通过结论待云端重跑；SceneApp 转发钩子落地前，反插/偏位用例会在「钩子缺失」处记 fail。

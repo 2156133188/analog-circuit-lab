@@ -16,8 +16,7 @@ async function main(): Promise<void> {
       ? '资源清单完整。'
       : `以下资源缺失，已占位降级：${manifest.missing.join('、')}`,
   );
-  // 调试句柄（控制台可用）
-  ;(window as unknown as Record<string, unknown>).__lab = { app, shell, manifest };
+  // __lab 探针由 SceneApp 统一维护（见 CONTRACT v0.5）；此处不再覆盖，避免与控制器内快照竞争。
 
   // 直链进入实验（验收 / 截图用）：?lab=02 或 #lab/02（01/02/05/08/09）
   const params = new URLSearchParams(location.search);

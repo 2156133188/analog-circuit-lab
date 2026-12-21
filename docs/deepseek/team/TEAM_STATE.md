@@ -17,13 +17,13 @@
 | Lane | 状态 | 本轮允许 |
 |---|---|---|
 | Chief | ✅ 激活 | 调度、契约/看板维护、集成评审；不在本机跑构建/浏览器 |
-| 1 `sop` | ✅ 完成（Wave 3） | 02 UCE 口径、阶段枚举、失真相位已订正（sop.md） |
-| 2 `sim` | ✅ 完成（Wave 3，待云端复验） | 02 bias 扫描表、UCE 断言、Worker `{type:'module'}` + onerror/超时回退、ChipInstance 对齐（sim.md） |
-| 3 `app` | ✅ 完成（Wave 3，含 Chief 复核后 D9 递归修复，待云端复验） | D1–D8 + `emitOwn` 重入守卫（chip.ts 总线命令订阅自触发递归 P0）、uiController `cancel` 分支（app.md / CONTRACT v0.4.1） |
-| 4 `ui` | ✅ 完成（Wave 3，待云端复验） | 02 新口径、chip-hint 总线状态机+全流程入口、reportValueKey 映射、反馈码双口径兼容（ui.md） |
-| 5 `scene` | ✅ **Wave 2 收尾完成，Blender 已释放** | 重渲 4 张：bench_closeup / scope_closeup / fp_main_1080 / fp_main（2560×1440）均 1080p+/模电板书；峰值 Blender 工作集≈2.5GB、GPU 1.67GB、无 WARN/STOPPED；`public/assets/lab` 与 `art/lab` 已同步（lab.glb 30,135,844 字节、textures 13 张、anchors 12） |
-| 6 `props` | ✅ **Wave 3 A/B/C 完成，Blender 已释放** | A 芯片夹精修（chip-clip.glb 47,840 字节，ESD 暗红握把+防滑筋条+弹簧铰链，预览 1280×720）；B DMM 补 RANGE/Hz 按钮（controls 5、terminals 2）；C 香蕉线蓝/灰/黄（克隆红/黑改护套色，3 GLB 各 32 节点）；校验 missing=0/extra=0，leads 12→15、glb.files 33→36；峰值 Blender 工作集≈166MB、GPU≈588MB、42–44°C；D/E 待排期 |
-| 7 `qa` | ✅ 完成（Wave 3） | `CLOUD_VERIFY.md`、`run-tests.mjs`、`run-e2e.mjs`、CHIP-01…12 规格、ISSUES 27 条（L7-027 新增，L7-019…023 fixing，L7-024/017/026 pending-cloud） |
+| 1 `sop` | ✅ 完成（Wave 4 / T4-7） | 五课 SOP 全量复核：01 二极管黄金 0.652V+VT1 局限；02 |Av|≈20.45/Ri≈7.48k/Ro≈2.37k；05 静态六点+分档 CMRR（35.8/81.2dB）；08 积分/微分/调零、K1/K2 临时口径；09 闭环幅值/B3 频点定稿（报告 800–1300 八点）；ACCEPTANCE-matrix §1.1 判据对齐表；发现 02.ts 失真方向写反→Lane 4 已修 |
+| 2 `sim` | ✅ 完成（Wave 4 / T4-1、T4-1c、T4-4；本地验证过） | 14 个 sim tsc 错全清（kernel `n:1`、Q/OA `a/b` 可选、`physical(x) ?? null`、solve `ChipPhase`/`ArrayLike<number>`）；`nodeVoltages` 增电极键 02 `B/C/E`、05/09 `B1/C1/E1`+`B2/C2/E2` 并修提前返回丢键；`KIT_PORTS['08']` 补 24 别名；`KIT_COMPONENTS`+`KIT_BOARD_PARTS` 定稿。本地实跑：**tsc 0 错、sim 49/49 pass、validate missing=0/08 extra-in-sim=0** |
+| 3 `app` | ✅ 完成（Wave 4 / T4-2、T4-2b） | 修 `TS2694 THREE.GLTF`→`import type { GLTF }`；`ready` 改为 lab.glb settled+allSettled+assembleChips+首帧后置真；`window.__lab` v0.5.1 暴露 `app/chips/hudReadings/simOutput/chip{…,hasController}`；`SceneApp.setRotationDeg` 公有转发+ChipController QA 钩子；`index.html` 内联 favicon 消 404；CONTRACT v0.5.1 |
+| 4 `ui` | ✅ 完成（Wave 4 / T4-5、T4-5b；本地验证过） | 01 器件表 8 格改 `cell:` 直映（32/32 唯一、字段 1–35 不重复），`fieldRefMap` 双键解析；02.ts 失真方向 4 字段订正（饱和→底部/负半周削平、截止→顶部/正半周削平）。本地实跑 **`node tests/ui/run-tests.mjs` 42/42 pass** |
+| 5 `scene` | ◐ **Wave 4（T4-6）进行中：bmesh 合并已建、剩余 3 张已渲，正在核对/同步** | 自定义 bmesh 合并（禁 join）已导出 lab.blend/lab.glb；`render_teaching_wall/overview/window_side` 已 720p 预览→1080p 重渲（01:23–01:27）；完成后同步 `public/assets/lab` 与 `art/lab` 并回报释放 Blender |
+| 6 `props` | ✅ T4-4/T4-8 备料完成，Blender 排队中 | 新增 `sync-kit-components.mjs`（源自 sim kit-data）+`kits[*].components`（01×2/02×11/05×15/08×1+boardParts 12/09×17）+validate 校验；**props 侧校验 missing=0/extra=0**；D/E 脚本/psu 核对/boards 去留评估已备好；D 范围定为 lab-next 在用 14 件；等 Lane 5 释放后 D→E 串行 |
+| 7 `qa` | ✅ 完成（Wave 4 / T4-3、T4-3b） | `run-e2e.mjs` repoRoot 改四级 + 真实点击/状态断言 12 步重排（严格按钮匹配、`app.setRotationDeg` 缺失即 fail、rotationDeg 轮询）＋02 UCE B/C/E 真值判定；`CLOUD_VERIFY.md` 校正 15 tsc 错 + Playwright-core/系统 chromium 准备；ISSUES 32 条（L7-019…032 状态与证据更新） |
 
 ## 1. 团队清单（子代理 agent_id）
 
@@ -105,3 +105,16 @@
 - 2026-12-22 00:15：用户 v2 指令——本地显卡解禁（16G + RTX 2080S 8GB 专供），看门狗每 10s 写 `resource-log.csv`；Chief 同步 §0 与 Lane 5/6 状态，派 Lane 5 串行重渲、Lane 6 排队。
 - 2026-12-22 00:30（Wave 3 收口）：Lane 1/2/3/4/7 全部完成代码/文档修复（本地未跑构建/测试，**全部待云端复验**）；Chief 集成复核发现 chip.ts 总线命令自触发递归 P0（`inspect()` 会被自身 `chip:inspect` 处理器立刻关闭、`seat/eject/return/cancel` 同步自递归、`clamp` 异步递归）并派 Lane 3 加 `emitOwn` 重入守卫 + uiController `cancel` 分支；Lane 4 chip-hint 反馈码双口径兼容。Lane 5 完成 4 张重渲并释放 Blender（资源峰值：Blender 工作集≈2.5GB、GPU 1.67GB、60°C，日志 0 WARN / 0 STOPPED / 9 次 preflight PASS），随后放行 Lane 6 串行执行 A/B/C。
 - 2026-12-22 00:42（v2 里程碑）：本地受控 Blender 两段串行全部完成并释放——Lane 5 重渲 4 张成片（bench/scope 近景、fp_main_1080、fp_main 2560×1440）并同步 `public/assets/lab`；Lane 6 完成芯片夹精修、DMM 按钮、香蕉线蓝/灰/黄三色（leads 15、GLB 36）。`resource-log.csv` 累计 165 行：**0 WARN、0 STOPPED、19 次 preflight PASS**，当前 blender 进程 0、可用内存 ≈7.9GB、GPU ≈576MB、43°C。其余 lane 待命，**下一步：MainAgent 云端按 `docs/deepseek/qa/CLOUD_VERIFY.md` 验证回传 `cloud-runs/<date>/`，再按结果派修复/复验**；本地待排期：Lane 6 D 批量材质精修与 E 散件包、`render_teaching_wall/overview/window_side` 是否随新工程重渲、Lane 5 自定义 bmesh 降对象数。
+- 2026-12-22 01:10（云端真实验证 · commit `cacd74c`）：MainAgent 推 `deepseek/lab-rewrite@cacd74c`，云主机 clone 实跑（云主机日志 `/home/user/cloud-ci/repo/docs/deepseek/qa/cloud-runs/2026-12-22/`）：通过 = npm ci 根+lab-next、`check:analog` exit 0、**sim 49/49 pass**、props validate missing=0、E2E 五课直达 5/5（ready 3.66–4.66s、pageErrors 0、badResponses 0、18 图）；失败 = **build tsc 15 错**（Lane 2 sim 14 + Lane 3 SceneApp 1）、**ui 40/42**（01 映射 2 fail，Lane 4）、**E2E chipFlow 12 张只是快照且全停在 lab.glb 加载中**（ready 过早 + `window.__lab` 缺 app/hudReadings/uce pending，Lane 3+Lane 7）、`run-e2e.mjs` repoRoot 少一级（Lane 7）、404×1（疑似 favicon，Lane 3+Lane 7）、validate-props 08 extra-in-sim 24 节点 + kits[].components 5 课缺失（Lane 2 + Lane 6）；`lab.glb ERR_ABORTED`×2 判为切课取消加载（expected）。
+
+## 7. Wave 4 任务（12-22 云端真实验证反馈修复 → commit → 云主机 pull 复验）
+
+| 编号 | 负责人（agent_id） | 任务 | 对应问题 |
+|---|---|---|---|
+| T4-1 | Lane 2 `s_000oiw2Gz87` | 修 sim 14 个 tsc 错误（kernel `n`、network `string\|undefined` 4 处、Q/OA 缺 `a/b` 5 处、solve `ChipPhase` 与 `Float64Array`）；静态复核同类构造点 | L7-019 |
+| T4-2 | Lane 3 `s_000oiw2GDY7` | 修 `SceneApp.ts(191,87) TS2694 GLTF`；`window.__lab.ready` 改为 lab.glb 加载 settled 后置真；`window.__lab` 暴露 `app/chips/hudReadings/simOutput/chip{phase,state,rotationDeg,setRotationDeg}`；hint 按钮全流程可 DOM 点击驱动；index.html 内联 favicon 消 404；更新 CONTRACT v0.5/app.md | L7-019 / L7-029 / L7-031 |
+| T4-3 | Lane 7 `s_000oiw2GUnJ` | `run-e2e.mjs` repoRoot 改四级；重写 chipFlow 为真实点击+状态断言（覆盖 CHIP-01…12）与 02 UCE 真值判定；CLOUD_VERIFY 删旧「两错已修」改 15 错真实记录 + Playwright-core/系统 chromium 准备说明；ISSUES 新增 L7-028…L7-032 等 | L7-029 / L7-030 / 文档 |
+| T4-4 | Lane 6 `s_000oiw2Gfoc` + Lane 2 | Lane 2 定稿五课权威器件清单与 08 KIT 节点查表；Lane 6 据此补 `props.kits[].components` 并重跑 build_props_json/validate-props 使 extra-in-sim=0、无 components gap（等 Lane 2 完成后再派） | L7-032 |
+| T4-5 | Lane 4 `s_000oiw2G26j` | 修 01 `reportValueKey/fieldRefMap` 28≠32 与 `fwd_13` 缺引用：32 格映射补齐、`scoreSubmission` 兼容 page:field 草稿；更新 ui.md | L7-028 |
+
+> 纪律：本地只做轻量源码/文档编辑；严禁本地 build/tsc/浏览器/并行 npm；Blender 本轮不启用。修复完成后由 Chief 统一 `git add`/`commit`/`push` 到 `deepseek/lab-rewrite`（不碰 main），交 MainAgent 云主机 pull 复验。

@@ -16,6 +16,7 @@
   - `scope.ch1 / ch2`：`{ connected, samples[128], samplesUnit:'volt', vpp, vrms, freqHz, periodUs }`。
   - `powered / negativePowered`；`fault: { code, message, severity } | null`；`warnings: SimFault[]`。
   - `chipStatus: Record<seatId, { phase, ok, code }>`；09 另有 `oscFreqHz`（Wien 标称频率 Hz）与 `oscDetectedHz`（瞬态零交叉检测值，仅供调试）。
+  - `nodeVoltages`：对地直流电压表。表笔键 `ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/meterTip/meterGnd/dmmRed/dmmBlack`；**晶体管电极键**：02 为 `B`（基极）/`C`（集电极）/`E`（发射极）；05/09 为 `B1/C1/E1`（V1）、`B2/C2/E2`（V2）。电极键在无示波器/毫伏表接线、提前返回时也随输出带上，供 E2E 直读 Vb/Vc/Ve 判 UCE。
 - **芯片状态 `ChipInstanceState`**：与 Lane 3 `apps/lab-next/src/types.ts` 结构对齐，app 可把 `ChipInstanceState[]` 直接传入 `BenchInput.chips`（零 `any` 兜底）。字段：`chipId: string | null`（null=空座）、`phase`（规范值 `tray|inspect|clamped|aligning|seated|misaligned|reversed|loose|returning`，兼容别名 `inspecting≡inspect`、`inserting≡aligning`）、`seatId?`、`state?: 'empty'|'seated'|'loose'|'misaligned'|'reversed'`、`rotationDeg?`、`yawDeg?/inspectZoom?/pitchDeg?/rollDeg?`、`pinOffsets?`、`lastFeedback?`。若给了 `state`（`loose/misaligned/reversed/empty`），优先于 `phase` 判定；别名在 `adaptInput` 归一为规范相位。
 - **故障码枚举**：`chip_reversed / chip_misaligned / chip_loose / chip_missing / ground_not_common / short_circuit / power_wiring / circuit_nonconvergent / transient_failed / wiring_fault`。
 - **引线 `Lead`**：一端仪器（`afg | scope | dmm | millivolt`），一端 `trainer` 端子；标准终端名 `OUT/GND/CH1/CH1GND/CH2/CH2GND/RED/BLACK`。
@@ -72,20 +73,119 @@ node --test apps/lab-next/tests/sim/dist/*.test.js
 - `debug-old.mjs`（非 runner 用例）：直跑旧 lab3d 内核出基线读数对照。
 - `build-golden.mjs`（非 runner 用例）：打包并运行 `debug-golden.ts` 黄金值实测脚本。
 
-### 最近一次真实运行结果（12-21 本地基线）
+### 最近一次真实运行结果（12-22 云端基线）
 
-`# tests 45 / # pass 45 / # fail 0`（golden 21、golden-values 10、chip 12、client 2）。**本轮（12-22）本地按资源策略不跑构建/测试**，新增与改动用例的真实结果以下节云端日志为准，未跑前不记作通过。
+- 云端（云主机 2 核 4G，分支 `deepseek/lab-rewrite@cacd74c`）：sim 测试 **49/49 pass（exit 0）**；props validate exit 0、missing=0（含 08 extra-in-sim 与 kits[].components 缺口提示，见 §2.2）。
+- 同次云端 `npm run build`（`tsc --noEmit`）**exit 2，共 15 个类型错**：其中 **14 个在 `src/sim/**`（本 lane 责任，Wave 4 已修）**，1 个归 Lane 3。
+- Wave 4 本地复验（Chief 授权，单次串行；未跑 vite build / 浏览器）：
+  - `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js`：**49/49 pass，fail 0，exit 0**（golden 21、golden-values 11、chip 12、client 5）。
+  - `node apps/lab-next/tests/sim/build-validate.mjs`（并执行打包产物 `dist/validate-props.mjs`）：**missing=0**；08 extra-in-sim 已归零；仅剩 `component/*` gap（props 侧 `kits[*].components` 待 Lane 6 回填，可忽略）。
+  - `tsc --noEmit`：**0 错误（exit 0）**。
+  - 02 默认 bias=0.5 电极实测：`B=2.464`、`C=8.096`、`E=1.803`，**VCE=6.293 V**（VBE=0.661 V）。
 
 ### 2.3 待云端验证清单（交 MainAgent / Lane 7）
 
 | # | 命令（仓库根） | 期望 | 风险点 |
 | --- | --- | --- | --- |
 | 1 | `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js` | 全部通过；用例数 ≈49（golden 21、golden-values 11、chip 12、client 5），无 `fail`/`cancelled` | 02 VCE 断言区间；client 假 Worker 回退链；类型收窄后 chip.test 别名相位 |
-| 2 | `node apps/lab-next/tests/sim/build-validate.mjs` | props ID 缺失=0（沿用 12-21 基线） | 无 |
+| 2 | `node apps/lab-next/tests/sim/build-validate.mjs` | props ID 缺失=0；08 extra-in-sim 归零；无新的 missing-in-props | 08 24 个别名查表对齐 |
 | 3 | `node apps/lab-next/tests/sim/build-golden.mjs` | 黄金值表与 §2.1/§2.1b 记录一致；02 默认 VCE≈6.29V | 积分斜坡幅值、01 样管读数为模型近似（§3.2） |
-| 4 | app 侧 `tsc --noEmit`（Lane 3 范围） | `BenchInput.chips` 接收 Lane 3 `ChipInstanceState[]` 无类型错；无 `any` 兜底 | D1 类型收口联调 |
+| 4 | `tsc --noEmit`（`apps/lab-next`，`npm run build` 前置） | 0 类型错；`BenchInput.chips` 接收 Lane 3 `ChipInstanceState[]` 无 `any` 兜底 | Wave 4 修的 14 个 sim 类型错需复验归零；另 1 个归 Lane 3 |
 
 ID 校验脚本：`node apps/lab-next/tests/sim/build-validate.mjs`（打包并运行 `validate-props.ts`，非 runner 用例）。
+
+### 2.4 Wave 4（12-22）类型修复与权威器件清单
+
+#### 2.4.1 云端 14 个 sim 类型错修法（不做 `as any`、不删物理字段）
+
+| # | 报错（位置 / 类型） | 根因 | 修法 |
+| --- | --- | --- | --- |
+| 1 | `kernel.ts` 27/28/29 · TS2741：BJT 模型缺 `n`（3 处） | `DeviceModel.n` 必填；二极管用 `n`，BJT 印章用 `nF/nR` | 三个 BJT 条目补 `n: 1`（器件级理想因子占位；`_stampBJT` 不读 `m.n`，仅满足结构完整）；不改数值语义 |
+| 2 | `network.ts` 212/213/221 · TS2345：`string \| undefined` 不可赋给 `string \| null`（4 处） | `physical(id)` 返回 `string \| undefined`，而 `join/touch` 形参为 `string \| null` | 调用处显式 `physical(x) ?? null`（与 348 行 `physical(p.a) ?? p.a` 既有写法对齐） |
+| 3 | `network.ts` 326/330/333 · TS2345：Q 元素缺 `a`（3 处） | `{type:'Q',c,b,e}` 直推，`SimElement.a/b` 必填 | `SimElement.a/b` 改为可选（Q 用 c/b/e，OA 用 p/n/out，a/b 对其不适用）；kernel 节点注册对 undefined 容错，不破坏印章使用 |
+| 4 | `network.ts` 384/388 · TS2345：OA 元素缺 `a/b`（2 处） | 同上 | 同 #3，`a?/b?` 可选化 |
+| 5 | `solve.ts` 96 · TS2322：`phase: string` 不可赋给 `ChipPhase` | `NormNet.chipStatus.phase` 标 `string`，输出 `SimOutput` 要求 `ChipPhase` | `NormNet.chipStatus.phase` 与 `markChip` 形参收窄为 `ChipPhase`；`adaptInput` 已经 `normalizeChipPhase` 归一别名 |
+| 6 | `solve.ts` 172 · TS2345：`Float64Array` 不可赋给 `number[]` | `frequencyFromWave(time: number[], values: number[])`，实参为 `tr.t.subarray(...)` | 签名改 `ArrayLike<number>`（均值改索引循环，不改数值语义）；`traceFromWave` 仍接 `number[]` |
+
+复核：`network.ts` 全部 `physical(` 调用点（204/208/212/213/221/348）均已空值保护；Q/OA/POT/VSIN 构造点逐处核对；未引入 `any` 兜底。
+
+#### 2.4.2 08 板载元件引脚节点（24 个）查表结论
+
+- props 节点 `KIT.R1a…KIT.R8b`、`KIT.C1a/C1b/C2a/C2b`、`KIT.K1a/K1b/K2a/K2b` 是板上固定 R/C/开关的**物理引脚标签**，在 props.json 中仅出现在 `kits[08].nodes`（位置描述），未被任何引线/跳线引用。
+- 仿真口径：这些元件不进 sim 器件表；电阻/电容值已由 `PANEL_PASSIVES` 银行阻容覆盖，K1/K2 为板上 SPST 选档开关。其对应网络在求解器中保持孤立，不从引脚取电位。
+- 处置：`KIT_PORTS['08']` 补齐 24 个别名（key → 同名孤立网络），validator extra-in-sim 归零；**无需**另列白名单。
+
+#### 2.4.3 五课权威器件清单（`kit-data.ts` 定稿，供 Lane 6 回填 `props.kits[*].components`）
+
+**A. `KIT_COMPONENTS`（仿真实际建模器件）**
+
+| 课 | 位号 | 类型 | 数值 | 端子 |
+| --- | --- | --- | --- | --- |
+| 01 | VD1 | diode | 1N4007 | A\|B |
+| 01 | VT1 | sample | NPN | 1\|2\|3 |
+| 02 | R1 | res | 20000 | W\|B |
+| 02 | RB2 | res | 20000 | B\|GND |
+| 02 | RC1 | res | 2400 | VCC\|C |
+| 02 | V1 | npn | NPN | E\|B\|C |
+| 02 | RF1 | res | 100 | E\|EF |
+| 02 | RE1 | res | 1000 | EF\|GND |
+| 02 | CE1 | can | 100µF | EF\|GND |
+| 02 | RS | res | 10000 | S\|Ui |
+| 02 | C1 | can | 10µF | B\|Ui |
+| 02 | C2 | can | 10µF | C\|Uo |
+| 02 | RCparallel | res | 2400 | RC_EXTRA\|RC_EXTRA_B |
+| 05 | V1 | npn | NPN | E1\|B1\|C1 |
+| 05 | RC1 | res | 10000 | VCC\|C1 |
+| 05 | RB1 | res | 10000 | A\|B1 |
+| 05 | V2 | npn | NPN | E2\|B2\|C2 |
+| 05 | RC2 | res | 10000 | VCC\|C2 |
+| 05 | RB2 | res | 10000 | B\|B2 |
+| 05 | R3 | res | 510 | A\|GND |
+| 05 | R4 | res | 510 | GND\|B |
+| 05 | RP | knob | 100 | E1\|TAIL\|E2 |
+| 05 | K | toggle | SPDT | RE.TOP\|TAIL\|C3 |
+| 05 | V3 | npn | NPN | E3\|B3\|C3 |
+| 05 | R1 | res | 68000 | VCC\|B3 |
+| 05 | R2 | res | 36000 | B3\|VEE |
+| 05 | RE3 | res | 5100 | E3\|VEE |
+| 05 | RE | res | 10000 | RE.TOP\|VEE |
+| 08 | Cdiff | film | 0.22µF | CDIFF_A\|CDIFF_B |
+| 09 | RB1 | res | 1000000 | VCC\|B1 |
+| 09 | RC1 | res | 3900 | VCC\|C1 |
+| 09 | V1 | npn | NPN | E1\|B1\|C1 |
+| 09 | C3 | can | 10µF | B1\|B |
+| 09 | C4 | can | 10µF | B2\|C1 |
+| 09 | RE1 | res | 1200 | E1\|GND |
+| 09 | RB21 | res | 100000 | VCC\|B2 |
+| 09 | RB22 | res | 15000 | B2\|GND |
+| 09 | V2 | npn | NPN | E2\|B2\|C2 |
+| 09 | RC2 | res | 5100 | VCC\|C2 |
+| 09 | C5 | can | 10µF | C2\|C |
+| 09 | RE21 | res | 82 | E2\|EX |
+| 09 | RE22 | res | 420 | EX\|GND |
+| 09 | C6 | can | 47µF | EX\|GND |
+| 09 | R1 | res | 16000 | C\|SER |
+| 09 | R2 | res | 16000 | A\|GND |
+| 09 | RF | res | 1000 | F\|E1 |
+
+**B. `KIT_BOARD_PARTS`（08 板载实物，不进仿真器件表）**
+
+| 位号 | 类型 | 数值 | 端子 |
+| --- | --- | --- | --- |
+| R1 | res | 10000 | R1a\|R1b |
+| R2 | res | 10000 | R2a\|R2b |
+| R3 | res | 9100 | R3a\|R3b |
+| R4 | res | 6200 | R4a\|R4b |
+| R5 | res | 100000 | R5a\|R5b |
+| R6 | res | 100000 | R6a\|R6b |
+| R7 | res | 100000 | R7a\|R7b |
+| R8 | res | 1000000 | R8a\|R8b |
+| C1 | film | 0.15µF | C1a\|C1b |
+| C2 | film | 0.22µF | C2a\|C2b |
+| K1 | slide | SPST | K1a\|K1b |
+| K2 | slide | SPST | K2a\|K2b |
+
+> 01/02/05/09 的 `KIT_BOARD_PARTS` 为空；02 旧套件里的 `RL`（removable_resistor）与 `RC2`、09 的 `Rparallel/Cparallel` 已按旧 `analog-case-data.js` 口径过滤，不在 sim 清单内。
 
 #### 本轮（12-22 Wave 3）改动文件
 
@@ -301,8 +401,10 @@ ID 校验脚本：`node apps/lab-next/tests/sim/build-validate.mjs`（打包并�
 **遗留差异（需 Lane 6/3 跟进，sim 暂不改动）**：
 
 1. **7 个套件模块内部标签**（非台架端口）：`L441.371 / L455.382 / L466.475 / L536.382 / L550.371`（05）、`L716.145 / L800.157`（09）。这些是旧 geometry 的模块管脚内部标签，权威描述以 `props.kits[course].nodes`（KIT.B1/B2/E1/E2/RE…）为准；Lane 6 补齐模块管脚坐标后，sim 查表可替换。
-2. **08 面板阻容端子**：props.kits['08'].nodes 列出 R1a…K2b 共 24 个套件节点；sim 经 `PANEL_PASSIVES / CIRCUITS` 接入，未在 `KIT_PORTS` 重复建别名，属正常分工，非遗漏。
-3. **套件器件清单缺口**：props.kits[*].components 尚未填充；sim 内置 01×2、02×11、05×15、08×1、09×17 个器件（见 `kit-data.ts` `KIT_COMPONENTS`），待 Lane 6 落器件表后可对齐。
+2. **08 板载元件引脚标签（24 个，R1a…K2b）**：这些是板上固定电阻/电容/开关的物理引脚标签，电气参数已由 `PANEL_PASSIVES` 银行阻容与 08 电路配置映射覆盖，求解器不把它们作为独立元件建模。本轮（Wave 4）已在 `KIT_PORTS['08']` 补齐 24 个别名（key→同名孤立网络），使 validator 的 extra-in-sim 归零；网络保持孤立，不从这些引脚取电位。
+3. **套件器件清单（权威定稿，供 Lane 6 回填 `props.kits[*].components`）**：
+   - `KIT_COMPONENTS` = **仿真实际盖章的器件**（求解器建模）；`KIT_BOARD_PARTS` = **板载实物器件（不进仿真器件表）**，目前仅 08 有 12 件（R1–R8、C1/C2、K1/K2）。
+   - sim 内置数量：01×2、02×11、05×15、08×1、09×17（完整清单见 §2.4）。待 Lane 6 落器件表后 validator 缺口提示归零。
 
 ## 3. 下一步与 QUEUE 建议（Wave 3 待命）
 

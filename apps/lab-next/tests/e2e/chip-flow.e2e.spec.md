@@ -27,31 +27,55 @@
 
 ## 2. 芯片用例 CHIP-01…12（矩阵 C1–C8 映射）
 
-| 矩阵 | 用例 | 步骤 | 期望 | 失败判据 |
-|---|---|---|---|---|
-| C1 | CHIP-01 查看 · 抬起放大看丝印 | 点击托盘芯片；近景放大，观察封装丝印/型号 **µA741CN**、缺口、1 脚圆点 | 丝印/型号/缺口/1 脚圆点清晰可读；可绕封装旋转核对方向；返回料位状态不变 | 无抬起查看；只能翻面不能旋转；丝印不可辨；返回后状态错乱 |
-| C2 | CHIP-02 夹持 · IC 夹夹住 | 点击芯片夹/夹具夹住芯片 | 夹口真实夹住；芯片随夹具移动；有夹持反馈 | 芯片与夹具无跟随；缺夹持直接跳入座 |
-| C3 | CHIP-03 对准 DIP-8 缺口方向 | 夹持后移向芯座，对照缺口与 1 脚圆点 | 方向一致给对准反馈（落座环/高亮/提示）；方向相反明确提示，不允许入座 | 反方向仍能插入；无对准提示 |
-| C3 | CHIP-04 入座压紧 | 对准后入座并确认压紧到位 | 芯片落座、引脚压紧；落座确认反馈；未压紧保持可补压 | 无压紧/到位判定；半插被当作已装 |
-| C4 | CHIP-05 插反反馈 + 电气后果 | 缺口反向尝试入座；或入座后查电路状态 | 插反被拦截提示；若反插进入仿真，对应支路不工作/异常读数/告警，可拔出纠正 | 插反仍输出正常波形；无告警 |
-| C5 | CHIP-06 插偏反馈 | 相对芯座偏位入座 | 偏位/引脚悬空被识别提示；确认环不亮；接触不良表现 | 靠近座子即算安装成功 |
-| C6 | CHIP-07 未压紧反馈 | 入座后不压紧 | 接触不良告警；读数不稳/不工作；可重新对位压紧 | 只要入座即判压紧 |
-| C7 | CHIP-08 拔出 · 空座 | 断电后拔出芯片 | 拔出需断电校验；空座在仿真与界面明确；状态可往复 | 带电拔插无拦截；空座与已装无法区分 |
-| C7 | CHIP-09 换芯片 | 换装另一型号/套件芯片 | 换件后型号/引脚与电路匹配；电气状态随之改变 | 换件不改变电气状态 |
-| C8 | CHIP-10 Esc 取消恢复 | 夹持/移动/入座过程中按 Esc | 当前动作中止；芯片/夹具/跳线/档位恢复操作前；无半完成残影 | Esc 后状态残留；芯片卡半空/夹具不归位 |
-| C7 | CHIP-11 空座状态保持 | 拔出后停留，再进入其它步骤 | 空座状态不被自动复位；报告/仿真记录为空座 | 停留后芯片自动回位/状态漂移 |
-| C8 | CHIP-12 复位后可重新开始 | Esc/复位后重新查看→入座 | 流程可完整重走；无残留锁 | 复位后无法再次夹持/入座 |
+### 2.1 真实状态机与可用按钮（`src/ui/chip-hint.ts` PHASE_ACTIONS，runner 严格匹配）
 
-### 电气后果联动（贯穿 CHIP-05/06/07/08/09）
+| 探针 phase/state | 可用按钮（文案必须一致） |
+|---|---|
+| `tray` | 查看芯片 |
+| `inspect` | IC 夹夹持、取消 |
+| `clamped` | 对准芯座、取消（`clamp()` 会直接进入 `aligning`，`clamped` 为瞬时中间态，不停留） |
+| `aligning` | 入座、取消 |
+| `seated` | 压紧、拔出芯片、更换芯片、放回托盘 |
+| `loose` | 重新压紧、拔出芯片 |
+| `misaligned` | 重新对准、拔出芯片 |
+| `reversed` | 旋转 180° 重对齐、拔出芯片 |
+| `empty` | 从托盘取芯片 |
+
+> 注意：拔出后 livePhase 回到 `tray`（提示条只有「查看芯片」），**不存在**「从托盘取芯片」按钮，除 `empty` 态外；`更换芯片` 仅 `seated` 态可用，`loose` 态只有重新压紧/拔出芯片。
+
+### 2.2 runner 执行序列（与状态机一致；按钮找不到即记失败，不静默继续）
+
+| 用例 | 操作序列 | 断言 |
+|---|---|---|
+| CHIP-01 查看 | tray → 点「查看芯片」 | phase=`inspect`；探针 chipId/held 可读 |
+| CHIP-02 夹持 | inspect → 点「IC 夹夹持」 | phase ∈ [`clamped`,`aligning`]（clamp 直达 aligning） |
+| CHIP-03 对准阶段 | 调 `app.setRotationDeg(0)` 确认钩子生效 | phase=`aligning`；rotationDeg≈0°（±1°）；**不再点「对准芯座」** |
+| CHIP-04 入座（未压紧） | aligning → 点「入座」 | state=`loose` |
+| CHIP-05 压紧 | loose → 点「压紧」 | phase/state=`seated`；`chipStatus.ok===true` |
+| CHIP-06 拔出 · 空座 | seated → 点「拔出芯片」 | phase=`tray`，state=`empty` |
+| CHIP-07 插反反馈 | 查看 → 夹持 → `setRotationDeg(180)` → 入座 | state=`reversed`；chipStatus 码 `chip_reversed`；随后点「拔出芯片」恢复 tray/empty |
+| CHIP-08 插偏反馈 | 查看 → 夹持 → `setRotationDeg(60)` → 入座 | state=`misaligned`；chipStatus 码 `chip_misaligned`；再拔出恢复 |
+| CHIP-09 未压紧反馈 | 查看 → 夹持 → `setRotationDeg(0)` → 入座 | state=`loose` |
+| CHIP-10 压紧后换芯片 | loose → 点「压紧」→ seated → 点「更换芯片」 | phase=`tray`，state=`empty`（更换芯片仅 seated 可用） |
+| CHIP-11 Esc 取消恢复 | 查看 → inspect → 按 Esc | phase=`tray` |
+| CHIP-12 复位后可重新开始 | tray → 点「查看芯片」 | phase=`inspect`；重进 `?lab=08` 探针/持久态可读 |
+
+### 2.3 旋转钩子纪律
+
+- `setRotationDeg` 在 `ChipController` 上；`__lab.app` 是 `SceneApp`，由 Lane 3 提供公有转发 `app.setRotationDeg(deg)` 并刷新探针。runner 要求 `typeof lab.app.setRotationDeg === 'function'`，**钩子缺失直接记失败**；禁止静默回写快照 `rotationDeg`（无效）。
+- 钩子仅在 `inspect`/`aligning` 阶段生效；调用后轮询探针 `rotationDeg` 等于目标值（±1°）再入座。确定性判定：180°→`reversed`、45°~90°→`misaligned`、0°→`loose`。
+
+### 2.4 电气后果联动（贯穿 CHIP-05/06/07/08/09）
 
 - 入座后上电验证：供电后电路按芯片组态工作；测量链路（信号源/示波器/万用表/毫伏表）读数与讲义一致；装错/未装不得出现「正确读数」。
 - sim 侧故障码已备：`seated / reversed / misaligned / loose / missing`（见 `tests/sim/chip.test.ts`）；E2E 需核验故障是否真正反映到仪表读数，而非仅写 ChipState。
 
 ## 3. 02 静态工作点 UCE 校验（L7-027）
 
-- **合格判据**：`VCE = V_C − V_E ∈ [5.5, 6.5] V`，且 `VBE = V_B − V_E ∈ [0.55, 0.75] V`；**不要用 Vc 对地直接对标 6 V**。
-- 参考对地电压（默认台面）：Vc ≈ 8.0–8.3 V、Vb ≈ 2.4–2.5 V、Ve ≈ 1.8–1.9 V；对应 VCE ≈ 6.29 V 落在区间内。
-- runner 断言：读数已挂到 `app.hudReadings` 时取 `Vc/Ve/Vb` 计算并判 pass/fail；未暴露读数记 `pending / 待联调`，不编造结果。
+- **合格判据**：`VCE = C − E ∈ [5.5, 6.5] V`，且 `VBE = B − E ∈ [0.55, 0.75] V`；**不要用 Vc 对地直接对标 6 V**。
+- 取值口径（v0.5 契约，Lane 2 已落地）：读 `window.__lab.hudReadings.nodeVoltages`（回退 `window.__lab.simOutput.nodeVoltages`），电极键 **`B`、`C`、`E`**，兼容别名 `KIT.B/KIT.C/KIT.E`、`q_B/q_C/q_E`；05/09 为 `B1/C1/E1`、`B2/C2/E2`，本用例只覆盖 02。
+- 参考对地电压（默认 bias=0.5）：B≈2.464、C≈8.096、E≈1.803；对应 VCE≈6.293、VBE≈0.661 落在区间内。
+- runner 断言：轮询 simOutput/hudReadings 非空（15s）；缺电极键或 `powered===false` 记 **fail**（error 列明缺键与现有键），不记 pending；越界记 fail；真实读数写入 `result.json` `uceCheck`（verdict: pass/fail），不编造结果。
 
 ## 4. 截图与结果回传
 
@@ -62,5 +86,5 @@
 ## 5. 落地备注
 
 - 框架：云主机 Playwright 1.66 + chromium；软件渲染 flags：`--use-gl=swiftshader --disable-gpu --disable-dev-shm-usage`。
-- 拾取：优先走应用调试句柄（`window.__lab.app.chips` 等），不硬编码屏幕坐标。
+- 拾取：只读探针 `window.__lab.chip`；QA 钩子走 `window.__lab.app.setRotationDeg`（SceneApp 转发），不硬编码屏幕坐标。
 - 五课引导/自由/记录/报告/复核全链路用例另起 `lab-flow.e2e.spec.md`，与本规格并列。
