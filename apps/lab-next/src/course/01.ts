@@ -1,5 +1,5 @@
 import type { CourseSpec, GuideStep } from './types';
-import { band, docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { afgOff, band, docUrls, fixed, getState, labSnapshot, num, reportFilled, text } from './_helpers';
 
 /**
  * 表 1 信号测量（对齐 SOP 01 §5.1 / §7）：
@@ -38,8 +38,14 @@ const guide: GuideStep[] = [
     why: '同一信号多点测量必须共地，否则波形基准不一致，读数失去可比性；不得把两个被测点短接。',
     observe: '三根信号线信号端并接在同一接点，三根地线并接在公共地；任一仪表地夹接到非 gnd 节点应触发故障。',
     target: { kind: 'port', device: 'afg', id: 'KIT.SIG', label: 'SIG 信号端' },
-    // TODO(Lane 3/2): 导线/表笔连接状态结构对齐后，按 leads 逐项判定
-    done: (ctx) => Boolean(getState(ctx, 'leads.genTip') && getState(ctx, 'leads.ch1Tip') && getState(ctx, 'leads.meterTip')),
+    // T5-SOP-04：读 ctx.lab 快照判定接线（ch1Tip/dmmRed 已连）；gen/meter 表笔端点快照未暴露，回退旧 state 键。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端目标器件。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      const genTip = getState(ctx, 'leads.genTip');
+      const meterTip = getState(ctx, 'leads.meterTip');
+      return Boolean(lab.leads.ch1Tip && (lab.leads.dmmRed || meterTip) && genTip);
+    },
   },
   {
     id: '01:set-signal',
@@ -77,7 +83,8 @@ const guide: GuideStep[] = [
     observe: '二极管正向导通读数约 0.4~0.9 V（Lane 2 黄金：1N4007 正向 0.652 V），反向截止显示 OL；两次都 OL 或都导通需复查接触。三极管 VT1 为浮置样管、无基极偏置网络，二极管档读数仅作管脚极性演示，不据以推增益/β；sim 参考 2 脚为基极：2→1 0.678 V、2→3 0.668 V，反向 OL。',
     target: { kind: 'device', device: 'dmm', id: 'dmm' },
     hint: '据 NPN 规律定位 B/E/C：基极对另外两脚均呈正向 PN 结；样管放大特性未建模。',
-    done: (ctx) => DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`)),
+    // T5-SOP-04：器件测量前必须关闭信号源 MAIN（ctx.lab.afg.outputOn !== true）；缺字段按未满足。
+    done: (ctx) => afgOff(ctx) && DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`)),
   },
   {
     id: '01:report',

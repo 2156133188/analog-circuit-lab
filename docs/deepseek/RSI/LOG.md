@@ -252,3 +252,140 @@ P0×4（L7-001/002/003/004）、P1×7（L7-005…011）、P2×4（L7-012…015�
 
 ### 边界
 - 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。T5-UI-* 的 46/46 与 tsc exit 0 为本地口径，通过结论均待云端 build + E2E 复验；T5-UI-08/09/10/11、T5-SOP-04 待 Lane 2/Lane 3/Lane 4 落地后云端复验。
+
+---
+
+## Round 5d · Wave 6 Lane 6 props：discrete 分区接入 + 回归校验（L6-W6-1，2026-12-22）
+
+**执行人**：Lane 6 props（`s_000oiw2Gfoc`）
+
+### 做了什么
+1. **discrete 分区接入**（additive，旧键/锚点/extras 契约不动）：
+   - `art/props/tools/build_props_json.mjs`：读 `discrete-manifest.json` + 各 GLB 字节/网格数，确定性生成 `props.json.discrete`（id/type/glb/meshes/bytes/visibleByDefault/placement/parts）。
+   - `src/scene/propsStage.ts`：`PropDiscrete` 类型 + `discrete` 字段解析；`src/core/manifest.ts`：透传 `discrete`；`src/scene/SceneApp.ts`：`mountDiscrete()` 逐件 `loadGltf` 挂入 `propsGroup`，默认隐藏；公开 `showDiscrete(id)`/`hideDiscrete(id)`；探针 `__lab.discrete` 回读各件 `{visible}`。
+   - 锚点（Blender Z-up 米制，chip.tray 左前方空位，避开 handout/psu/chip.clip）：resistor [5.34,4.34,0.7875]、capacitor [5.46,4.34,0.7875]、diode [5.34,4.42,0.7875]、transistor [5.46,4.42,0.7875]。
+2. **回归校验脚本**：`art/props/tools/validate_props_wave5.mjs`（纯 Node，不依赖浏览器/构建/Blender），覆盖 D 14 + E 4 共 18 件：文件存在、GLB JSON/BIN 合法、节点/网格不低于基线、extras 键不丢、扩展合规（仅 trainer 允许 meshopt；散件禁 meshopt/Draco）、无外部 URI 与 WebP；报告 `art/props/WAVE5-PROPS-DIFF.md`。
+3. 文档/RSI 回写：`team/props.md` §1.2e/§1.3/§1.4/§2/§3/§4/§6/§7；`qa/ISSUES.md` L7-021 props 侧补充；STATE.json（计数不变，sum=total=72）、QUEUE.md、本日志。
+
+### 真实验证结果（本地口径，待云端 build + E2E 复验）
+- `node art/props/tools/validate_props_wave5.mjs`：**PASS 18/18、FAIL 0、WARN 0**。
+- `node art/props/tools/build_props_json.mjs` → `validate-props.mjs`：**missing=0 / extra=0**；glb.files 40/40；discrete.ids 4/4。
+- sim `build-validate.mjs` → `dist/validate-props.mjs`：套件节点/芯座/芯片 ID 全部对齐，missing=0/extra=0。
+- sim 测试 `build.mjs` + `node --test dist/*.js`：**65/65 pass**。
+- ui `run-tests.mjs`：**46/46 pass**。
+- `tsc --noEmit`（apps/lab-next）：**exit 0**。
+
+### 边界 / 遗留
+- 本地未起 Blender、浏览器、Playwright、dev/preview、并行 npm；未 git add/commit/push；未碰 `apps/lab3d`/`lab2d`/`model-source` 旧目录；未派生子代理。
+- 散件 anchors 为空：INSERT_POINT/TIP_INSERT_POINT 定位标记未纳入导出，待消费链路对接补充；默认隐藏，不触发现有五课 smoke/chipFlow/UCE 流程。
+- 上述 65/65、46/46、tsc exit 0 为本地口径，通过结论待云端 build + E2E 复验。
+
+---
+
+## Round 5d · L7-W6-1 1366×768 布局覆盖审计与补强（ISSUES 72 条，2026-12-22）
+
+### 审计结论（对照 `run-e2e.mjs` layoutCheck、`index.html` 媒体查询、`styles.css`）
+1. **覆盖缺口**：原 1366×768 仅打开 `?lab=01` 跑一次 layoutCheck；02/05/08/09 小视口下的栏位、按钮排版、读数卡换行未覆盖。按钮断言只查 nowrap/高度/重叠，无文本宽度遥测；guide 超出后能否滚到底、读数卡行/数值截断未校验。
+2. **静态推算（1366×768）**：`@media (max-width:1500px)` 左 310 / 右 290；`@media (max-height:800px)` topbar 48、`--hud-top:56`、hint top=252。横向 timeline 右边 326、右栏左边 1060，中间 734px 不相交；纵向 readouts top 56、5 行约 142px、底 ≈198，hint top 252 不压 readouts；status 居中区 x 338→1048，与左右栏不相交。
+3. **按钮宽度风险**：290px 面板内容 266px、2 列网格列宽 129px、按钮内宽 ≈109px，13px nowrap 约容 8 汉字。「旋转 180° 重对齐」（7 汉字 + 180°）静态推算 ≈119px，**可能横向溢出**，以云端 `scrollW>clientW` 断言与截图为准；「从托盘取芯片」≈91px、「更换芯片」「放回托盘」≈52px 推算可容纳。
+4. **guide 滚动**：768 高下面板高 ≈696px，内部 `overflow-y:auto`，步骤超出可滚动，runner 校验可达底部。
+
+### 本轮改动（additive，runner 侧；本地 `node --check` exit 0）
+1. 1366×768 扩到五课（01/02/05/08/09）各跑一次 `layoutCheck`，只做布局断言、不重拍芯片全流程；1600×1000 主矩阵（smoke 5 + chipFlow-start）不变。
+2. 按钮遥测入 `regions.<key>Buttons[]{text,chars,fontSize,whiteSpace,w,h,scrollW,clientW}`；`white-space` 非 nowrap 记 fail；保留横/纵向溢出、高度 ≥32、两两不重叠校验。
+3. guide 内容超出时 `overflowY` 必须 auto/scroll，并模拟滚到底（`scrollTop` 达 `scrollHeight−clientHeight`，±1px）；`overflowY=hidden` 而内容溢出即 fail。
+4. 读数卡每行及行内标签/数值 span 校验横向溢出（`scrollWidth≤clientWidth+1`），记录行数 `regions.readoutsRows`。
+5. 文档同步：`E2E_RESULT_RUBRIC.md` layout 口径（视口矩阵 11 轮、新增 scroll/readouts/button 遥测行、1366 静态推算口径）；ISSUES 新增 L7-038（P1 fixed-pending-cloud）；STATE/QUEUE/qa.md 计数同步为 72。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。runner 补强与静态推算均未在云端实跑，通过结论待云端 E2E 复验；长按钮是否溢出以云端截图与 `scrollW/clientW` 断言为准，若 fail 转 Lane 4 调面板宽度/字号/换行。
+
+---
+
+## Round 6 · L3-W6-1 T5-SOP-04 课程 ctx 只读快照暴露（ISSUES 72 条，2026-12-22）
+
+### 背景
+- T5-SOP-04：静态/接线 done 谓词需读 sim 状态（`afg.output`、`leads.*`、`psu.pos/neg.enabled`、`trainer.switches`、`chip.phase`）；此前课程谓词只读 report/既有 state 并标 TODO。Lane 3 负责在课程运行 ctx 暴露稳定只读快照，Lane 4 挂判据。
+
+### 本轮改动（additive，未改动 __lab 探针结构与 ready 时序）
+1. **类型与空值**：`src/course/types.ts` 新增 `EndpointRef / PsuSnapshot / AfgSnapshot / LeadSnapshot / TrainerSnapshot / ChipSnapshot / LabSnapshot`；`GuideContext` 增 `lab: LabSnapshot`。`src/course/_helpers.ts` 增空值工厂 `emptyLabSnapshot()`。
+2. **装配注入**：`src/shell/uiController.ts` 新增 `buildLabSnapshot()`，`buildCtx()` 重建 `ctx.lab`；快照随 `state:changed` / `sim:updated` / 芯片事件重建，动作后同帧或下一帧可读；只读、不回写持久化状态。`GuideCtxLike` 镜像同步 `lab` 字段。
+3. **字段路径**：
+   - `ctx.lab.psu.{posOn,negOn,posVoltage,negVoltage}`（来源 `BenchState.psu.pos/neg`）；
+   - `ctx.lab.afg.{on,outputOn,freqHz,vpp,offset}`（来源 `afg.output/freqHz/ampVpp/offsetV`）；
+   - `ctx.lab.leads.{ch1Tip,ch1Gnd,ch2Tip,ch2Gnd,dmmRed,dmmBlack,all}`（`Lead[]` 角色端点对端；`ch1Gnd/ch2Gnd` 当前 props 未定义独立地端，恒 null 保留键；`all` 兜底穷举）；
+   - `ctx.lab.trainer.switches`（浅拷贝 `BenchState.trainer.switches`）；
+   - `ctx.lab.chip.{phase,state,seatId,chipId,rotationDeg}`（`livePhase` 优先 → 持久化 `ChipInstanceState` → `tray`）；
+   - `ctx.lab.sim` 透传最近一次 `SimOutput`，与 `__lab.simOutput` 同源；已有 sim 读数继续经 `ctx.sim` 透传。
+4. **文档同步**：`CONTRACT.md` 升 v0.5.3，新增 §6.5.8（字段路径/类型/来源/更新时机表）+ 变更记录；`app.md` 新增 §8.5 同口径字段表；`ISSUES.md` T5-SOP-04 状态改为「ctx 已暴露，待 Lane 4 挂判据」（未标 verified）。
+
+### 本地验证（命令与结果）
+- `node .\node_modules\typescript\bin\tsc --noEmit -p tsconfig.json`（apps/lab-next）：exit 0。
+- `node apps/lab-next/tests/ui/run-tests.mjs`：46/46 pass，fail 0。
+- `node apps/lab-next/tests/sim/build-validate.mjs`：exit 0。
+- `node --check apps/lab-next/tests/e2e/run-e2e.mjs`：exit 0。
+
+### 计数与边界
+- 条目数 total 72 不变；T5-SOP-04 仍在 openReview（待 Lane 4 挂判据，云端复验通过后再关闭）。STATE.json 解析合法、各档求和=total。
+- 本地未跑 Playwright/浏览器/build/dev/并行 npm/Blender；未 git add/commit/push，未切分支，未 revert 他人改动；Lane 2/Lane 4/Lane 6 主权文件未整文件重写。
+
+---
+
+## Round 5d · Lane 2 L2-W6-1 T5-UI-08/09 sim 真值收口（2026-12-22）
+
+### 归集条目（ISSUES 72 条，计数不变）
+1. **T5-UI-08（P2，sim 侧完成待 Lane 4 回填）**：02 RC/RL 四档模型 |Av| 实测固化——`2.4/2.4`=10.25（Ui 21.4 mVpp / Uo 0.2197 Vpp）、`2.4/5.1`=13.93（21.4 / 0.2980）、`1.2/5.1`=8.31（21.6 / 0.1791）、`1.2/2.4`=6.84（21.6 / 0.1477）；`rc_gain` 建议 rel 0.15，`rc_in/rc_out` 仅披露。字段键 `rc_in_<id>`/`rc_out_<id>`/`rc_gain_<id>`。
+2. **T5-UI-09（P2，sim 侧完成待 Lane 4 回填）**：09 静态六格模型对地 DC：B1=2.135、C1=7.224、E1=1.481、B2=1.410、C2=4.437、E2=0.750 V；VBEQ1=0.654、VBEQ2=0.659 V。判据门：六格有限 + VBEQ1/VBEQ2 ∈ [0.55,0.75] + 不顶轨；绝对 B/C/E 电压待 B2 实物标定，维持 text/披露，不设 `num` 黄金。反馈六格复核：Ui=0.5000/Uo=2.7454/Uf=0.4990 Vpp、RF+RP=6000 Ω、AuF=5.49、F=0.1667，均与既有回填一致。
+3. **固化与复验（本地）**：`reference-values.test.ts` 新增 2 条用例（02 四档 |Av|、09 静态六格门）并补反馈六格 Ui/Uo/Uf/RFP 断言；sim **67/67 pass**，`build-validate` missing=0/extra=0，`tsc --noEmit` exit 0。真值表写入 `team/sim.md` §2.7（含字段名/模型值/判据/容差/备注）。
+
+### 边界
+- 仅改 `src/sim/**`、`tests/sim/**`、`team/sim.md`；未动 `src/ui/*`、`src/course/02.ts|09.ts` UI 评分字段；未 git、未派生子代理、未跑浏览器/构建/dev/并行 npm。
+- T5-UI-08/09 仍归 openReview：Lane 4 回填判据与格位对齐后，待云端 build + E2E 复验；09 绝对电压待 B2 实物标定。
+
+---
+
+## Round 5e · L7-W6-1 云端首轮暴露 runner API 误用修复（ISSUES 72 条，2026-12-22）
+
+### 云端实跑问题（`6e7dbe3` result.json）
+1. `layout / course-01-1366` 抛 `TypeError: context.setViewportSize is not a function`——Playwright `BrowserContext` 无 `setViewportSize`，视口必须走 `page.setViewportSize`。
+2. 该异常未被隔离，级联导致后续 smoke 02/05/08/09、uceCheck、chipFlow 全部 `Target page/context/browser has been closed`（summary：smokeTotal 6 / smokeFailed 5 / chipSteps 0 / layoutTotal 1 / uce error / failures 8）。
+3. 同机另一个 `/tmp/diag.cjs` + `/opt/browser/chrome` gpu-process 占 178% CPU（2 核机），疑似资源争抢；course-01 `readyMs=167327`，`page.screenshot Timeout 30000ms: waiting for fonts to load`。
+
+### 本轮改动（additive，runner 侧；未改业务代码）
+1. **API 修正**：1366 分支两处 `context.setViewportSize` 改为 `page.setViewportSize`；全文件扫描 `context.*` 仅剩合法 `newPage`，视口/导航/求值/截图/点击/键盘均走 `page.*`。
+2. **失败隔离**：1366 五课每轮 `try { page.goto('?lab=xx') → waitReady → layoutCheck } catch(只 recordFailure) finally { page.setViewportSize({1600,1000}) }`；单课失败不关闭/污染主上下文，后续 smoke/uce/chipFlow 继续；1366 轮不改全局监听、不提前 close()。
+3. **性能守卫**：layoutCheck 不再要求面板 `backdrop-filter: blur`；改为 guide/chip/readouts 面板 `backdropFilter` 必须为 `none`/空，若为 `blur(...)` 记 failure（大面积毛玻璃拖慢 SwiftShader 软件合成）。
+4. **截图稳健参数**：`page.screenshot` 设 `timeout:60000`（不用默认 30s）、`animations:'disabled'`、`caret:'hide'`；截图失败入 failures 但不抛断 context。
+5. **mock API 静态校验**：新增 `apps/lab-next/tests/e2e/_mock-api-check.mjs`（不依赖真浏览器），静态扫描 `context.*`/`page.*` 调用名，验证 context 调用均在 BrowserContext 白名单、不含 `setViewportSize`，page 桩覆盖齐全；本地输出 PASS。
+6. 文档同步：`E2E_RESULT_RUBRIC.md` §3.5（panel none 守卫、截图参数、API 归属、mock 校验口径）、`chip-flow.e2e.spec.md` §3.5/§4（同口径）；ISSUES L7-038 备注补首轮云端暴露与修复；STATE/QUEUE 同步。
+
+### 本地自检（不能起浏览器）
+- `node --check apps/lab-next/tests/e2e/run-e2e.mjs`：exit 0。
+- `node apps/lab-next/tests/e2e/_mock-api-check.mjs`：PASS（context 调用仅 `newPage`；page 调用 `on/evaluate/screenshot/goto/setViewportSize/keyboard`；无 context.setViewportSize 误用）。
+- STATE.json 解析合法、total 72、各档求和=72。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。mock 仅校验 API 名，真浏览器行为待云端 E2E 复跑；「旋转 180° 重对齐」溢出风险仍以云端截图与 `scrollW/clientW` 断言为准。
+
+---
+
+## Round 5f · L4-W6-1A/1B/2 谓词挂载 + 02/09 判据回填 + HUD 去 backdrop-filter（ISSUES 72 条，2026-12-22）
+
+### 本轮改动
+1. **T5-SOP-04 静态/接线谓词挂 `ctx.lab` 只读快照**（01/02/05/08/09）：轨使能 `railOn(pos/neg)`、信号源关/开 `afgOff/afgOn`、探头连接 `leads.ch1Tip/ch2Tip/dmmRed`、开关通态 `switchOn(LOOP)`、芯片入座 `chipSeated`/相位 `chip.phase`；字段缺失/未定义按未满足降级 false，不崩溃。覆盖：01 parallel-wire/diode-check、02 dc-power/q-point/ac-wire、05 dual-power/balance-q/diff-mode、08 chip-inspect/clamp/align/seat/dual-power、09 tune-network/q-point/oscillate/feedback-measure。端子 device/terminal 对端绑定与 gen/meter 端点快照留 TODO 待 Lane 6。
+2. **T5-UI-08 02 RC/RL 四档回填**：`rc_gain_<id>` 落 `num`（rel 0.15），真值 10.25 / 13.93 / 8.31 / 6.84；`rc_in_<id>`、`rc_out_<id>` 保持 text 仅披露（Ui 不设绝对黄金，Uo 仅披露不判分）；Q 点 VCE/VBE 区间只套默认 Rc=2.4k 档，Rc=1.2k 档 VCE≈8.237 属截止方向不套 Q 点判据。
+3. **T5-UI-09 09 静态六格回填**：六格由 text 改为可判分门格——B/E 配对挂 VBE 门（VBE=B−E ∈ [0.55,0.75]），集电极挂不顶轨门（0.05–11.5 V）；不判对地绝对值，B2 节点实物对应待核对、不编造绝对黄金。`guideFields` 显式映射静态六格→report-2 字段 0–5、反馈六格→17–22。反馈六格模型参考值（0.5000/2.7454/0.4990/6000/5.49/0.1667）判分回归已核对。
+4. **性能修复（Chief 追加）**：`styles.css` 三处 HUD 面板（`#shell-timeline .lab-ui-root`、`#shell-hint .chip-hint`、reader-overlay）删除 `backdrop-filter`/`-webkit-backdrop-filter`，背景改实色深底 `rgba(10,15,22,0.94)`（reader-overlay `rgba(8,13,18,0.94)`），保留文字对比度；`.lab-btn--primary:hover` 的 filter 保留；未动 `index.html` `.shell-btn`（Lane 3 范围）。云端 headless Chromium 走 SwiftShader 软件合成，大面积 backdrop blur 叠在 WebGL 画布上会拖垮合成/截图。
+5. **L4-W6-1B 1366×768 芯片长按钮防溢出**：长标签（去空格 ≥8 字符或含 °）按钮跨满两列网格整行；窄屏（≤1500px）字号 12px、padding 略减；nowrap、min-height≥38px、禁用态保留；1600×1000 外观不变。
+6. **测试**：`scoring.test.ts` 新增 02 四档增益（容差边界/错值 fail/空值 fail）、09 六格门（VBE 区间/顶轨 fail/配对缺失 fail）、反馈六格模型值判分回归；组合门不参与相对容差错值统计。`course-spec.test.ts` 框位强校验改为本地只校验 key 唯一/判据齐备/映射齐全，逐格框位对位归云端 E2E（T5-UI-11）。
+
+### 本地自检（未起浏览器/构建）
+- `node apps/lab-next/tests/ui/run-tests.mjs`：**49/49 pass**（Wave 5 基线 46，本轮 +3 组评分门用例）。
+- `node .\node_modules\typescript\bin\tsc --noEmit -p tsconfig.json`：exit 0；Lane 4 `tests/ui/tsconfig.check.json`：exit 0。
+- `node apps/lab-next/tests/sim/build-validate.mjs`：exit 0（props ID 校验 missing=0）。
+- `STATE.json` 解析合法、各档求和=total=72；08/09/SOP-04 由 openReview 移入 fixedPendingCloud。
+
+### 边界 / 待云端
+- 未 git add/commit/push（Chief 统一提交）；未切分支、未 reset/clean/checkout；未起浏览器/dev/构建/并行 npm。
+- 09 六格对地绝对电压待 B2 实物标定；模型侧 `tn_phase_*` 相位八格在 report-1 SVG 无独立填写框，随 T5-UI-11 云端截图走查确认。
+- 谓词端子对端 device/terminal 绑定、信号源/通道/开关在 BenchState 的确切键名以 Lane 3 装配快照与 Lane 6 props.json 为准；当前缺字段按未满足。

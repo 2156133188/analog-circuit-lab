@@ -176,3 +176,24 @@
 - **ISSUES/RSI**：71 条（fixing 21 / fixed-pending-cloud 20 / openReview 8 / pending-cloud 3 / verified 4）；P1-fixed 14、P2-fixed 5、P2-open 11、P3-open 2；T5-SIM-05 由 T5-UI-07 关闭。
 - **云端旧提交 55b44c9 E2E（仍在跑，非本提交）**：smoke 五课截图已出；chipFlow 已真实推进到 chip-08b-recover（覆盖 CHIP-01/05/06/07b/08b），result.json 待生成；该结果只反映 Wave 4 提交，Wave 5 推送后需重新 pull `a0f4632` 复验（重点看 layoutCheck 7 轮、新机位/HUD 截图、19.89MB lab.glb 首帧耗时、chipFlow 14 步、sim 65/65、ui 46/46、build exit 0）。
 - **遗留/待云端**：T5-APP-11 切课持久化保持现状待产品确认；T5-UI-08 02 RC/RL 四档黄金、T5-UI-09 09 静态六格/反馈实物节点、T5-UI-11 02–09 框位对位、T5-SOP-04 谓词接 sim 状态（需 Lane 3 暴露 ctx 字段）；E 散件接入 props.json 与插入锚点待消费链路；trainer 保留 meshopt 基线；psu 源 blend 非同机型；其余 1080p 成片沿用 Wave4；`art/lab/` 仍 untracked（归档目录，避免与 public lab.glb 重复占库）。
+
+### 8.3 Wave 6 收尾（2026-12-22 02:20 启动）
+
+- 云端复验进度（MainAgent 回传 @02:19，基于 `6e7dbe3`）：`npm run check:analog` exit 0、sim 65/65、props validate 0/0、ui 46/46、`npm run build` exit 0（tsc 0 错 + vite 810KB）；E2E preview 后台运行中（含 layoutCheck 7 轮、chipFlow 14 步、UCE）；旧提交 55b44c9 的 E2E 最终超时 124（smoke 5、chipSteps 14、chipFailed 8、uce fail）。
+- Wave 6 lane 分工：Lane 7→layoutCheck 1366×768 覆盖与按钮溢出审计；Lane 6→discrete 4 组接入 props.json/消费链路/锚点 + D 批次回归校验 + props.md；Lane 2→T5-UI-08 02 四档黄金、T5-UI-09 09 静态六格真值固化（给 Lane 4 字段表）；Lane 3→T5-SOP-04 ctx 状态快照暴露（psu/afg/leads/trainer/chip）；Lane 1→FINAL_ACCEPTANCE.md + DELIVERY.md + B2 口径 + README 入口；Lane 5→tools/preview-lab-next.ps1/.sh + check-lab-next.ps1 + apps/lab-next/README。Lane 4 待 Lane 2/3 结果后回填判分与 SOP-04 谓词。
+
+### 8.4 Wave 6 收尾完成（2026-12-22 03:0x，已提交推送）
+
+- **云端首轮 `6e7dbe3` E2E 根因（MainAgent 实测）**：Wave5 后 swiftshader 软件渲染下整帧渲染循环占满 GPU 进程 → `page.screenshot` 等字体 30s 超时、evaluate 卡顿、就绪 141–167s；且与 props GLB 解码争用致 `loadGltf` 9s 超时、6 项 failedAssets 降级。另有 runner 真 bug：1366×768 分支误用 `context.setViewportSize`（Playwright BrowserContext 无此 API）抛错并级联关闭上下文。
+- **修复（已入 `1ce984f`）**：`SceneApp.ts` 加 `setRenderPaused()/renderOnce()`、`loadProps` 开始暂停整帧循环、`signalReady` 恢复、`loadGltf` 超时 9s→30s、状态文案 29.9→19.0 MiB；E2E `run-e2e.mjs` ready 后 `freezeRender()`、`shot()` 前 `renderOnce()`、`page.setViewportSize` + try/finally 复位 1600×1000 + 失败隔离、`_mock-api-check.mjs` 静态校验（PASS）、截图 60s + animations disabled + caret hide；HUD 三面板去 `backdrop-filter` 改实底 rgba .94（Lane 3/4）。云端实测 `?lab=01` 141s→67s、`failedAssets=[]`、1600×1000 截图 16.8s、1366×768 12.9s。
+- **机位修正（已入 `7e85ba5`）**：首张新截图中 `bench.seat` 凳背挡中央 → `cameraRig.setOverview` 改斜前方：`target=(ref.x+0.02, ref.y+0.08, ref.z)`、`pos=(ref.x+0.62, target.y+0.78, ref.z-1.40)`（距离≈1.70m、俯角≈27°、x 偏移可调 0.62–0.75），FOV 45 不变。
+- **Wave 6 lane 结果**（全部已入本轮收尾提交）：
+  - Lane 7：layoutCheck 扩为 **11 轮**（1600×1000 五课+chipFlow 开始前 6 轮、1366×768 五课 5 轮），新增按钮 scrollW/clientWidth 遥测/nowrap、guide 滚到底、读数卡行/span 溢出、HUD 无 backdrop-filter 性能守卫；RUBRIC/spec/ISSUES/RSI 同步，total 72（P1-fixed 15、fixedPendingCloud 24、openReview 5、fixing 21、pendingCloud 3、verified 4）。
+  - Lane 6：discrete 4 件接入 `props.json` 顶层分区 + `propsStage.ts`/`manifest.ts`/`SceneApp.mountDiscrete()`（默认隐藏，`showDiscrete/hideDiscrete`，`__lab.discrete`），台面左前空位锚点 4 处（Z-up [5.34,4.34,0.7875]/[5.46,4.34,0.7875]/[5.34,4.42,0.7875]/[5.46,4.42,0.7875]）；新增 `art/props/tools/validate_props_wave5.mjs`（D14+E4 18 件回归 PASS 18/18）与 `WAVE5-PROPS-DIFF.md`；props validate 0/0；INSERT_POINT 散件插入定位待消费链路。
+  - Lane 2：02 RC/RL 四档 |Av| 真值 10.25/13.93/8.31/6.84（rel .15）；09 静态六格 DC 2.135/7.224/1.481/1.410/4.437/0.750（仅 VBE/不顶轨门，绝对值披露）；sim 65→**67/67**。
+  - Lane 3：`ctx.lab` 只读快照（psu/afg/leads/trainer/chip/sim，CONTRACT **v0.5.3** §6.5.8、app.md §8.5）；移除 readouts blur。
+  - Lane 4：02 四档 `rc_gain` rel .15 判分、rc_in/rc_out 仅披露；09 六格 VBE 门（B−E∈[0.55,0.75]）+ 集电极不顶轨（0.05–11.5V），guideFields 显式映射（静态六格 0–5、反馈六格 17–22）；T5-SOP-04 五课谓词挂 `ctx.lab`（railOn/afgEn/leads/switchOn/chipSeated）；chip-hint 长按钮跨两列 + ≤1500px 12px 防溢出；ui 46→**49/49**。
+  - Lane 1：`docs/deepseek/FINAL_ACCEPTANCE.md`（七章验收清单，G6–G10 待云端回填）、`docs/deepseek/DELIVERY.md`（本地/静态托管/功能地图/FAQ/5 分钟走查）、根 README lab-next 入口、B2 口径统一；vite dev 5193 / preview 4173 / base './'。
+  - Lane 5：`tools/preview-lab-next.ps1`/`.sh`、`tools/check-lab-next.ps1`、`tools/README.md`、`apps/lab-next/README.md`（ps1 语法 0 错；未起服务/未实跑构建）。
+- **本地最终门禁（Chief 串行实跑）**：tsc exit 0；ui **49/49 pass**；sim **67/67 pass**；build-validate exit 0（missing=0）；validate-props 对齐；`validate_props_wave5.mjs` 18/18 PASS；`node --check run-e2e.mjs` exit 0；`_mock-api-check.mjs` PASS。
+- **待云端**：以新 HEAD（`7e85ba5` 后）pull 复跑全套 —— 期望 sim 67/67、ui 49/49、build exit 0、E2E smoke 5/5、layout **11/11**、chipFlow 14/14、uce pass、badResponses/404/pageErrors=0，`E2E_READY_TIMEOUT=240000`；回传 result.json 与 `shots/course-01.png` 复核新机位（凳子靠背应在左缘外）。FINAL_ACCEPTANCE §② G6–G10 与 §⑥ 待回填。

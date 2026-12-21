@@ -22,12 +22,13 @@
    - ISSUES 归集 L7-033/034/035、T5-SIM-01、T5-SOP-01…10、L7-036/037；RSI 四件套与 CLOUD_VERIFY 同步；新增 `E2E_RESULT_RUBRIC.md` 判读对照表。
    - 第二批归集（Lane 3 T5-5/T5-9 + Lane 2 T5-4b）：T5-APP-01…09 已修待云验（并发重入/孤儿/取消持久化/监听退订/故障码/机位包围盒/曝光/资源并行）；T5-APP-10 观察、T5-APP-11 待产品确认、T5-SIM-04 08 积分微分口径对齐中、T5-SIM-05 类型 transient 待 tsc 0 错确认。
    - 第三批归集（Lane 4 T5-UI，本地 ui 46/46 pass、全仓 tsc exit 0，待云端 build 复验）：T5-UI-01/02/03/04/05/06/07 已修待云验（CMRR 分档、增益/阻抗判据、二极管 band、08 调零 <0.05V 与选学、09 反馈回填、数值解析归一、report-reader 类型错误关闭 T5-SIM-05）；T5-UI-08/09/10/11 待 Lane 2 回填/实物/云端截图走查；T5-SOP-04 静态谓词待 Lane 3 暴露 ctx 字段后挂接。
+   - Wave 6 第 1 项（L7-038）：审计 1366×768 视口覆盖——原仅测 01；runner 扩到五课 layout-only，补按钮文本宽度遥测/nowrap 强制、guide 滚到底校验、读数卡行与 span 溢出校验、backdropFilter none 性能守卫、截图 60s/禁动画/隐光标。首轮云端实跑暴露 `context.setViewportSize` 非 Playwright API（TypeError 级联关闭上下文），已改 `page.setViewportSize` + finally 复位 + 失败隔离，`_mock-api-check.mjs` 静态校验 PASS；静态推算「旋转 180° 重对齐」按钮可能溢出，待云端截图/断言确认。
 6. 本轮**本地未复跑**任何构建/浏览器；云端结论以 `cloud-runs/2026-12-22/` 真实日志为准。
 
 ## 2. 产出文件（绝对路径）
 
 ### QA 问题单与云端验证包
-- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\ISSUES.md`（71 条）
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\ISSUES.md`（72 条）
 - `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\CLOUD_VERIFY.md`（云端执行总说明 + Wave 4 实跑结果 + 重跑清单）
 - `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\E2E_RESULT_RUBRIC.md`（result.json 判读对照表：smoke/chipFlow/uce/采集项/readyMs 口径）
 - 归档走查证据：`docs/deepseek/qa/walkthrough/`；归档基线：`docs/deepseek/qa/baseline/`
@@ -44,7 +45,7 @@
 ### Wave 1 基线脚本（保留，云端可复跑）
 - `tools/qa/check-resources.mjs`、`check-old-untouched.mjs`、`probe-lab-next.mjs`、`perf-baseline.mjs`、`run-baseline.ps1`、`e2e-driver/walkthrough.mjs`、`e2e-driver/probe.mjs`
 
-## 3. 问题单统计（Wave 5 收口，共 71 条）
+## 3. 问题单统计（Wave 5 收口，共 72 条）
 
 | 级别 | 数量 | 状态 | ID |
 |---|---|---|---|
@@ -53,7 +54,7 @@
 | P0 已修（待云端复验） | 1 | fixed-pending-cloud | T5-APP-01 |
 | P1 open（旧版基线待复验） | 8 | open | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011、T5-SIM-04 |
 | P1 修复中（待云端复验） | 14 | fixing | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032、L7-034、L7-035、T5-SOP-03、T5-SOP-05、T5-SOP-07 |
-| P1 已修（待云端复验） | 14 | fixed-pending-cloud | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、03、04、05、07、08、T5-UI-01、02、04、07 |
+| P1 已修（待云端复验） | 15 | fixed-pending-cloud | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、03、04、05、07、08、T5-UI-01、02、04、07、L7-038 |
 | P1 待云端复验 | 1 | pending-cloud | L7-024 |
 | P2 open（旧版基线/知悉/待回填） | 11 | open | L7-012、L7-013、L7-014、L7-015、L7-025、L7-037、T5-APP-11、T5-UI-08、09、11、T5-SOP-04 |
 | P2 修复中（待云端复验） | 6 | fixing | T5-SOP-01、02、06、08、09、10 |
@@ -153,6 +154,7 @@ node apps/lab-next/tests/e2e/run-e2e.mjs --server preview
 2. **L7-034（P1）**：机位/曝光已由 T5-APP-07/08 修（Box3 setOverview + setViewOffset；曝光/hemi/key/fill），待云端复验；L7-035（P1）lab.glb 包体/首帧待 Lane 5 T5-2 跟踪。
 3. **T5-APP-01…09**：Lane 3 芯片并发/孤儿/取消持久化/监听退订/故障码/机位曝光/资源并行已修，全部 fixed-pending-cloud，待云端 E2E + build 复验。**T5-UI-01…07**：Lane 4 数值判据/区间/解析/类型错误已修（本地 ui 46/46、tsc exit 0），待云端 build + ui 复验；T5-SIM-05 由 T5-UI-07 关闭。
 3b. **T5-UI-08/09/11、T5-SOP-04**：02 四档黄金待 Lane 2 回填；09 静态六格待 B2 实物；02–09 报告框位对位待云端 E2E 截图走查；静态/接线谓词待 Lane 3 在 ctx 暴露 `afg.output/leads/psu.enabled/trainer.switches/chip.phase` 后 Lane 4 挂接。
+3c. **L7-038（P1）**：1366×768 覆盖已由 runner 扩到五课 layout-only，按钮遥测/guide 滚到底/读数卡溢出断言已入 layoutCheck；首轮云端实跑暴露 `context.setViewportSize` 非 Playwright API（TypeError 级联关闭上下文），已改 `page.setViewportSize` + finally 复位 + 失败隔离，`_mock-api-check.mjs` 静态校验 PASS；面板 backdropFilter 必须 none（性能守卫），截图 60s/禁动画/隐光标。待云端 E2E 复跑复验；「旋转 180° 重对齐」静态推算可能溢出，以云端截图/断言为准，若 fail 转 Lane 4 调面板/字号/换行。
 4. **D4/L7-029**：chipFlow 待云端 E2E 真实断言；v0.5 探针 chip/hudReadings/simOutput 与 SceneApp.setRotationDeg 转发钩子已落地，待 result.json 复验通过后关闭 L7-001。
 5. **D2/L7-020**：Worker 模块加载/同步回退待 E2E 复验（sim 内核 49/49 已通过）。
 5. **D9/L7-024**：旧数电板书待 Lane 5 Blender 放行后重渲替换；新工程成片已为模电主题。

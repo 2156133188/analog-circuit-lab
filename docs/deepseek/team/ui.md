@@ -76,6 +76,33 @@ Lane 1 复核发现 02.ts E1 失真步骤把饱和/截止与削平侧写反。�
 
 **本地实跑结果**（2026-12-22，Node v22.23.2）：单测 **46/46 通过，fail 0，duration 203.3 ms**；Lane 4 源码 tsc 自检（`tests/ui/tsconfig.check.json`，TypeScript ~5.6.3）与工程主 `tsc --noEmit` 均 **exit 0、0 报错**。vite 主构建/E2E 截图仍待云端复验（§4.4）。
 
+### 1.8 Wave 6 · L4-W6-1A/1B/2：谓词挂 ctx.lab、02/09 判据回填、HUD 去 backdrop-filter（2026-12-22，本地单测 49/49）
+
+**T5-SOP-04 静态/接线谓词接入 `ctx.lab` 只读快照**
+- 新增快照辅助（`_helpers.ts`）：`labSnapshot`（缺快照降级空值、不崩溃）、`railOn(pos/neg)`、`afgOff/afgOn`、`switchOn(key)`、`chipSeated`、`endpointMatches`；谓词所需字段缺失/未定义一律按未满足降级 false，读数未稳定不误报。
+- 挂载覆盖：01 parallel-wire（CH1/DMM 端点）/diode-check（信号源关）；02 dc-power（正轨）/q-point（信号源关 + VCE/VBE 区间）/ac-wire（CH1/CH2 探头）；05 dual-power（双轨）/balance-q（信号源关）/diff-mode（双探头）；08 chip-inspect/clamp/align/seat/dual-power（芯片相位/入座 + 双轨）；09 tune-network（信号源开 + 双探头）/q-point（信号源关 + 正轨）/oscillate（LOOP 开关通态）/feedback-measure（报告 fill）。
+- 待办（跨 lane）：端点 device/terminal 对端绑定、信号源/通道/开关在 BenchState 的确切键名以 Lane 3 装配快照与 Lane 6 props.json 为准；gen/meter 端点快照未暴露处回退旧 state 键。
+
+**T5-UI-08 02 RC/RL 四档回填**
+- `rc_gain_<id>` 落 `num`（rel 0.15）：`2.4/2.4`=10.25、`2.4/5.1`=13.93、`1.2/5.1`=8.31、`1.2/2.4`=6.84；`rc_in_<id>`、`rc_out_<id>` 保持 text 仅披露（Ui 不设绝对黄金；Uo 仅披露不判分，避免过严）。
+- Q 点 VCE∈[5.5,6.5]/VBE∈[0.55,0.75] 只套默认 Rc=2.4k 档；Rc=1.2k 档 VCE≈8.237 属截止方向，不套 Q 点判据。
+
+**T5-UI-09 09 静态六格回填（门判，不设对地绝对黄金）**
+- 六格由 text 改为可判分门格：B/E 配对挂 VBE 门（VBE=B−E ∈ [0.55,0.75]），集电极挂不顶轨门（0.05–11.5 V）；只判有限/VBE/不顶轨，不判对地绝对值。B2 节点实物对应待核对，模型披露值（B1 2.135/C1 7.224/E1 1.481/B2 1.410/C2 4.437/E2 0.750 V）不作黄金、不编造。
+- `guideFields` 显式映射：静态六格→report-2 字段 0–5；反馈六格→17–22。反馈六格模型参考值（0.5000/2.7454/0.4990/6000/5.49/0.1667）判分回归已核对。
+
+**性能修复（Chief 追加）：HUD 面板不使用 backdrop-filter**
+- 口径：云端 headless Chromium 走 SwiftShader 软件合成，大面积 `backdrop-filter: blur(12px)` 叠在 WebGL 画布上会拖垮合成/截图（course-01 `readyMs=167327`、截图 30s 超时 waiting for fonts）。
+- `styles.css` 三处 HUD 面板（`#shell-timeline .lab-ui-root`、`#shell-hint .chip-hint`、reader-overlay）删除 `backdrop-filter`/`-webkit-backdrop-filter`，背景改实色深底 `rgba(10,15,22,0.94)`（reader-overlay `rgba(8,13,18,0.94)`），保持文字对比度与可读性；`.lab-btn--primary:hover` 的 `filter` 保留；未动 `index.html` `.shell-btn`（Lane 3 范围）；`src/scene` 无 inline backdrop-filter 残留。
+
+**L4-W6-1B 1366×768 芯片长按钮防溢出**
+- 长标签（去空格 ≥8 字符或含 °）按钮跨满两列网格整行；窄屏（≤1500px）字号 12px、padding 略减；nowrap、min-height≥38px、禁用态保留；1600×1000 外观不变。
+
+**测试与本地自检**（2026-12-22，Node v22.23.2）
+- `scoring.test.ts` 新增：02 四档增益（容差边界内 pass / 超差 fail / 空值 fail）、09 六格门（VBE 区间 / 顶轨 fail / 配对缺失 fail）、反馈六格模型值判分回归；组合门不参与相对容差错值统计。
+- `course-spec.test.ts`：逐格框位对位归云端 E2E（T5-UI-11），本地只校验 key 唯一/数值格判据齐备/映射齐全；guideFields 页/下标按 `fieldRefMap` 解析后核对范围。
+- 结果：ui runner **49/49 pass**（Wave 5 基线 46，本轮 +3 组评分门用例）；主 `tsc --noEmit -p tsconfig.json` exit 0；Lane 4 `tests/ui/tsconfig.check.json` exit 0；sim `build-validate.mjs` exit 0（props ID 校验 missing=0）。vite 主构建/E2E 截图待云端复验。
+
 ## 2. 五课 CourseSpec 覆盖摘要（Wave 2 实测）
 
 | 课程 | guide 步数 | report 表数 | autoDemo 步数 | 可评分输入格 |
@@ -151,19 +178,19 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 命令（仓库根，单次、不并发、不跑构建/浏览器）：`node apps/lab-next/tests/ui/run-tests.mjs`（esbuild 打包 → `node --test` 显式 .mjs）；Node v22.23.2。
 
 ```
-# tests 46
+# tests 49
 # suites 0
-# pass 46
+# pass 49
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 203.3446
+# duration_ms 185.1
 ```
 
-- 46/46 全绿：含 Wave 4 01 映射两例（用例 7、39）、Wave 5 宽松解析回归例（用例 45）；T5-8 布局/CSS 改动未破坏任何既有断言。
-- 历次本地实跑：T4-5 42/42（210.5 ms）、T4-5b 42/42（195.8 ms）、T5-6 45/45（298.2 ms）、T5-8b 46/46（203.3 ms）。
-- 本次为**本地轻量单测 + tsc 自检**：单测 46/46；Lane 4 检查配置与工程主 `tsc --noEmit` 均 exit 0、0 报错。vite 主构建（`npm run build`）与云端 E2E 联调仍待 MainAgent 复验，见 §4.4。
+- 49/49 全绿：含 Wave 4 01 映射两例（用例 7、39）、Wave 5 宽松解析回归例（用例 45）、Wave 6 02 四档增益/09 六格门/反馈六格回归（用例 46–48）；T5-8 布局/CSS 改动未破坏任何既有断言。
+- 历次本地实跑：T4-5 42/42（210.5 ms）、T4-5b 42/42（195.8 ms）、T5-6 45/45（298.2 ms）、T5-8b 46/46（203.3 ms）、W6 49/49（185.1 ms）。
+- 本次为**本地轻量单测 + tsc 自检**：单测 49/49；Lane 4 检查配置与工程主 `tsc --noEmit` 均 exit 0、0 报错；sim `build-validate.mjs` exit 0。vite 主构建（`npm run build`）与云端 E2E 联调仍待 MainAgent 复验，见 §4.4。
 
 > 历史基线：Wave 2b 本地 36/36（duration 258.7 ms）；云端 2026-12-22 基线 40/42（2 fail 为 01 映射，见 §1.5）；Wave 4 云端复验 ui 42/42、build/check exit 0、E2E 在跑。
 
@@ -183,7 +210,7 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 
 | 项 | 命令 | 期望 / 状态 | 风险点 |
 |---|---|---|---|
-| UI 单测 | `pwsh apps/lab-next/tests/ui/run-tests.ps1`（等价 `node apps/lab-next/tests/ui/run-tests.mjs`） | **本地已绿 46/46**（§4.2）；云端 CI 复验待跑，期望仍 46/46 | 01 八个 `cell:` 直映字段 28–35 互不重复且不越界；02 done 谓词 UCE/VBE 相减；区间/绝对误差容差分支 |
+| UI 单测 | `pwsh apps/lab-next/tests/ui/run-tests.ps1`（等价 `node apps/lab-next/tests/ui/run-tests.mjs`） | **本地已绿 49/49**（§4.2）；云端 CI 复验待跑，期望仍 49/49 | 01 八个 `cell:` 直映字段 28–35 互不重复且不越界；02 done 谓词 UCE/VBE 相减；02 四档 gain rel 0.15、09 六格 VBE/不顶轨门；区间/绝对误差容差分支 |
 | HUD 布局对比度 | 云端 E2E 截图：1366×768 / 1440×900 / 1600×1000 / 1920×1080 | 左侧引导面板深底独立滚动、右侧芯片卡片深底；文字不浮 3D 场景；按钮 2×2 不压盖；无横向滚动 | Lane 3 容器定位（`#shell-timeline`/`#shell-hint`）与读数卡宽度；`.lab-ui-root` 变量兜底 |
 | 类型自检 | `tsc -p apps/lab-next/tests/ui/tsconfig.check.json --noEmit`；工程主 `tsc --noEmit` | **本地均 exit 0、0 报错**；云端 CI 复验待跑 | chip-hint `ChipBus` 结构类型、report-reader 导入 `fieldRefMap/collectInputCells` |
 | 工程主构建 | `npm run build`（Lane 3 主权命令） | 构建通过，无 TS 报错（云端待跑） | 与 Lane 3 `src/types.ts`、`shell/uiController.ts` 接线一致性 |
@@ -197,10 +224,10 @@ node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tes
 | 课 | 已回填 Lane 2 黄金值 | 仍待回填 / 待核定 |
 |---|---|---|
 | 01 | 1000 Hz 毫伏表 **0.800 Vrms（rel 0.015）**；二极管正向 **0.652 V**（反向 OL）写入观察口径；1000 Hz Vpp 2.263 | 其余频点 Vpp/Vrms 实测黄金；毫伏表量程档位选择值 |
-| 02 | 对地参考 **Vc≈8.15 V（rel 0.08）/ Vb≈2.46 V（rel 0.1）/ Ve≈1.80 V（rel 0.12）**；合格判定 **UCE=Vc−Ve∈[5.5,6.5]、VBE=Vb−Ve∈[0.55,0.75]**；**Ui 0.0213 Vpp → Uo 0.4361 Vpp，\|Av\|≈20.45**（gain rel 0.15，uout 按 v·20.45/1000、rel 0.25）；**Ri≈7.48 kΩ、Ro≈2.37 kΩ（rel 0.20）** | RC/RL 逐档输出/增益黄金（待 Lane 2 模型值） |
+| 02 | 对地参考 **Vc≈8.15 V（rel 0.08）/ Vb≈2.46 V（rel 0.1）/ Ve≈1.80 V（rel 0.12）**；合格判定 **UCE=Vc−Ve∈[5.5,6.5]、VBE=Vb−Ve∈[0.55,0.75]**；**Ui 0.0213 Vpp → Uo 0.4361 Vpp，\|Av\|≈20.45**（gain rel 0.15，uout 按 v·20.45/1000、rel 0.25）；**Ri≈7.48 kΩ、Ro≈2.37 kΩ（rel 0.20）**；**RC/RL 四档 \|Av\|**（W6 回填，rel 0.15）：`2.4/2.4`=10.25、`2.4/5.1`=13.93、`1.2/5.1`=8.31、`1.2/2.4`=6.84；Ui/Uo 仅披露不判分 | Q 点区间只套默认 Rc=2.4k 档；Rc=1.2k 档 VCE≈8.237 属截止方向，不套 Q 点判据 |
 | 05 | 差模 res **1.2658/1.2435**、cur **1.3090/1.3088**；共模 res **0.0205**、cur **0.0001**（Ad/Ac rel 0.15）；**CMRR 区间**：尾电阻 30–40 dB（模型 35.8）、恒流源 75–87 dB（模型 81.4，SOP 归档 81.2 在区间内）；静态六点模型参考（见 `05.ts` Q_REFS） | 两尾支路静态六点实物复核；Ad/Ac 单端/双端口径最终黄金 |
 | 08 | 反相 **−1.988**、同相 **2.210**、加法 **−2.976**、减法 **−0.988**（rel 0.08；理论 −2.000/2.200/−3.000/−1.000）；积分/微分**不回填绝对参考**，只判方向与量级（>0.0005 Vpp）；调零 0.0111 V 仅 note 参考，判据 <0.05 V | 积分斜坡幅值/波形判据待模型 RC 标定后收紧 |
-| 09 | 原始阻容 **994.7 Hz**（rel 0.035，±35 Hz）；R₁/R₂ ∥100kΩ **1071.3 Hz**（↑，rel 0.05）；C₁/C₂ 20nF **703.4 Hz**（↓，rel 0.05）；反馈 **Ui 0.500 / Uo 2.745 / Uf 0.499 / RF+RP 6kΩ / AuF 5.49 / F 0.167**（Uo/AuF rel 0.15，F 绝对误差 <0.001）；闭环 Uo≈8.660 Vpp。旧 733.2/753.6/819.1/416.4/630.7 Hz 已作废；648 Hz 极限环仅作局限披露 | 反馈支路实物节点映射待 B2；静态六点实物值待回填 |
+| 09 | 原始阻容 **994.7 Hz**（rel 0.035，±35 Hz）；R₁/R₂ ∥100kΩ **1071.3 Hz**（↑，rel 0.05）；C₁/C₂ 20nF **703.4 Hz**（↓，rel 0.05）；反馈 **Ui 0.500 / Uo 2.745 / Uf 0.499 / RF+RP 6kΩ / AuF 5.49 / F 0.167**（Uo/AuF rel 0.15，F 绝对误差 <0.001）；闭环 Uo≈8.660 Vpp。旧 733.2/753.6/819.1/416.4/630.7 Hz 已作废；648 Hz 极限环仅作局限披露。**静态六格**（W6 回填门判）：B1 2.135/C1 7.224/E1 1.481/B2 1.410/C2 4.437/E2 0.750 V 仅披露；判据只挂 VBE=B−E∈[0.55,0.75] + 集电极不顶轨（0.05–11.5 V），不判对地绝对值 | B2 节点实物对应待核对、绝对电压待实物标定；反馈支路实物节点映射待 B2 |
 
 ## 6. 跨 lane 需求
 

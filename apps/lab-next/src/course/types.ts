@@ -24,7 +24,19 @@ export type ReportCell =
        * - 有 abs：按绝对误差判定；
        * - 否则按相对误差 rel 判定。
        */
-      tolerance: { ref: number; rel: number; min?: number; max?: number; abs?: number } | null;
+      tolerance: {
+        ref: number;
+        rel: number;
+        min?: number;
+        max?: number;
+        abs?: number;
+        /** 组合门判据：'vbe' 配对 PN 结压降门；'rail' 不顶轨门。配合 pair/role 使用。 */
+        gate?: 'vbe' | 'rail';
+        /** 配对测点键（vbe 门用：B 配 E、E 配 B） */
+        pair?: string;
+        /** 本格在 vbe 门中的角色：b 基极 / e 发射极 */
+        role?: 'b' | 'e';
+      } | null;
       /** 标准答案参考值（来自旧课程文档 / SOP 方向；Lane 2 黄金用例出来后回填） */
       ref?: number;
       note?: string;
@@ -83,6 +95,70 @@ export interface GuideTarget {
   label?: string;
 }
 
+/** 导线端点引用（结构等价 src/types.ts Endpoint；ctx 只读快照） */
+export interface EndpointRef {
+  device: string;
+  terminal: string;
+}
+
+/** 电源面板快照（T5-SOP-04 静态谓词可读） */
+export interface PsuSnapshot {
+  posOn: boolean;
+  negOn: boolean;
+  posVoltage: number | null;
+  negVoltage: number | null;
+}
+
+/** 信号源面板快照 */
+export interface AfgSnapshot {
+  /** 输出使能（等价 outputOn，兼容谓词写法） */
+  on: boolean;
+  outputOn: boolean;
+  freqHz: number | null;
+  vpp: number | null;
+  offset: number | null;
+}
+
+/** 已连导线快照：按表笔角色暴露对端端点，all 兜底穷举原始端点对。 */
+export interface LeadSnapshot {
+  ch1Tip: EndpointRef | null;
+  ch1Gnd: EndpointRef | null;
+  ch2Tip: EndpointRef | null;
+  ch2Gnd: EndpointRef | null;
+  dmmRed: EndpointRef | null;
+  dmmBlack: EndpointRef | null;
+  all: { a: EndpointRef; b: EndpointRef }[];
+}
+
+/** 实训板开关快照 */
+export interface TrainerSnapshot {
+  switches: Record<string, boolean | string>;
+}
+
+/** 芯片入座快照（与 __lab.chip / ChipInstanceState 同源） */
+export interface ChipSnapshot {
+  phase: string;
+  /** ChipState 字面量（idle/held/...）；空座为 null */
+  state: string | null;
+  seatId: string;
+  chipId: string | null;
+  rotationDeg: number;
+}
+
+/**
+ * 课程运行 ctx 的稳定只读状态快照（Lane 3 装配，Lane 4 挂判据）。
+ * 与 `__lab` 探针语义一致；动作发生后同帧/下一帧由 buildCtx 重新读取最新值。
+ */
+export interface LabSnapshot {
+  psu: PsuSnapshot;
+  afg: AfgSnapshot;
+  leads: LeadSnapshot;
+  trainer: TrainerSnapshot;
+  chip: ChipSnapshot;
+  /** 最近一次仿真输出透传（未仿真为 null）；与 __lab.simOutput 同源 */
+  sim: Record<string, unknown> | null;
+}
+
 /** 引导上下文；只读，不读写 DOM。 */
 export interface GuideContext {
   /** BenchState（占位结构，最终对齐 src/types.ts） */
@@ -91,6 +167,8 @@ export interface GuideContext {
   sim: Record<string, unknown> | null;
   /** 已填写的报告值：key -> 字符串/数值/空 */
   report: Record<string, unknown>;
+  /** 结构化只读快照（面板/导线/芯片 + sim 透传）；见 LabSnapshot */
+  lab: LabSnapshot;
 }
 
 export interface GuideStep {

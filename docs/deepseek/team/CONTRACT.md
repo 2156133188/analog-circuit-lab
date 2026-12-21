@@ -1,6 +1,6 @@
 # 跨 lane 接口契约（CONTRACT.md）
 
-> 版本：v0.5（2026-12-22，Lane 3 修订；变更记录见文末 §7）  
+> 版本：v0.5.3（2026-12-22，Lane 3 修订；变更记录见文末 §7）  
 > 维护者：Lane 3 `app`（后续修订由 app 写入本文件，并在文末「变更记录」登记；字段变更必须同步通知受影响 lane）
 > 所有 lane 以此文件为共享接口的唯一事实来源；与各自进度文件冲突时以本文件为准。
 
@@ -378,6 +378,38 @@ interface ChipProbe {
 
 其余 `leads/ADAPTER_BNC_T.glb`、`LEAD_BNC_BREAKOUT.glb`、`LEAD_BNC_PATCH.glb`、`RACK_PROBE.glb` 为附件/挂架，按 `props.json.leads` 锚点挂位，不参与引线连通渲染。
 
+### 6.5.8 课程运行 ctx 只读快照（T5-SOP-04，v0.5.3）
+
+课程引导谓词（`GuideStep.done(ctx)`）在原有 `ctx.state / ctx.sim / ctx.report` 之外，新增结构化只读快照 **`ctx.lab`**（类型 `LabSnapshot`，定义于 `src/course/types.ts`；默认空值工厂 `emptyLabSnapshot()` 于 `src/course/_helpers.ts`）。快照由 `UiController.buildLabSnapshot()` 在 `state:changed`、`sim:updated`、芯片事件后重建，动作发生后同帧/下一帧谓词即可读到新值；**只读**，不回写持久化状态，不破坏 `__lab` 结构与 `__lab.ready` 时序。
+
+| 字段路径 | 类型 | 来源（实时状态） | 更新时机 |
+|---|---|---|---|
+| `ctx.lab.psu.posOn` | `boolean` | `BenchState.psu.pos.enabled` | 电源正路使能切换后 |
+| `ctx.lab.psu.negOn` | `boolean` | `BenchState.psu.neg.enabled` | 电源负路使能切换后 |
+| `ctx.lab.psu.posVoltage` | `number \| null` | `BenchState.psu.pos.voltage` | 正路电压调节后 |
+| `ctx.lab.psu.negVoltage` | `number \| null` | `BenchState.psu.neg.voltage` | 负路电压调节后 |
+| `ctx.lab.afg.on` | `boolean` | `BenchState.afg.output`（与 `outputOn` 同义） | 信号源输出使能切换后 |
+| `ctx.lab.afg.outputOn` | `boolean` | `BenchState.afg.output` | 同上 |
+| `ctx.lab.afg.freqHz` | `number \| null` | `BenchState.afg.freqHz` | 频率调节后 |
+| `ctx.lab.afg.vpp` | `number \| null` | `BenchState.afg.ampVpp` | 幅度调节后 |
+| `ctx.lab.afg.offset` | `number \| null` | `BenchState.afg.offsetV` | 偏置调节后 |
+| `ctx.lab.leads.ch1Tip` | `EndpointRef \| null` | `Lead[]` 中 `scope/ch1` 端点对端（未接线 null） | 导线连/拆后 |
+| `ctx.lab.leads.ch1Gnd` | `EndpointRef \| null` | 探头地端（当前 props 未定义独立地端，恒 null；保留键） | 导线连/拆后 |
+| `ctx.lab.leads.ch2Tip` | `EndpointRef \| null` | `Lead[]` 中 `scope/ch2` 端点对端 | 导线连/拆后 |
+| `ctx.lab.leads.ch2Gnd` | `EndpointRef \| null` | 探头地端（同上，恒 null） | 导线连/拆后 |
+| `ctx.lab.leads.dmmRed` | `EndpointRef \| null` | `Lead[]` 中 `dmm/red` 端点对端 | 导线连/拆后 |
+| `ctx.lab.leads.dmmBlack` | `EndpointRef \| null` | `Lead[]` 中 `dmm/black` 端点对端 | 导线连/拆后 |
+| `ctx.lab.leads.all` | `{a: EndpointRef, b: EndpointRef}[]` | 当前课全部已连导线原始端点对（兜底穷举） | 导线连/拆后 |
+| `ctx.lab.trainer.switches` | `Record<string, boolean \| string>` | `BenchState.trainer.switches`（浅拷贝） | 实训板开关切换后 |
+| `ctx.lab.chip.phase` | `string` | 内存 `livePhase` 优先，回退 `ChipInstanceState.phase`，再回退 `'tray'` | 芯片事件后 |
+| `ctx.lab.chip.state` | `string \| null` | `ChipInstanceState.state`（空座 null） | 芯片事件后 |
+| `ctx.lab.chip.seatId` | `string` | 芯座 ID（`UQ`） | 装配时固定 |
+| `ctx.lab.chip.chipId` | `string \| null` | `ChipInstanceState.chipId`（空座 null） | 芯片事件后 |
+| `ctx.lab.chip.rotationDeg` | `number` | `ChipInstanceState.rotationDeg` | 芯片对齐/入座后 |
+| `ctx.lab.sim` | `Record<string, unknown> \| null` | 最近一次 `SimOutput` 透传（未仿真 null）；与 `__lab.simOutput` 同源 | 每次 solve 后 |
+
+`EndpointRef = { device: string; terminal: string }`，与 `src/types.ts Endpoint` 结构一致。已有 sim 读数（`SimOutput.dmm/meter/powered/negativePowered/fault/oscillating/scope/nodeVoltages/warnings/oscFreqHz/chipStatus`）继续经 `ctx.sim` 与 `ctx.lab.sim` 透传，谓词无需重复解析。
+
 ## 7. 变更记录
 
 - v0.1 2026-12-21 Chief：首版落盘（类型骨架、sim/course API、资产清单、目录约定）。
@@ -388,3 +420,4 @@ interface ChipProbe {
 - v0.5 2026-12-22 Lane 3：`window.__lab` QA 探针契约落地。ready 语义收紧为「lab.glb settled + props/仪器/引线 allSettled + assembleChips + 首帧」全部满足后置位；探针扩展 `ready/courseId/labLoaded/phase/app/chips/failedAssets/hudReadings/simOutput/chip`，`hudReadings`/`simOutput` 与 `renderReadings` 同源、每次 solve 后刷新，`chip` 随芯片事件刷新；新增芯片 QA 测试钩子 `setRotationDeg(deg)`（仅测试用），支持确定性判定 reversed/misaligned/loose；登记 02 `nodeVoltages` 真实键名（ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/meterTip/meterGnd/dmmRed/dmmBlack，无 B/C/E 电极键）；favicon 空图标消除控制台 404；切课卸载取消 lab.glb 导致的 `ERR_ABORTED` 属预期。修复 `THREE.GLTF` 命名空间不存在导致的 TS2694（改为从 GLTFLoader 模块导入 `type GLTF`）。
 - v0.5.1 2026-12-22 Lane 3：QA 钩子层级对齐 runner。`__lab.app` 为 `SceneApp` 实例，原 `setRotationDeg` 仅存在于 `ChipController`，runner 调 `lab.app.setRotationDeg` 取不到函数；现 `SceneApp` 增加公有方法 `setRotationDeg(deg)` 转交内部控制器，调用后立即 `publishProbe()` 刷新探针；`ChipProbe.snapshot()` 增补 `hasController: true`（runner 据此判断钩子可用），并保留 `rotationDeg`。控制器侧 `setRotationDeg` 已核对同步 `held.group.rotation.y`、`rotationDeg`、`emitOwn('chip:align')`、`broadcast('chip:phase', { rotationDeg })`。
 - v0.5.2 2026-12-22 Lane 3（T5-5 边界 / T5-9 HUD 与机位）：① 芯片状态机边界加固——`clamp()` 异步流程加 `busy` 重入锁防连点并发重复挂夹；操作中再点托盘芯片忽略，避免旧模型孤儿化；`eject()` 把芯片复位回托盘原位；`cancel()` 持久化清空芯座并复位模型；dispose 统一退订 bus / keydown / pointer / wheel / resize 监听，异步 GLB 就绪后加 `disposed` 守卫；入座异常反馈码对齐 Lane 2 规范码 `chip_reversed / chip_misaligned / chip_loose`。② HUD 布局契约：`index.html :root` 定义 `--hud-left-w / --hud-right-w / --hud-top`；`#shell-timeline` 左栏、`#shell-hint` 右上读数卡之下、`#shell-status` 居中于两栏之间且空内容隐藏；读数卡与 chip 卡同宽对齐；媒体查询 `max-width:1500px`、`max-height:800px` 收紧。③ 相机首帧按 `anchors.json` 锚点实算（不用房间包围盒估距）：换算 `posThree=[x,z,-y]`；`trainer.slot` → three `(ref.x,ref.y,ref.z)`，学生侧为 three **-Z**，相机置于 trainer 的 -Z 一侧。注视点 `target=(ref.x, ref.y+0.10, ref.z)`；相机 `pos=target+(0,+0.85,-1.35)`（y≈1.74m、俯角≈31°、距离≈1.60m，FOV 45；高度 0.75–0.95、后距 1.25–1.45 可调）；加载完成立即 `snap()` 就位。`camera.setViewOffset` 可见区 `x=左宽+16、y=顶栏H、w=W−左宽−右宽−32、h=H−顶栏−40`，resize / 进课 / `?lab=08` 后重算。④ 探针两阶段（ready false/true）形状保持合法：`chip:null`、`chips:null`、`failedAssets:[]`、`hudReadings` 初值；核心 `lab.glb` 失败记入 `failedAssets` 但保留占位不静默崩溃。
+- v0.5.3 2026-12-22 Lane 3（L3-W6-1，T5-SOP-04 ctx 暴露）：课程 `GuideContext` 新增结构化只读快照 `ctx.lab`（`LabSnapshot`），覆盖 `psu`（posOn/negOn/posVoltage/negVoltage）、`afg`（on/outputOn/freqHz/vpp/offset）、`leads`（ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/dmmRed/dmmBlack/all）、`trainer.switches`、`chip`（phase/state/seatId/chipId/rotationDeg）；sim 读数经 `ctx.sim`/`ctx.lab.sim` 透传。类型与默认空值工厂 `emptyLabSnapshot()` 落 `src/course/types.ts`、`src/course/_helpers.ts`；快照在 `UiController.buildLabSnapshot()` 装配，随 `state:changed`/`sim:updated`/芯片事件重建，同帧或下一帧可读；不回写状态、不改动 `__lab` 探针结构与 ready 时序。字段路径/类型/来源/更新时机见 §6.5.8。

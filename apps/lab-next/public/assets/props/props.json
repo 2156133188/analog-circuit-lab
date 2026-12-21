@@ -14149,5 +14149,131 @@
       ],
       "objects": 116
     }
+  },
+  "discrete": {
+    "resistor": {
+      "id": "discrete-resistor",
+      "type": "resistor",
+      "glb": "discrete/discrete-resistor.glb",
+      "meshes": 30,
+      "bytes": 582552,
+      "visibleByDefault": false,
+      "placement": {
+        "anchorId": "chip.tray",
+        "pos": [
+          5.34,
+          4.34,
+          0.7875
+        ],
+        "note": "散件空位：芯片托盘左前方台面；默认隐藏，由模块 API showDiscrete(id) 按需显示。"
+      },
+      "parts": [
+        "RES_2K4_BAND_1",
+        "RES_2K4_BAND_2",
+        "RES_2K4_BAND_3",
+        "RES_2K4_BAND_4",
+        "RES_2K4_BODY",
+        "RES_2K4_CAP_L",
+        "RES_2K4_CAP_R",
+        "RES_2K4_LEAD_L",
+        "RES_2K4_LEAD_R",
+        "RES_2K4_VALUE",
+        "RES_100K_A_BAND_1",
+        "RES_100K_A_BAND_2",
+        "RES_100K_A_BAND_3",
+        "RES_100K_A_BAND_4",
+        "RES_100K_A_BODY",
+        "RES_100K_A_CAP_L",
+        "RES_100K_A_CAP_R",
+        "RES_100K_A_LEAD_L",
+        "RES_100K_A_LEAD_R",
+        "RES_100K_A_VALUE",
+        "RES_100K_B_BAND_1",
+        "RES_100K_B_BAND_2",
+        "RES_100K_B_BAND_3",
+        "RES_100K_B_BAND_4",
+        "RES_100K_B_BODY",
+        "RES_100K_B_CAP_L",
+        "RES_100K_B_CAP_R",
+        "RES_100K_B_LEAD_L",
+        "RES_100K_B_LEAD_R",
+        "RES_100K_B_VALUE"
+      ]
+    },
+    "capacitor": {
+      "id": "discrete-capacitor",
+      "type": "capacitor",
+      "glb": "discrete/discrete-capacitor.glb",
+      "meshes": 8,
+      "bytes": 96292,
+      "visibleByDefault": false,
+      "placement": {
+        "anchorId": "chip.tray",
+        "pos": [
+          5.46,
+          4.34,
+          0.7875
+        ],
+        "note": "散件空位：芯片托盘左前方台面；默认隐藏，由模块 API showDiscrete(id) 按需显示。"
+      },
+      "parts": [
+        "CAP_0.01uF_A_BODY",
+        "CAP_0.01uF_A_LEAD_L",
+        "CAP_0.01uF_A_LEAD_R",
+        "CAP_0.01uF_A_VALUE",
+        "CAP_0.01uF_B_BODY",
+        "CAP_0.01uF_B_LEAD_L",
+        "CAP_0.01uF_B_LEAD_R",
+        "CAP_0.01uF_B_VALUE"
+      ]
+    },
+    "diode": {
+      "id": "discrete-diode",
+      "type": "diode",
+      "glb": "discrete/discrete-diode.glb",
+      "meshes": 5,
+      "bytes": 75152,
+      "visibleByDefault": false,
+      "placement": {
+        "anchorId": "chip.tray",
+        "pos": [
+          5.34,
+          4.42,
+          0.7875
+        ],
+        "note": "散件空位：芯片托盘左前方台面；默认隐藏，由模块 API showDiscrete(id) 按需显示。"
+      },
+      "parts": [
+        "DIODE_1N4007_BODY",
+        "DIODE_1N4007_CATHODE_BAND",
+        "DIODE_1N4007_LEAD_L",
+        "DIODE_1N4007_LEAD_R",
+        "DIODE_1N4007_VALUE"
+      ]
+    },
+    "transistor": {
+      "id": "discrete-transistor",
+      "type": "transistor",
+      "glb": "discrete/discrete-transistor.glb",
+      "meshes": 5,
+      "bytes": 95480,
+      "visibleByDefault": false,
+      "placement": {
+        "anchorId": "chip.tray",
+        "pos": [
+          5.46,
+          4.42,
+          0.7875
+        ],
+        "note": "散件空位：芯片托盘左前方台面；默认隐藏，由模块 API showDiscrete(id) 按需显示。"
+      },
+      "parts": [
+        "TRANSISTOR_9011_BODY",
+        "TRANSISTOR_9011_PIN_1",
+        "TRANSISTOR_9011_PIN_2",
+        "TRANSISTOR_9011_PIN_3",
+        "TRANSISTOR_9011_VALUE"
+      ]
+    }
   }
 }

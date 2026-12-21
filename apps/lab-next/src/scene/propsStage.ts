@@ -66,6 +66,21 @@ export interface PropSeat {
   bodyWidth?: number;
 }
 
+export interface PropDiscrete {
+  id: string;
+  type: string;
+  glb: string;
+  meshes: number;
+  bytes: number;
+  visibleByDefault: boolean;
+  placement: {
+    anchorId: string;
+    pos: [number, number, number];
+    note?: string;
+  };
+  parts?: string[];
+}
+
 export interface PropsData {
   trainer: {
     glb: string;
@@ -79,6 +94,7 @@ export interface PropsData {
   seats: Record<string, PropSeat>;
   tools: Record<string, { glb: string; kind: string }>;
   trays: Record<string, { glb: string }>;
+  discrete: Record<string, PropDiscrete>;
   present: boolean;
 }
 
@@ -92,6 +108,7 @@ export const EMPTY_PROPS: PropsData = {
   seats: {},
   tools: {},
   trays: {},
+  discrete: {},
   present: false,
 };
 
@@ -108,6 +125,7 @@ export async function loadPropsData(): Promise<PropsData> {
       seats?: Record<string, PropSeat>;
       tools?: Record<string, { glb: string; kind: string }>;
       trays?: Record<string, { glb: string }>;
+      discrete?: Record<string, PropDiscrete>;
     };
     return {
       trainer: {
@@ -122,6 +140,7 @@ export async function loadPropsData(): Promise<PropsData> {
       seats: raw.seats ?? {},
       tools: raw.tools ?? {},
       trays: raw.trays ?? {},
+      discrete: raw.discrete ?? {},
       present: true,
     };
   } catch (err) {

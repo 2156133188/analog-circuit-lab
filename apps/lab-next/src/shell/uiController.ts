@@ -7,9 +7,10 @@
  */
 import { bus } from '../core/bus';
 import { logger } from '../core/logger';
-import type { CourseId, CourseReportValues } from '../types';
+import type { CourseId, CourseReportValues, BenchState, Lead, Endpoint } from '../types';
 import {
   getBench,
+  getLeads,
   getReportValues,
   getChipState,
   setReportValue,
@@ -20,6 +21,7 @@ import {
   listCourses,
   scoreSubmission,
 } from '../course/index';
+import type { LabSnapshot } from '../course/types';
 import {
   mountCourseCards,
   mountHandoutReader,
@@ -92,6 +94,7 @@ interface GuideCtxLike {
   state: Record<string, unknown>;
   sim: Record<string, unknown> | null;
   report: Record<string, unknown>;
+  lab: LabSnapshot;
 }
 
 interface MountHandle {
@@ -259,12 +262,74 @@ export class UiController {
   }
 
   private buildCtx(): GuideCtxLike {
-    const bench = this.courseId ? getBench(this.courseId) : ({} as never);
+    const bench = this.courseId ? getBench(this.courseId) : null;
     const report = this.courseId ? getReportValues(this.courseId) : {};
+    const lab = this.buildLabSnapshot(bench, this.lastSim);
     return {
-      state: bench as unknown as Record<string, unknown>,
+      state: (bench ?? {}) as unknown as Record<string, unknown>,
       sim: this.lastSim,
       report: report as Record<string, unknown>,
+      lab,
+    };
+  }
+
+  /**
+   * 组装课程 ctx 的只读快照（T5-SOP-04）：psu/afg/leads/trainer/chip + sim 透传。
+   * 每帧由 refreshGuide 在 state:changed / sim:updated / 芯片事件后重建，
+   * 动作发生后同帧或下一帧谓词即可读到新值；不修改持久化状态。
+   */
+  private buildLabSnapshot(bench: BenchState | null, sim: Record<string, unknown> | null): LabSnapshot {
+    const leads: Lead[] = this.courseId ? getLeads(this.courseId) : [];
+    const leadSnap: LabSnapshot['leads'] = {
+      ch1Tip: null, ch1Gnd: null, ch2Tip: null, ch2Gnd: null,
+      dmmRed: null, dmmBlack: null, all: [],
+    };
+    const matches = (ep: Endpoint, device: string, terminal: string): boolean =>
+      ep.device === device && ep.terminal === terminal;
+    const other = (lead: Lead, ep: Endpoint): Endpoint => (lead.a === ep ? lead.b : lead.a);
+    for (const lead of leads) {
+      leadSnap.all.push({ a: lead.a, b: lead.b });
+      if (matches(lead.a, 'scope', 'ch1')) leadSnap.ch1Tip = other(lead, lead.a);
+      else if (matches(lead.b, 'scope', 'ch1')) leadSnap.ch1Tip = other(lead, lead.b);
+      if (matches(lead.a, 'scope', 'ch2')) leadSnap.ch2Tip = other(lead, lead.a);
+      else if (matches(lead.b, 'scope', 'ch2')) leadSnap.ch2Tip = other(lead, lead.b);
+      if (matches(lead.a, 'dmm', 'red')) leadSnap.dmmRed = other(lead, lead.a);
+      else if (matches(lead.b, 'dmm', 'red')) leadSnap.dmmRed = other(lead, lead.b);
+      if (matches(lead.a, 'dmm', 'black')) leadSnap.dmmBlack = other(lead, lead.a);
+      else if (matches(lead.b, 'dmm', 'black')) leadSnap.dmmBlack = other(lead, lead.b);
+    }
+
+    const chip = getChipState(CHIP_SEAT);
+    const chipSnap: LabSnapshot['chip'] = {
+      phase: this.livePhase ?? chip?.phase ?? 'tray',
+      state: chip?.state ?? null,
+      seatId: CHIP_SEAT,
+      chipId: chip?.chipId ?? null,
+      rotationDeg: chip?.rotationDeg ?? 0,
+    };
+
+    return {
+      psu: bench
+        ? {
+            posOn: bench.psu.pos.enabled,
+            negOn: bench.psu.neg.enabled,
+            posVoltage: bench.psu.pos.voltage,
+            negVoltage: bench.psu.neg.voltage,
+          }
+        : { posOn: false, negOn: false, posVoltage: null, negVoltage: null },
+      afg: bench
+        ? {
+            on: bench.afg.output,
+            outputOn: bench.afg.output,
+            freqHz: bench.afg.freqHz,
+            vpp: bench.afg.ampVpp,
+            offset: bench.afg.offsetV,
+          }
+        : { on: false, outputOn: false, freqHz: null, vpp: null, offset: null },
+      leads: leadSnap,
+      trainer: bench ? { switches: { ...bench.trainer.switches } } : { switches: {} },
+      chip: chipSnap,
+      sim,
     };
   }
 

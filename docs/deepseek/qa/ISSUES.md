@@ -16,7 +16,7 @@
 | P0 已修（待云端复验） | 1 | T5-APP-01 |
 | P1 open（旧版基线待复验） | 8 | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011、T5-SIM-04 |
 | P1 修复中（待云端复验） | 14 | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032、L7-034、L7-035、T5-SOP-03、T5-SOP-05、T5-SOP-07 |
-| P1 已修（待云端复验） | 14 | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、T5-APP-03、T5-APP-04、T5-APP-05、T5-APP-07、T5-APP-08、T5-UI-01、T5-UI-02、T5-UI-04、T5-UI-07 |
+| P1 已修（待云端复验） | 15 | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、T5-APP-03、T5-APP-04、T5-APP-05、T5-APP-07、T5-APP-08、T5-UI-01、T5-UI-02、T5-UI-04、T5-UI-07、L7-038 |
 | P1 待云端复验（场景重渲/ready） | 1 | L7-024 |
 | P2 open（旧版基线/知悉） | 11 | L7-012、L7-013、L7-014、L7-015、L7-025、L7-037、T5-APP-11、T5-UI-08、T5-UI-09、T5-UI-11、T5-SOP-04 |
 | P2 修复中（待云端复验） | 6 | T5-SOP-01、T5-SOP-02、T5-SOP-06、T5-SOP-08、T5-SOP-09、T5-SOP-10 |
@@ -24,7 +24,7 @@
 | P2 待云端复验 | 2 | L7-017、L7-026 |
 | P3 open（观察项） | 2 | T5-APP-10、T5-UI-10 |
 | verified | 4 | L7-003、L7-004、L7-016、L7-018 |
-| 合计 | 71 | |
+| 合计 | 72 | |
 
 > T5-SIM-05（report-reader 类型 transient）已由 **T5-UI-07** 修复（`inputmode` 仅在数值格写入），全仓 `tsc --noEmit` exit 0；待云端 build 复验关闭，不再单列 open。
 
@@ -338,6 +338,7 @@
 - **证据**：`apps/lab-next/src/scene/SceneApp.ts:221-226,263-273`；`probe.json` `console`（trainer/afg 两条 error）；`public/assets/props/trainer.glb`、`instruments/afg.glb`。
 - **建议归属**：3 app（解码器注册/加载容错）· 6 props（资产压缩格式核对）。
 - **状态**：修复中（D3）。待云端复验 meshopt 解码、器材重试/降级且不阻塞其余装配。
+- **Wave 6 props 侧补充（Lane 6）**：D 批 13 件 + E 批散件 4 件均未压缩（无 meshopt/Draco/WebP）；全包仅 `trainer.glb` 保留 `EXT_meshopt_compression`，MeshoptDecoder 注册要求不变；散件 GLB 经 `mountDiscrete` 按需加载，单件失败记入 `failedAssets`，不阻塞 `__lab.ready`。
 
 ### L7-022 · 芯片控制器在工位未装配完成：探针 9s 后 `app.chips` 仍为 undefined
 
@@ -512,7 +513,7 @@
 | T5-SOP-01 | 01 fwd/rev | 正向/反向数值判据缺对照 | P2 | 4 ui · 2 sim | fixing |
 | T5-SOP-02 | 01 VT1 浮置 | 浮置局限需在界面披露 | P2 | 4 ui | fixing |
 | T5-SOP-03 | 02 增益/阻抗 | RC/RL/Ri/Ro/|Av| 数值判据未校验 | P1 | 2 sim · 4 ui | fixing |
-| T5-SOP-04 | 02/05/09 静态谓词 | 未校验信号源关闭/接线；当前只读 report/既有 state 并标 TODO，待 Lane 3 暴露 ctx 字段 | P2 | 3 app · 4 ui | open（待 ctx 字段） |
+| T5-SOP-04 | 02/05/09 静态谓词 | 信号源关闭/接线/开关/芯片状态谓词；ctx 快照 `ctx.lab` 已暴露（psu/afg/leads/trainer/chip + sim 透传），待 Lane 4 挂判据 | P2 | 3 app · 4 ui | ctx 已暴露，待 Lane 4 挂判据 |
 | T5-SOP-05 | 05 尾电阻/恒流源 | 分档 ref 误判 | P1 | 2 sim · 6 props | fixing |
 | T5-SOP-06 | 05 `_cur` 列 | 列未覆盖 | P2 | 2 sim | fixing |
 | T5-SOP-07 | 08 observe | 旧整数文案未同步黄金值 | P1 | 4 ui · 1 sop | fixing |
@@ -540,6 +541,23 @@
 - **证据**：`apps/lab-next/src/course/02.ts:39`（instruction）、`02.ts:41`（observe）；探针键 `src/sim/solve.ts:139–147`。
 - **建议归属**：4 ui（文案）· 1 sop（口径复核）。
 - **状态**：open（措辞打磨，不阻断流程；随 L7-027 一并云端复核）。
+
+### L7-038 · 1366×768 视口 HUD/按钮覆盖缺口 + 长按钮宽度风险（P1，fixed-pending-cloud，Lane 7 qa；风险项待云端截图）
+
+- **课程/模式**：新应用 / 五课（01/02/05/08/09）小视口布局与芯片提示条按钮。
+- **严重级**：P1。
+- **复现步骤**：原 `layoutCheck` 在 1366×768 仅打开 `?lab=01` 跑一次；02/05/08/09 在小视口下的左右栏位、按钮排版、读数卡换行未被覆盖；按钮断言只查 nowrap/高度/重叠，未记录文本宽度遥测；guide 步骤超出后能否滚到底、读数卡行/数值是否截断未校验。
+- **修复（runner 侧，本地 `node --check` exit 0）**：
+  1. 1366×768 扩到五课各跑一次 `layoutCheck`（只做布局断言，不重拍芯片全流程；1600×1000 主矩阵不变）。
+  2. 按钮遥测入 `regions.<key>Buttons[]{text,chars,fontSize,whiteSpace,w,h,scrollW,clientW}`；`white-space` 非 nowrap 记 fail；保留横向/纵向溢出与高度 ≥32、两两不重叠校验。
+  3. guide 内容超出时 `overflowY` 必须为 auto/scroll，并模拟滚到底（`scrollTop` 达 `scrollHeight−clientHeight`，±1px）；`overflowY=hidden` 而内容溢出即 fail。
+  4. 读数卡每行及行内标签/数值 span 校验横向溢出（`scrollWidth≤clientWidth+1`），记录行数 `regions.readoutsRows`。
+  5. **首轮云端实跑（`6e7dbe3`）暴露 runner 真 bug**：1366 分支误用 `context.setViewportSize`（BrowserContext 无此 API，抛 `TypeError: context.setViewportSize is not a function`），异常级联导致后续 smoke/uce/chipFlow 全部 `Target page/context/browser has been closed`。已改为 `page.setViewportSize`；每轮 `try { page.goto → waitReady → layoutCheck } catch(只记 failure) finally { page.setViewportSize({1600,1000}) }`，单课失败不关闭/污染主上下文；全文件扫描确认 `context.*` 仅剩合法 `newPage`，视口/导航/求值/截图/键盘均走 `page.*`；新增 `_mock-api-check.mjs` 静态校验 API 名（本地 PASS，真浏览器待云端复跑）。
+  6. **性能守卫 + 截图稳健参数**：guide/chip/readouts 面板 `backdropFilter` 必须为 `none`/空（不再要求 blur；`blur(...)` 记 failure，避免 SwiftShader 软件合成被大面积毛玻璃拖垮）；smoke/步骤截图 `timeout:60000`、`animations:'disabled'`、`caret:'hide'`，截图失败入 failures 但不抛断 context。
+- **风险（待云端确认，不在本地判通过）**：290px 面板内 2 列网格，按钮内宽 ≈109px、13px 字号 nowrap 约容 8 个汉字；「旋转 180° 重对齐」（7 汉字 + 180°）静态推算 ≈119px，**可能横向溢出**，以云端 `scrollW>clientW` 断言与截图为准；若 fail 转 Lane 4 调面板宽度/字号/允许换行。「从托盘取芯片」（≈91px）、「更换芯片」「放回托盘」（≈52px）静态推算可容纳。
+- **证据**：`apps/lab-next/tests/e2e/run-e2e.mjs`（layoutCheck 断言、视口矩阵、截图参数、finally 复位）；`apps/lab-next/tests/e2e/_mock-api-check.mjs`（API 名静态校验）；`apps/lab-next/index.html`（`@media (max-width:1500px)` 310/290px、`@media (max-height:800px)` topbar 48 / hint top 196）；`src/ui/styles.css`（`.chip-hint__actions` 2 列、按钮 min-height 38 / 13px / nowrap）。
+- **建议归属**：7 qa（runner 覆盖、断言与 API 修复）· 4 ui（若长按钮云端溢出，面板/字号/换行调整）。
+- **状态**：fixed-pending-cloud（context.setViewportSize 误用已改 page.setViewportSize + finally 复位 + 失败隔离；本地 `node --check` exit 0、mock API 校验 PASS；待云端复跑复验；长按钮溢出风险以云端截图与断言为准，未标已通过）。
 
 ### T5-APP-01 · chip.ts clamp 异步双击并发重复挂夹/阶段切换（P0，fixed-pending-cloud，Lane 3）
 
@@ -741,25 +759,28 @@
 - **建议归属**：4 ui。
 - **状态**：fixed-pending-cloud（关闭 T5-SIM-05；待云端 build 复验 tsc 0 错）。
 
-### T5-UI-08 · 02 RC/RL 四档逐档输出/增益黄金缺模型值（P2，open，Lane 2）
+### T5-UI-08 · 02 RC/RL 四档逐档输出/增益黄金缺模型值（P2，已回填判据待云端复验，Lane 2/4）
 
 - **课程/模式**：新应用 / 02 电阻档黄金值。
 - **严重级**：P2。
 - **复现步骤**：02 RC/RL 四档逐档输出/增益黄金缺模型值；`02.ts:175` rc 行保持 text。
-- **期望**：待 Lane 2 回填逐档模型值后再落数值判据；不编造。
-- **证据**：`apps/lab-next/src/course/02.ts:175`（rc 行）。
-- **建议归属**：2 sim。
-- **状态**：open（待 Lane 2 回填黄金值）。
+- **sim 侧已完成（12-22 Wave 6）**：模型实测逐档 |Av|（rel 0.15）：`2.4/2.4`=10.25（Ui 21.4 mVpp / Uo 0.2197 Vpp）、`2.4/5.1`=13.93（21.4 / 0.2980）、`1.2/5.1`=8.31（21.6 / 0.1791）、`1.2/2.4`=6.84（21.6 / 0.1477）；字段键 `rc_in_<id>`/`rc_out_<id>`/`rc_gain_<id>`；真值表与容差见 `docs/deepseek/team/sim.md` §2.7.1，断言固化在 `tests/sim/reference-values.test.ts`。
+- **Lane 4 回填（12-22 Wave 6）**：`rc_gain_<id>` 落 `num`（rel 0.15）；`rc_in/rc_out` 保持 text 仅披露（Ui 不设绝对黄金，Uo 仅披露不判分，避免过严）；Q 点 VCE/VBE 区间判据只套默认 Rc=2.4k 档，Rc=1.2k 档 VCE≈8.237 属截止方向不套 Q 点判据。单测覆盖四档增益容差边界/错值 fail/空值 fail（`tests/ui/scoring.test.ts`）。
+- **证据**：`apps/lab-next/src/course/02.ts`（t3-rc-rl 表）；`tests/ui/scoring.test.ts`；`tests/sim/reference-values.test.ts`；`docs/deepseek/team/sim.md` §2.7.1。
+- **建议归属**：2 sim（真值已交）· 4 ui（回填判据）。
+- **状态**：已回填判据，待云端复验（未标 verified；云端 E2E 截图与评分回归通过后再关闭）。
 
-### T5-UI-09 · 09 q-point 谓词引用静态六格但报告模型无对应格（P2，open，Lane 2/4）
+### T5-UI-09 · 09 q-point 谓词引用静态六格但报告模型无对应格（P2，已回填判据待云端复验，Lane 2/4）
 
 - **课程/模式**：新应用 / 09 静态工作点谓词。
 - **严重级**：P2。
-- **复现步骤**：`q-point` 谓词引用 `q_B1/C1/E1/B2/C2/E6` 草稿键，但报告模型当前无对应静态六格（SVG report-2 字段 0–5 存在）。
-- **期望**：静态值待 B2 实物标定，不编造；谓词与报告模型格位对齐后再判分。
-- **证据**：`apps/lab-next/src/course/09.ts`（q-point 谓词/草稿键）；SVG report-2 字段。
-- **建议归属**：2 sim · 4 ui。
-- **状态**：open（待 B2 实物/格位对齐）。
+- **复现步骤**：`q-point` 谓词引用 `q_B1/C1/E1/B2/C2/E2` 草稿键（原误记 `E6`），报告模型当前无对应静态六格（SVG report-2 字段 0–5 存在）。
+- **sim 侧已完成（12-22 Wave 6）**：模型实测六格对地 DC：B1=2.135、C1=7.224、E1=1.481、B2=1.410、C2=4.437、E2=0.750 V；VBEQ1=0.654 V、VBEQ2=0.659 V。已固化判据门：六格有限 + VBEQ1/VBEQ2 ∈ [0.55,0.75] + 不顶轨（0.05–11.5 V）。
+- **仅披露、不设绝对黄金**：B2 节点实物对应待 Lane 2/Lane 4 核对；六格绝对 B/C/E 对地电压在实物标定前不设 `num` 绝对判据，不编造。真值表见 `docs/deepseek/team/sim.md` §2.7.2，断言固化在 `tests/sim/reference-values.test.ts`。
+- **Lane 4 回填（12-22 Wave 6）**：静态六格由 text 改为可判分的门格（VBE 门配对 B−E、集电极不顶轨门），只判有限/VBE/不顶轨，不判对地绝对值；`guideFields` 显式映射静态六格→report-2 字段 0–5、反馈六格→17–22。单测覆盖 VBE 区间/顶轨 fail/配对缺失 fail；反馈六格模型参考值（0.5000/2.7454/0.4990/6000/5.49/0.1667）判分回归已核对。
+- **证据**：`apps/lab-next/src/course/09.ts`（t2-qpoint 表/guideFields）；`tests/ui/scoring.test.ts`；`tests/sim/reference-values.test.ts`；`docs/deepseek/team/sim.md` §2.7.2–2.7.3；SVG report-2 字段。
+- **建议归属**：2 sim（真值/判据门已交）· 4 ui（格位对齐回填）。
+- **状态**：已回填判据，待云端复验（未标 verified；B2 节点实物标定与云端 E2E 截图通过后再关闭）。
 
 ### T5-UI-10 · 08 nulling_vout 草稿键不在报告表，谓词走 state 兜底（P3，open/观察，Lane 4）
 
@@ -775,21 +796,23 @@
 
 - **课程/模式**：新应用 / 报告表框位对位。
 - **严重级**：P2。
-- **复现步骤**：现有测试只校验数量/唯一性/映射齐全；模型输入格与 SVG 填写区框位是否逐课对位，需云端 E2E 截图核对。
+- **复现步骤**：现有测试只校验 key 唯一/判据齐备/映射齐全；模型输入格与 SVG 填写区框位是否逐课对位，需云端 E2E 截图核对。
+- **本地静态核对（12-22 Wave 6）**：09 静态六格/反馈六格的 field 键与 report-2 SVG 字段顺序已对位（静态 0–5、反馈 17–22）；选频网络八点/闭环并入各行仍按位置兜底。模型格数与 SVG 框数的逐格强校验本地不做，框位错位/遮挡以云端截图为准。已知模型侧 `tn_phase_*` 相位八格在 report-1 SVG 无独立填写框，待文档/截图走查时一并确认。
 - **期望**：逐课走查框位无错位/无遮挡；截图落档。
-- **证据**：`apps/lab-next/tests/ui/report-map.test.ts`（映射覆盖）；云端 E2E shots。
+- **证据**：`apps/lab-next/tests/ui/report-map.test.ts`、`course-spec.test.ts`（映射覆盖）；云端 E2E shots。
 - **建议归属**：4 ui · 7 qa。
-- **状态**：pending-cloud（待云端 E2E 截图逐课核对）。
+- **状态**：pending-cloud（本地静态核对完成，待云端 E2E 截图逐课核对）。
 
-### T5-SOP-04 · 静态/接线 done 谓词需读 sim 状态（P2，open，Lane 3/4）
+### T5-SOP-04 · 静态/接线 done 谓词需读 sim 状态（P2，ctx 已暴露，待 Lane 4，Lane 3/4）
 
 - **课程/模式**：新应用 / 02/05/09 静态谓词与接线校验。
 - **严重级**：P2。
 - **复现步骤**：静态/接线 done 谓词需读 sim 状态（`afg.output===false`、`leads.*`、`psu.pos/neg.enabled`、`trainer.switches`、`chip.phase`），当前只读 report/既有 state 字段并标 TODO。
-- **期望**：待 Lane 3 在 ctx 暴露所需字段后由 Lane 4 挂谓词；不编造静态值。
-- **证据**：`apps/lab-next/src/course/02.ts`、`05.ts`、`09.ts`（静态谓词/TODO）；ctx 状态暴露。
-- **建议归属**：3 app（ctx 暴露）· 4 ui（谓词挂载）。
-- **状态**：open（待 Lane 3 暴露字段后 Lane 4 挂接；云端复验）。
+- **期望**：Lane 3 已在课程 ctx 暴露只读快照 `ctx.lab`（psu/afg/leads/trainer/chip + sim 透传，契约 CONTRACT §6.5.8 / app.md §8.5）；待 Lane 4 挂判据；不编造静态值。
+- **Lane 4 挂载（12-22 Wave 6）**：01/02/05/08/09 静态/接线谓词改读 `ctx.lab` 只读快照（轨使能、信号源关/开、探头连接、开关通态、芯片 seated/相位）；字段缺失/未定义按未满足降级 false，不崩溃；端子 device/terminal 对端绑定与 gen/meter 端点快照留 TODO 待 Lane 6。谓词覆盖：01 parallel-wire/diode-check、02 dc-power/q-point/ac-wire、05 dual-power/balance-q/diff-mode、08 chip-inspect/clamp/align/seat/dual-power、09 tune-network/q-point/oscillate/feedback-measure。
+- **证据**：`apps/lab-next/src/course/01.ts`、`02.ts`、`05.ts`、`08.ts`、`09.ts`、`_helpers.ts`；快照类型 `src/course/types.ts`、装配 `src/shell/uiController.ts`。
+- **建议归属**：3 app（ctx 暴露，已完成）· 4 ui（谓词挂载）。
+- **状态**：谓词已挂 ctx.lab，待云端复验（未标 verified；云端 E2E 流程与快照键对齐确认后再关闭）。
 
 > 备注（预期行为，不计失败）：`assets/lab/lab.glb net::ERR_ABORTED` ×2 为切课时页面卸载取消 fetch；runner 已按「导航导致的 ERR_ABORTED 不计失败」分类，其它 requestFailed 必须失败。
 

@@ -260,6 +260,39 @@ for (const m of boardsMan) {
   };
 }
 
+// ---------- discrete (Wave 6: R/C/D/T 散件包，默认隐藏，按需 show) ----------
+// 锚点取 chip.tray 左前方台面空位（Blender Z-up 米制）：避开 handout.slot [5.55,4.52]、
+// psu.slot [5.88,4.26]、chip.clip [6.20,4.42]；坐标依据 anchors.json 台面布局平移。
+const DISCRETE_PLACEMENT = {
+  resistor:    { anchorId: 'chip.tray', pos: [5.34, 4.34, 0.7875] },
+  capacitor:   { anchorId: 'chip.tray', pos: [5.46, 4.34, 0.7875] },
+  diode:       { anchorId: 'chip.tray', pos: [5.34, 4.42, 0.7875] },
+  transistor:  { anchorId: 'chip.tray', pos: [5.46, 4.42, 0.7875] },
+};
+const discreteMan = readJson(path.join(REPO, 'art/props/tools/discrete-manifest.json'));
+const discrete = {};
+for (const m of discreteMan) {
+  const glbPath = path.join(OUT, m.glb);
+  const glb = glbJson(glbPath);
+  const stat = fs.statSync(glbPath);
+  const placement = DISCRETE_PLACEMENT[m.type] ?? { anchorId: 'chip.tray', pos: [5.4, 4.38, 0.7875] };
+  discrete[m.type] = {
+    id: m.id,
+    type: m.type,
+    glb: m.glb,
+    meshes: (glb.meshes || []).length,
+    bytes: stat.size,
+    visibleByDefault: false,
+    placement: {
+      anchorId: placement.anchorId,
+      // Blender Z-up 米制绝对位置；加载器按 convertAnchorPos 换算 three Y-up。
+      pos: placement.pos,
+      note: '散件空位：芯片托盘左前方台面；默认隐藏，由模块 API showDiscrete(id) 按需显示。',
+    },
+    parts: glb.nodes.map(n => n.name),
+  };
+}
+
 const props = {
   version: 1,
   units: 'm',
@@ -276,6 +309,7 @@ const props = {
   },
   leads,
   boards,
+  discrete,
 };
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -292,4 +326,5 @@ console.log(JSON.stringify({
   chips: Object.keys(chips).length,
   leads: Object.keys(leads).length,
   boards: Object.keys(boards).map(b => [b, boards[b].anchors.length]),
+  discrete: Object.keys(discrete).map(d => [d, discrete[d].meshes, discrete[d].bytes]),
 }, null, 2));

@@ -73,9 +73,22 @@ export function fieldRefMap(spec: CourseSpec): Map<string, { page: number; field
   const map = new Map<string, { page: number; field: number }>();
   const guideFields = spec.report.guideFields ?? {};
 
-  // 01：guideFields 条目
-  //  - `cell:<语义键>`：直接按语义 cell.key 映射到 report-2（页下标 1）字段下标；
-  //  - `g/r/c`：表 g、行 r、列 c 定位到模型输入格，字段下标在 report-2（页下标 1）。
+  // 位置兜底：按表/行/列顺序，字段序号从 0 起；显式 guideFields 随后覆盖。
+  let field = 0;
+  for (const table of spec.report.tables) {
+    for (const row of table.rows) {
+      for (const cell of row.cells) {
+        if ('input' in cell) {
+          map.set(cell.key, { page: 0, field });
+          field += 1;
+        }
+      }
+    }
+  }
+
+  // 显式 guideFields 覆盖：
+  //  - `cell:<语义键>`：直接按语义 cell.key 映射到报告页（页下标由条目给出，01/09 静态格为页 1）；
+  //  - `g/r/c`：表 g、行 r、列 c 定位到模型输入格（01 旧字段下标）。
   for (const [key, fieldIndex] of Object.entries(guideFields)) {
     if (key.startsWith('cell:')) {
       map.set(key.slice(5), { page: 1, field: fieldIndex });
@@ -87,21 +100,6 @@ export function fieldRefMap(spec: CourseSpec): Map<string, { page: number; field
     const cell = spec.report.tables[g]?.rows[r]?.cells[c];
     if (cell && 'input' in cell && typeof cell.key === 'string') {
       map.set(cell.key, { page: 1, field: fieldIndex });
-    }
-  }
-
-  // 02–09：位置映射（页 0 起，字段序号按模型输入格顺序；阅读器/报告清单对齐）
-  if (map.size === 0) {
-    let field = 0;
-    for (const table of spec.report.tables) {
-      for (const row of table.rows) {
-        for (const cell of row.cells) {
-          if ('input' in cell) {
-            map.set(cell.key, { page: 0, field });
-            field += 1;
-          }
-        }
-      }
     }
   }
   return map;
@@ -123,8 +121,12 @@ function parseNumeric(raw: string | number | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** 判定单个输入格是否通过 */
-function judgeCell(cell: ScoredCell['cell'], raw: string | number | null | undefined): {
+/** 判定单个输入格是否通过（reportValues 供 vbe 组合门取配对测点） */
+function judgeCell(
+  cell: ScoredCell['cell'],
+  raw: string | number | null | undefined,
+  reportValues?: Record<string, string | number | null>,
+): {
   ok: boolean;
   detail?: string;
 } {
@@ -138,6 +140,22 @@ function judgeCell(cell: ScoredCell['cell'], raw: string | number | null | undef
   if (value === null) return { ok: false, detail: '不是有效数值' };
   const t = cell.tolerance;
   if (!t) return { ok: true };
+  if (t.gate === 'rail') {
+    if (value > 0.05 && value < 11.5) {
+      return { ok: true, detail: '不顶轨（0.05–11.5 V）' };
+    }
+    return { ok: false, detail: `数值 ${value} 顶轨或近零，应在 0.05–11.5 V 之间` };
+  }
+  if (t.gate === 'vbe') {
+    const pairRaw = t.pair ? reportValues?.[t.pair] : undefined;
+    const pairVal = parseNumeric(pairRaw);
+    if (pairVal === null) return { ok: false, detail: '配对测点未填写，无法计算 VBE' };
+    const vbe = t.role === 'b' ? value - pairVal : pairVal - value;
+    if (vbe >= 0.55 && vbe <= 0.75) {
+      return { ok: true, detail: `VBE≈${vbe.toFixed(3)} V（0.55–0.75）` };
+    }
+    return { ok: false, detail: `VBE≈${vbe.toFixed(3)} V，不在 0.55–0.75 V 区间` };
+  }
   if (t.min !== undefined || t.max !== undefined) {
     const low = t.min ?? -Infinity;
     const high = t.max ?? Infinity;
@@ -191,7 +209,7 @@ export function scoreSubmission(courseId: CourseId, progress: CourseProgress): S
   const refs = fieldRefMap(spec);
   const items: ScoreItem[] = cells.map((scored) => {
     const raw = lookupValue(progress.reportValues, scored, refs);
-    const { ok, detail } = judgeCell(scored.cell, raw);
+    const { ok, detail } = judgeCell(scored.cell, raw, progress.reportValues);
     return {
       id: scored.key,
       label: scored.label,

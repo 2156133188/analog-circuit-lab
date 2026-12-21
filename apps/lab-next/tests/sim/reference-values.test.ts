@@ -3,10 +3,11 @@
  *
  * 把 AUDIT-codex-flows.md §10 列出的评分参考值在 sim 模型输出上锁定，防止日后漂移。
  * 容差口径（供 Lane 4 `num` 判据引用）：
- *  - 02 增益 ±15%；Ri/Ro ±20%；
+ *  - 02 增益 ±15%；Ri/Ro ±20%；RC/RL 四档逐档 |Av| 相对 ±15%；
  *  - 05 Ad/Ac 相对 ±15%；CMRR 按尾电阻/恒流源分档；
  *  - 08 积分/微分 RC 未标定，仅用方向门 >0.0005 Vpp（绝对参考待标定，归档旧值 0.0091/0.0692 已作废）；调零直流偏差绝对值 <0.05 V；
- *  - 09 闭环 Uo、AuF 相对 ±15%，F 解析标称，AuF·F 相对 ±15%。
+ *  - 09 闭环 Uo、AuF 相对 ±15%，F 解析标称，AuF·F 相对 ±15%；反馈六格 Ui/Uo/Uf/RF+RP 相对 ±15%；
+ *  - 09 静态六格：仅固化「六格有限 + VBEQ1/VBEQ2 ∈ [0.55,0.75]」数值门；绝对 B/C/E 对地电压为模型披露值，待 B2 实物标定，不作绝对黄金判据。
  *
  * 模型近似项（见 sim.md §3.2）：08 积分斜坡幅值、09 闭环极限环频率仅作调试披露，不进 SOP 判分。
  *
@@ -16,11 +17,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { solveCourse, type BenchInput } from '../../src/sim/index.ts';
+import { buildNetwork } from '../../src/sim/network.ts';
+import { Simulator } from '../../src/sim/kernel.ts';
 import { makeInput, record, report, printReport } from './helpers.ts';
 
 /** 相对容差断言：actual ∈ [ref·(1−rel), ref·(1+rel)]。 */
 const relBand = (actual: number, ref: number, rel: number): boolean =>
   actual >= ref * (1 - rel) - 1e-9 && actual <= ref * (1 + rel) + 1e-9;
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 // ---------- 01 二极管正向 ----------
 
@@ -86,6 +91,72 @@ test('02 Ri≈7.48 kΩ（±20%）、Ro≈2.37 kΩ（±20%）', () => {
   record({ course: '02', item: '输出电阻 Ro', expected: '≈2.37 kΩ ±20%', actual: `${(Ro / 1000).toFixed(2)} kΩ`, pass: relBand(Ro, 2370, 0.2) });
   assert.ok(relBand(Ri, 7480, 0.2), `Ri=${Ri}`);
   assert.ok(relBand(Ro, 2370, 0.2), `Ro=${Ro}`);
+});
+
+// ---------- 02 RC/RL 四档（T5-UI-08） ----------
+
+const RC_PARALLEL: [string, string][] = [['RC.P', 'KIT.RC2'], ['RC.C', 'RC.EXTRA.B']];
+const RL24: [string, string][] = [['KIT.Uo', 'RL24.A'], ['KIT.GND', 'RL24.B']];
+const RL51: [string, string][] = [['KIT.Uo', 'RL.A'], ['KIT.GND', 'RL.B']];
+
+interface Row02 {
+  id: string;
+  rc: number;
+  rl: number;
+  rcPatch: [string, string][];
+  rlPatch: [string, string][];
+  refAv: number;
+  refUi: number;
+  refUo: number;
+}
+
+/** 四档模型值（bias=0.5、1 kHz、激励 50 mVpp）；Av=Uo/Ui，rel 0.15。 */
+const ROWS02: Row02[] = [
+  { id: '2.4/2.4', rc: 2.4, rl: 2.4, rcPatch: [], rlPatch: RL24, refAv: 10.25, refUi: 0.0214, refUo: 0.2197 },
+  { id: '2.4/5.1', rc: 2.4, rl: 5.1, rcPatch: [], rlPatch: RL51, refAv: 13.93, refUi: 0.0214, refUo: 0.2980 },
+  { id: '1.2/5.1', rc: 1.2, rl: 5.1, rcPatch: RC_PARALLEL, rlPatch: RL51, refAv: 8.31, refUi: 0.0216, refUo: 0.1791 },
+  { id: '1.2/2.4', rc: 1.2, rl: 2.4, rcPatch: RC_PARALLEL, rlPatch: RL24, refAv: 6.84, refUi: 0.0216, refUo: 0.1477 },
+];
+
+test('02 RC/RL 四档：逐档 |Av| 模型值固化（rel 0.15）', () => {
+  for (const row of ROWS02) {
+    const patches = [['SUP.+12', 'KIT.VCC'], ['KIT.GND', 'GND.1'], ...row.rcPatch, ...row.rlPatch] as [string, string][];
+    const ac = solveCourse(makeInput('02', {
+      psuOn: true, genOn: true, vpp: 0.05, frequency: 1000,
+      patches,
+      leads: {
+        genTip: 'KIT.S', genGnd: 'GND.1',
+        ch1Tip: 'KIT.Ui', ch1Gnd: 'GND.2',
+        ch2Tip: 'KIT.Uo', ch2Gnd: 'GND.3',
+      },
+      caseSettings: { bias: 0.5, courseId: '02' },
+    }));
+    const dc = solveCourse(makeInput('02', {
+      psuOn: true, genOn: false,
+      patches,
+      leads: { dmmRed: 'KIT.B', dmmBlack: 'KIT.GND' },
+      caseSettings: { bias: 0.5, courseId: '02' },
+    }));
+    const ui = ac.scope.ch1.vpp ?? 0;
+    const uo = ac.scope.ch2.vpp ?? 0;
+    const Av = ui > 1e-9 ? uo / ui : NaN;
+    const nv = dc.nodeVoltages;
+    const vbe = (nv.B ?? NaN) - (nv.E ?? NaN);
+    record({
+      course: '02', item: `RC/RL ${row.id} 输入 Ui`, expected: `≈${(row.refUi * 1000).toFixed(1)} mVpp（披露）`,
+      actual: `${(ui * 1000).toFixed(1)} mVpp`, pass: ui > 0.005,
+    });
+    record({
+      course: '02', item: `RC/RL ${row.id} 输出 Uo`, expected: `≈${row.refUo.toFixed(4)} Vpp（披露）`,
+      actual: uo.toFixed(4), pass: relBand(uo, row.refUo, 0.2),
+    });
+    record({
+      course: '02', item: `RC/RL ${row.id} |Av|`, expected: `≈${row.refAv} ±15%`,
+      actual: Av.toFixed(2), pass: relBand(Av, row.refAv, 0.15),
+    });
+    assert.ok(relBand(Av, row.refAv, 0.15), `Av=${Av} (${row.id})`);
+    assert.ok(vbe >= 0.55 && vbe <= 0.75, `VBE=${vbe.toFixed(3)} (${row.id})`);
+  }
 });
 
 // ---------- 05 差模 / 共模 / CMRR（分档） ----------
@@ -206,10 +277,49 @@ test('09 闭环 Uo≈8.660 Vpp；开环 AuF≈5.49、F≈0.167、AuF·F≈0.92',
   const AuF = ui > 1e-9 ? uo / ui : NaN;
   const F = 1200 / (1200 + 1000 + 5000);
   const product = AuF * F;
+
+  // Uf（E1）瞬态读取；RF+RP 模型口径 RF=1k、RP=(1−feedback)·10k=5k。
+  const openNet = buildNetwork(open);
+  const sim = new Simulator({ elements: openNet.elements });
+  const tr = sim.transient({ h: 1 / (1000 * 64), tstop: 4 / 1000, nodes: ['E1', 'out', 'netin'] });
+  const span = (w: Float64Array | undefined) => (w ? Math.max(...w) - Math.min(...w) : NaN);
+  const uf = tr.ok ? span(tr.waves.E1) : NaN;
+  const rfp = 1000 + 5000;
+
+  record({ course: '09', item: '开环 Ui', expected: '≈0.500 Vpp ±15%', actual: ui.toFixed(4), pass: relBand(ui, 0.500, 0.15) });
+  record({ course: '09', item: '开环 Uo', expected: '≈2.745 Vpp ±15%', actual: uo.toFixed(4), pass: relBand(uo, 2.745, 0.15) });
+  record({ course: '09', item: '反馈 Uf', expected: '≈0.499 Vpp ±15%', actual: uf.toFixed(4), pass: relBand(uf, 0.499, 0.15) });
+  record({ course: '09', item: '反馈 RF+RP', expected: '≈6000 Ω ±15%', actual: `${rfp} Ω`, pass: relBand(rfp, 6000, 0.15) });
   record({ course: '09', item: '开环 AuF / F / AuF·F', expected: 'AuF≈5.49 F≈0.167 AuF·F≈0.92', actual: `AuF=${AuF.toFixed(2)} F=${F.toFixed(4)} AuF·F=${product.toFixed(3)}`, pass: relBand(AuF, 5.49, 0.15) && relBand(product, 0.92, 0.15) });
+  assert.ok(relBand(ui, 0.500, 0.15), `Ui=${ui}`);
+  assert.ok(relBand(uo, 2.745, 0.15), `Uo=${uo}`);
+  assert.ok(relBand(uf, 0.499, 0.15), `Uf=${uf}`);
+  assert.ok(relBand(rfp, 6000, 0.15), `RF+RP=${rfp}`);
   assert.ok(relBand(AuF, 5.49, 0.15), `AuF=${AuF}`);
   assert.ok(Math.abs(F - 0.1667) < 0.001, `F=${F}`);
   assert.ok(relBand(product, 0.92, 0.15), `AuF·F=${product}`);
+});
+
+test('09 静态六格有限、VBEQ1/VBEQ2 ∈ [0.55,0.75]（绝对电压为模型披露值，待 B2 实物标定）', () => {
+  const q = solveCourse(makeInput('09', {
+    psuOn: true, genOn: false,
+    patches: [['SUP.+12', 'KIT.VCC']],
+    leads: { dmmRed: 'KIT.B1', dmmBlack: 'KIT.GND' },
+    caseSettings: { feedback: 0.5, courseId: '09' },
+  }));
+  const nv = q.nodeVoltages;
+  for (const k of ['B1', 'C1', 'E1', 'B2', 'C2', 'E2'] as const) {
+    assert.ok(finite(nv[k]), `09 缺静态电极键或非有限值：${k}=${String(nv[k])}`);
+    record({
+      course: '09', item: `静态 ${k}`, expected: '模型披露值（待 B2 实物标定，不作绝对黄金判据）',
+      actual: (nv[k] as number).toFixed(3), pass: true,
+    });
+  }
+  const vbe1 = (nv.B1 as number) - (nv.E1 as number);
+  const vbe2 = (nv.B2 as number) - (nv.E2 as number);
+  record({ course: '09', item: 'VBEQ1 / VBEQ2', expected: '∈[0.55,0.75] V', actual: `${vbe1.toFixed(3)} / ${vbe2.toFixed(3)}`, pass: vbe1 >= 0.55 && vbe1 <= 0.75 && vbe2 >= 0.55 && vbe2 <= 0.75 });
+  assert.ok(vbe1 >= 0.55 && vbe1 <= 0.75, `VBEQ1=${vbe1}`);
+  assert.ok(vbe2 >= 0.55 && vbe2 <= 0.75, `VBEQ2=${vbe2}`);
 });
 
 test('收尾：打印参考值对比表', () => {

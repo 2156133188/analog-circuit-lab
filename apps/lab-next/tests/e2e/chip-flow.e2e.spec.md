@@ -95,13 +95,16 @@
 
 1. **区域不重叠**：topbar×guide、topbar×readouts、guide×chip、guide×readouts、chip×readouts、status×guide、status×chip、status×readouts；矩形相交面积 > 4px² 即 fail。topbar×chip 允许不相交，但 chip 顶部必须在 topbar 底部之下。
 2. **视口内 + 最小尺寸**：五区域 `x≥0、y≥0、right≤vw+1、bottom≤vh+1`；guide/chip 高度 ≥120px、宽度 ≥260px。
-3. **底色 / 对比度**：guide 与 chip 面板根 `backgroundColor` alpha ≥0.85（解析 rgba/rgb），`backdropFilter` 含 `blur`；guide 内 `.guide-step__title`/`.guide-step__why`/`.guide-step__observe` 与 chip 内 `.chip-hint__feedback` 的 computed color，按 WCAG 相对亮度公式、面板底色叠加到近黑 `#0a0f16` 上算对比度，**≥4.5**；失败输出元素文本 + 颜色值。
-4. **按钮不换行/不溢出/不重叠**：guide 与 chip 内所有 `button`：`scrollWidth ≤ clientWidth+1`、`scrollHeight ≤ clientHeight+2`、`rect.height ≥ 32`；两两按钮矩形不重叠；chip 按钮文字完整在 rect 内；`#shell-hint` 不得 `scrollWidth > clientWidth+1`。
-5. **视口矩阵**：smoke 五课各在 1600×1000 跑一次；另在 1366×768 打开 `?lab=01` 跑一次；chipFlow 开始前在 1600×1000 跑一次。相机初始视角由 Lane 3 调整，runner 不依赖具体相机数值；截图断言仍以现有 `__lab.ready` 等待为准。
+3. **底色 / 对比度 / 性能守卫**：guide、chip、readouts 面板根 `backgroundColor` alpha ≥0.85（解析 rgba/rgb，实底，**不再要求 blur**）；性能守卫：`backdropFilter` 必须为 `none`/空，若为 `blur(...)` 记 failure「大面积 backdrop-filter 拖慢 SwiftShader 软件合成」。guide 内 `.guide-step__title`/`.guide-step__why`/`.guide-step__observe` 与 chip 内 `.chip-hint__feedback` 的 computed color，按 WCAG 相对亮度公式、面板底色叠加到近黑 `#0a0f16` 上算对比度，**≥4.5**；失败输出元素文本 + 颜色值。
+4. **按钮不换行/不溢出/不重叠**：guide 与 chip 内所有 `button`：`white-space` 必须为 `nowrap`（否则 fail）；`scrollWidth ≤ clientWidth+1`、`scrollHeight ≤ clientHeight+2`、`rect.height ≥ 32`；两两按钮矩形不重叠；chip 按钮文字完整在 rect 内；`#shell-hint` 不得 `scrollWidth > clientWidth+1`。每按钮遥测入 `regions.<key>Buttons[]{text,chars,fontSize,whiteSpace,w,h,scrollW,clientW}`。
+5. **guide 自滚动可达底**：guide 内容超出 `clientHeight+1` 时 `overflowY` 必须为 auto/scroll，并模拟滚到底（`scrollTop` 达到 `scrollHeight−clientHeight`，±1px）；`overflowY=hidden` 而内容溢出即 fail。明细 `regions.guideScroll`。
+6. **读数卡不横向溢出**：读数卡每行及行内标签/数值 span 不得 `scrollWidth > clientWidth+1`；记录行数 `regions.readoutsRows`。
+7. **视口矩阵**：smoke 五课各在 1600×1000 跑一次；1366×768 五课（01/02/05/08/09）各跑一次 layoutCheck（只做布局断言，每轮 `page.goto('?lab=xx')` 重新加载，`finally` 复位 `page.setViewportSize({width:1600,height:1000})`；单课失败只记 layout failure，不关闭/污染主上下文）；chipFlow 开始前在 1600×1000 跑一次。合计 11 轮。相机初始视角由 Lane 3 调整，runner 不依赖具体相机数值；截图断言仍以现有 `__lab.ready` 等待为准。
+8. **API 归属**：视口/导航/求值/截图/点击/键盘均为 `page.*`；`context.*` 仅允许 `newPage/close` 等 BrowserContext 方法（`context.setViewportSize` 非 Playwright API）。本地 `_mock-api-check.mjs` 静态校验 API 名，真浏览器行为待云端复跑。
 
 ## 4. 截图与结果回传
 
-- 每用例结束截图：`docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/shots/`（`course-<id>.png`、`chip-01…12-*.png`、`course-02-uce.png`）。
+- 每用例结束截图：`docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/shots/`（`course-<id>.png`、`chip-01…12-*.png`、`course-02-uce.png`）。截图参数：`timeout:60000`（不用默认 30s，防同机 GPU 争抢字体加载超时）、`animations:'disabled'`、`caret:'hide'`；截图失败入 failures 但不抛断整个 context。
 - 汇总：`result.json`（smoke 列表、chipFlow 提示与按钮、uceCheck、`layout` 每轮区域/断言明细、console/pageErrors/requestFailed/badResponses、就绪耗时、`summary`/`ok` 闸门）。
 - 失败用例需在 ISSUES.md 回写：现象、证据（文件:行号 / 截图路径）、归属 lane、状态。
 

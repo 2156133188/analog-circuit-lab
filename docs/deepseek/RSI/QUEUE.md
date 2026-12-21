@@ -2,7 +2,7 @@
 
 > 状态：open / fixing（修复中，待云端复验）/ fixed-pending-cloud（已修待复验）/ pending-cloud（待云端复验）/ verified。归属 lane：1 sop · 2 sim · 3 app · 4 ui · 5 scene · 6 props。
 > 口径见 `PLAYBOOK.md`；问题明细见 `docs/deepseek/qa/ISSUES.md`。
-> Wave 5 收口：71 条 = P0×2 open / P0×1 fixing / P0×1 fixed-pending-cloud / P1×8 open / P1×14 fixing / P1×14 fixed-pending-cloud / P1×1 pending-cloud / P2×11 open / P2×6 fixing / P2×5 fixed-pending-cloud / P2×2 pending-cloud / P3×2 open / verified×4。
+> Wave 6 收口：72 条 = P0×2 open / P0×1 fixing / P0×1 fixed-pending-cloud / P1×8 open / P1×14 fixing / P1×15 fixed-pending-cloud / P1×1 pending-cloud / P2×8 open / P2×6 fixing / P2×8 fixed-pending-cloud / P2×2 pending-cloud / P3×2 open / verified×4。
 > 本地不跑构建/浏览器；修复项统一在 MainAgent 云端打包后复验，命令见 `docs/deepseek/qa/CLOUD_VERIFY.md` §4.8。
 
 ## P0 — 阻断独立完成 / 教学正确性硬伤（open）
@@ -54,6 +54,7 @@
 | T5-UI-02 | 02 / 增益阻抗 | gain/Ri/Ro 纯文本无数值判据；悬空 `in_` 键 | 4 ui · 2 sim | fixed-pending-cloud | gain rel 0.15(20.45)、Ri 7.48kΩ/Ro 2.37kΩ rel 0.20；移除悬空键；云端复验判据生效 |
 | T5-UI-04 | 08 / 积分微分调零 | 未回填绝对参考；调零兜底偏松；微分标选学 | 4 ui · 2 sim · 1 sop | fixed-pending-cloud | 积分 text/方向门 >0.0005 Vpp；调零 <0.05 V(黄金 0.0111 仅 note)；微分不进必做表；关联 T5-SIM-04 |
 | T5-UI-07 | 新应用 / 类型 | report-reader 索引签名错误（关闭 T5-SIM-05） | 4 ui | fixed-pending-cloud | inputmode 仅数值格写入；全仓 tsc --noEmit exit 0；云端 build 复验 |
+| L7-038 | 1366×768 / 布局覆盖 | 小视口只测 01；按钮无宽度遥测；guide 滚动/读数卡截断未校验；首轮云端误用 context.setViewportSize 致上下文级联关闭 | 7 qa · 4 ui | fixed-pending-cloud | 1366×768 扩五课 layout-only；按钮遥测+nowrap；guide 滚到底；读数卡溢出校验；context.setViewportSize 改 page.setViewportSize + finally 复位 + 失败隔离；backdropFilter 必须 none；截图 60s/禁动画/隐光标；mock API 校验 PASS；「旋转 180° 重对齐」溢出风险待云端截图确认 |
 | T5-SOP-03 | 02 / 增益阻抗 | RC/RL/Ri/Ro/|Av| 数值判据未校验 | 2 sim · 4 ui | fixing | 数值判据与黄金值对照通过 |
 | T5-SOP-05 | 05 / 恒流源 | 尾电阻/恒流源分档 ref 误判 | 2 sim · 6 props | fixing | 分档 ref 正确，无 missing/extra |
 | T5-SOP-07 | 08 / observe 文案 | 旧整数文案未同步黄金值 | 4 ui · 1 sop | fixing | observe 文案对齐黄金读数 |
@@ -92,11 +93,11 @@
 | L7-037 | 02 / 引导文案 | Vc/Vb/Ve 与探针键 B/C/E 标签混用，措辞一致性 | 4 ui · 1 sop | open（措辞） | 对地电压标签与电极键统一；随 L7-027 复核 |
 | T5-APP-11 | 场景 / 切课持久化 | enterCourse 不重置 chips 运行时 held；chipStates 全局共享 UQ，切课保留入座状态 | 3 app · 7 qa | open（待产品确认） | 保持现状持久化，known behavior；与 L7-002 持久化覆盖范围一并复核 |
 | T5-APP-10 | 场景 / 订阅生命周期 | shell/uiController bus 订阅随单例生命周期无 dispose 退订，当前不重复触发 | 3 app | open（P3 观察） | 跟踪单例下是否累积订阅；必要时补统一 dispose |
-| T5-UI-08 | 02 / 档位黄金 | RC/RL 四档逐档输出/增益缺模型值，rc 行保持 text | 2 sim · 4 ui | open（待回填） | Lane 2 回填四档黄金后 02.ts:175 rc 行转数值判据 |
-| T5-UI-09 | 09 / 静态六格 | `q-point` 谓词引用 `q_B1/C1/E1/B2/C2/E6` 草稿键，报告模型无对应静态六格 | 2 sim · 4 ui | open（待 B2 实物） | 静态值待实物；SVG report-2 字段 0–5 已存在，不编造 |
+| T5-UI-08 | 02 / 档位黄金 | RC/RL 四档逐档 |Av| 真值（10.25/13.93/8.31/6.84，rel 0.15）；Lane 4 已回填 `rc_gain` num 判据，`rc_in/rc_out` 仅披露 | 2 sim（已交）· 4 ui（已回填） | fixed-pending-cloud；sim.md §2.7.1；四档增益容差边界/错值/空值单测已覆盖；待云端 E2E 截图与评分回归复验 |
+| T5-UI-09 | 09 / 静态六格 | `q-point` 谓词键 `q_B1/C1/E1/B2/C2/E2`；六格 VBE/不顶轨门已回填，绝对电压待 B2 实物标定、不设黄金 | 2 sim（已交）· 4 ui（已回填） | fixed-pending-cloud；sim.md §2.7.2；六格落门格（VBE∈[0.55,0.75]+不顶轨），不判对地绝对值；待云端复验 |
 | T5-UI-10 | 08 / 调零键 | `nulling_vout` 草稿键不在报告表 | 4 ui | open（P3 观察） | 谓词走 `state.scope.ch1.dcV` 兜底（<0.05 V），跟踪 |
-| T5-UI-11 | 02–09 / 框位对位 | 模型输入格与 SVG 填写区框位对位未逐课走查 | 4 ui · 7 qa | open（待云端 E2E） | 现有测试只校验数量/唯一性/映射；云端截图逐课核对 |
-| T5-SOP-04 | 02/05/09 静态谓词 | 未校验信号源关闭/接线；当前只读 report/既有 state 并标 TODO | 3 app · 4 ui | open（待 ctx 字段） | 待 Lane 3 在 ctx 暴露 `afg.output/leads/psu.enabled/trainer.switches/chip.phase` 后 Lane 4 挂接 |
+| T5-UI-11 | 02–09 / 框位对位 | 模型输入格与 SVG 填写区框位对位未逐课走查；本地已核对 09 静态/反馈六格键序对位 | 4 ui · 7 qa | pending-cloud（待云端 E2E） | 现有测试只校验 key 唯一/判据齐备/映射齐全；云端截图逐课核对框位错位/遮挡；`tn_phase_*` 八格 SVG 无独立框待走查确认 |
+| T5-SOP-04 | 02/05/09 静态谓词 | 信号源关闭/接线/开关/芯片状态谓词；ctx 快照 `ctx.lab` 已由 Lane 3 暴露（psu/afg/leads/trainer/chip + sim 透传），Lane 4 已挂判据 | 3 app（ctx 已暴露）· 4 ui（已挂） | fixed-pending-cloud；字段路径见 CONTRACT §6.5.8 / app.md §8.5；端子对端绑定与 gen/meter 端点快照留 TODO 待 Lane 6；待云端复验 |
 
 ### 修复中（fixing，待云端复验）
 
@@ -141,3 +142,10 @@
 - [x] 旧问题单逐条标注旧版基线 / 新版复验状态；新版新单连续编号入册至 L7-032。
 - [x] 六张新场景渲染图核对：三张模电板书通过，fp_main 数电板书入 L7-024。
 - [x] qa 侧 E2E 规格与矩阵 §5.1 C1–C8 映射；CHIP-01…12 + 五课 smoke + 02 UCE。
+
+## Wave 6 · Lane 6 props 收口（2026-12-22，L6-W6-1）
+
+- [x] D 批 13 件 legacy 材质归一化（trainer 保留 meshopt 基线；psu 源 blend 未核同机型，未走 blend 重出）。
+- [x] E 批散件 R/C/D/T 4 件 GLB 出包并入 `props.json.discrete`；`mountDiscrete`/`showDiscrete`/`hideDiscrete` 接入 SceneApp，默认隐藏，`__lab.app.showDiscrete(type)` 按需显示。
+- [x] 回归脚本 `art/props/tools/validate_props_wave5.mjs`（D14+E4）PASS 18/18、FAIL 0、WARN 0；本地 tsc exit 0、ui 46/46、sim 65/65、props validate missing=0/extra=0。
+- [ ] 遗留：散件 anchors 为空（INSERT_POINT/TIP_INSERT_POINT 定位标记未纳入导出），待对接补充；不新增 ISSUES 编号，随 discrete 消费链路落地后云端复验。

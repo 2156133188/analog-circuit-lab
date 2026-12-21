@@ -89,8 +89,8 @@
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: rgba(8, 13, 18, 0.86);
-  backdrop-filter: blur(10px);
+  /* 不使用 backdrop-filter：云端 headless Chromium 软件合成下大面积 blur 叠在 WebGL 画布上会拖垮合成/截图，改用实色深底 */
+  background: rgba(8, 13, 18, 0.94);
 }
 .reader-toolbar {
   display: flex;
@@ -176,9 +176,8 @@ textarea.reader-field { resize: none; }
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  background: rgba(10, 15, 22, 0.90);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* 不使用 backdrop-filter：云端软件合成下大面积 blur 叠在 WebGL 画布上会拖垮合成/截图，改用实色深底 */
+  background: rgba(10, 15, 22, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   padding: 12px;
@@ -221,9 +220,8 @@ textarea.reader-field { resize: none; }
 
 /* ---------- 芯片交互提示条（右侧 HUD 卡片，CONTRACT §6.5） ---------- */
 #shell-hint .chip-hint {
-  background: rgba(10, 15, 22, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* 不使用 backdrop-filter：云端软件合成下大面积 blur 叠在 WebGL 画布上会拖垮合成/截图，改用实色深底 */
+  background: rgba(10, 15, 22, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   padding: 12px 14px;
@@ -255,6 +253,8 @@ textarea.reader-field { resize: none; }
   width: 100%;
 }
 .chip-hint__actions > :only-child { grid-column: 1 / -1; }
+/* L4-W6-1B：长按钮跨满整行，窄屏两列网格内不换行、不横向溢出 */
+.chip-hint__actions .lab-btn--wide { grid-column: 1 / -1; }
 .chip-hint__actions .lab-btn {
   white-space: nowrap;
   min-height: 38px;
@@ -269,6 +269,8 @@ textarea.reader-field { resize: none; }
 /* ---------- 响应式收紧 ---------- */
 @media (max-width: 1500px) {
   .lab-ui-root { --hud-left-w: 310px; --hud-right-w: 290px; }
+  /* L4-W6-1B：窄屏芯片按钮字号/内边距略收，min-height 与禁用态保留 */
+  .chip-hint__actions .lab-btn { font-size: 12px; padding: 7px 10px; }
 }
 @media (max-height: 800px) {
   #shell-timeline .lab-ui-root { padding: 10px; gap: 8px; }

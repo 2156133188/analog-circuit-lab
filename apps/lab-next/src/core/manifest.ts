@@ -26,6 +26,7 @@ export interface PropsManifest {
   seats: Record<string, ChipSeatSpec>;
   tools: Record<string, ToolSpec>;
   trays: Record<string, unknown>;
+  discrete: Record<string, unknown>;
   present: boolean;
 }
 
@@ -65,6 +66,7 @@ function defaultManifest(): Manifest {
       seats: {},
       tools: {},
       trays: {},
+      discrete: {},
       present: false,
     },
     docs: {
@@ -114,6 +116,7 @@ interface PropsJson {
   seats?: Record<string, ChipSeatSpec>;
   tools?: Record<string, ToolSpec>;
   trays?: Record<string, unknown>;
+  discrete?: Record<string, unknown>;
 }
 
 function mapChips(raw: PropsJson['chips']): Record<string, ChipSpec> {
@@ -181,6 +184,7 @@ export async function loadManifest(): Promise<Manifest> {
   manifest.props.seats = propsJson?.seats ?? {};
   manifest.props.tools = propsJson?.tools ?? {};
   manifest.props.trays = propsJson?.trays ?? {};
+  manifest.props.discrete = propsJson?.discrete ?? {};
 
   manifest.props.present = propsIdx.ok || trainerPresent;
   if (!trainerPresent) manifest.missing.push(manifest.props.trainer);

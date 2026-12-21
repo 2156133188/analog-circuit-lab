@@ -11,6 +11,8 @@
 > **Wave 5b 归集**：T5-APP-01…09（Lane 3 并发重入/孤儿/取消持久化/监听退订/故障码/机位包围盒/曝光/资源并行）已修待云验；T5-APP-10 观察、T5-APP-11 待产品确认、T5-SIM-04 08 积分微分口径对齐中。
 >
 > **Wave 5c 归集（Lane 4 T5-UI，本地 ui 46/46 pass、全仓 tsc exit 0，待云端 build 复验）**：T5-UI-01 05 CMRR 分档（尾电阻 30–40 dB/恒流源 75–87 dB，Ad/Ac rel 0.15）；T5-UI-02 02 gain rel 0.15(20.45)、Ri 7.48kΩ/Ro 2.37kΩ rel 0.20、移除悬空 `in_` 键；T5-UI-03 01 二极管 band 0.4–0.9 V(黄金 0.652)；T5-UI-04 08 积分退回 text/方向门 >0.0005 Vpp、调零 <0.05 V(黄金 0.0111 仅 note)、微分选学不进必做表；T5-UI-05 09 反馈 Ui 0.500/Uo 2.745/Uf 0.499/RF+RP 6kΩ/AuF 5.49 rel 0.15、F 0.167 误差 <0.001、闭环 Uo 8.660 rel 0.15、648Hz 仅披露；T5-UI-06 parseNumeric 宽松归一；T5-UI-07 report-reader 索引签名错误已修，**关闭 T5-SIM-05**。待开放：T5-UI-08 02 四档黄金回填、T5-UI-09 09 静态六格待实物、T5-UI-10 调零键兜底观察、T5-UI-11 报告框位对位截图走查、T5-SOP-04 静态谓词待 Lane 3 暴露 ctx 字段。本地 `node_modules` 缺 typescript/vite/@types，无法本地跑 `tsc --noEmit`；本地类型验证以云端 `npm run build` exit 0 硬检为准。
+>
+> **Wave 6 第 1 项（L7-038，runner 侧补强，本地 `node --check` exit 0、`_mock-api-check.mjs` PASS）**：1366×768 视口由仅测 01 扩到五课 layout-only；layoutCheck 新增按钮文本宽度遥测（chars/fontSize/whiteSpace/scrollW/clientW）与 nowrap 强制、guide 溢出必须可滚到底、读数卡行与 span 横向溢出校验、面板 backdropFilter 必须 none（性能守卫，不再要求 blur）；截图 `timeout:60000`/`animations:'disabled'`/`caret:'hide'`；layout 轮次 7→11。**首轮云端实跑（`6e7dbe3`）暴露 `context.setViewportSize` 非 Playwright API（TypeError 级联关闭上下文）**：已改 `page.setViewportSize`，每轮 `try/catch/finally` 复位 1600×1000、失败隔离不污染主上下文；全文件扫描 `context.*` 仅剩合法 `newPage`。静态推算「旋转 180° 重对齐」在 290px 面板内可能 nowrap 溢出，以云端截图与 `scrollW>clientW` 断言为准。判读口径见 `E2E_RESULT_RUBRIC.md` §3.5。
 
 ### 通过
 | 项 | 云端结果 | 证据/备注 |

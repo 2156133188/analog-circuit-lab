@@ -250,6 +250,64 @@ ID 校验脚本：`node apps/lab-next/tests/sim/build-validate.mjs`（打包并�
 - `node apps/lab-next/tests/sim/build-validate.mjs`：missing=0、extra-in-sim=0，节点/芯座/芯片 ID 全部对齐。
 - `tsc --noEmit`：**sim 目录 0 错误**；另有 1 个预存类型错在 `src/ui/report-reader.ts:210`（`inputmode: string|undefined` 不满足 `Record<string,string>` 索引签名），不归 Lane 2，转对应 lane 处理。
 
+### 2.7 Wave 6 · T5-UI-08/09 模型真值（供 Lane 4 回填，12-22）
+
+> 字段名与 `src/course/02.ts`、`src/course/09.ts` 报告键一一核对；模型值由 `solveCourse` 实测（非理论推算），固化在 `tests/sim/reference-values.test.ts`。Lane 4 回填 `num` 判据时按本表引用；sim 侧不改 UI 评分字段。
+
+#### 2.7.1 02 RC/RL 四档（T5-UI-08）
+
+报告字段：`rc_in_<id>`（输入 Ui）、`rc_out_<id>`（输出 Uo）、`rc_gain_<id>`（|Av|）；档位 id 即 `2.4/2.4`、`2.4/5.1`、`1.2/5.1`、`1.2/2.4`。
+
+模型条件：bias=0.5、1 kHz、激励 50 mVpp、默认台面；Rc=1.2k 由 RC1∥RCparallel（2.4k∥2.4k）实现；RL=2.4k 接 RL24 面板电阻，RL=5.1k 接 RL 面板电阻。
+
+| 档位 id | Rc/RL | 模型 Ui | 模型 Uo | 模型 |Av| | 建议判据 | 容差/备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `2.4/2.4` | 2.4k / 2.4k | 21.4 mVpp | 0.2197 Vpp | **10.25** | `rc_gain`：rel 0.15；`rc_in/rc_out` 仅披露 | Uo rel 0.20；Ui 依赖激励设置，不设绝对黄金 |
+| `2.4/5.1` | 2.4k / 5.1k | 21.4 mVpp | 0.2980 Vpp | **13.93** | `rc_gain`：rel 0.15；`rc_in/rc_out` 仅披露 | 同上 |
+| `1.2/5.1` | 1.2k / 5.1k | 21.6 mVpp | 0.1791 Vpp | **8.31** | `rc_gain`：rel 0.15；`rc_in/rc_out` 仅披露 | 同上 |
+| `1.2/2.4` | 1.2k / 2.4k | 21.6 mVpp | 0.1477 Vpp | **6.84** | `rc_gain`：rel 0.15；`rc_in/rc_out` 仅披露 | 同上 |
+
+静态工作点（DC，信号源关）：
+
+| 档位 | Vb | Vc | Ve | VCE=Vc−Ve | VBE=Vb−Ve | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rc=2.4k（前两档） | 2.464 | 8.096 | 1.803 | 6.293 | 0.661 | VCE∈[5.5,6.5]、VBE∈[0.55,0.75]，合格 |
+| Rc=1.2k（后两档） | 2.467 | 10.044 | 1.807 | 8.237 | 0.661 | VCE 偏大（截止方向）；Q 点 VCE 区间判据只在默认 Rc=2.4k 档套用，四档比较行以 AC 增益/趋势判分 |
+
+趋势复核（Rc′=Rc∥RL）：1.20k→10.25、1.62k→13.93、0.989k→8.31、0.80k→6.84，符合「Rc↑增益↑、RL↓增益↓」。
+
+#### 2.7.2 09 静态六格（T5-UI-09）
+
+报告字段：`q_B1`、`q_C1`、`q_E1`、`q_B2`、`q_C2`、`q_E2`。模型条件：+12 V、信号源关、A–B 断开、feedback=0.5。
+
+| 字段 | 模型对地 DC | 建议判据 | 备注 |
+| --- | --- | --- | --- |
+| `q_B1` | 2.135 V | 有限；VBEQ1=VB1−VE1 ∈ [0.55,0.75] | 绝对电压为模型披露值，待 B2 实物标定 |
+| `q_C1` | 7.224 V | 有限、不顶轨（<11.5 V） | 同上 |
+| `q_E1` | 1.481 V | 有限 | 同上 |
+| `q_B2` | 1.410 V | 有限；VBEQ2=VB2−VE2 ∈ [0.55,0.75] | B2 节点实物对应待 Lane 2/Lane 4 核对；不编造绝对黄金 |
+| `q_C2` | 4.437 V | 有限、不顶轨（<11.5 V） | 同上 |
+| `q_E2` | 0.750 V | 有限 | 同上 |
+
+VBEQ1=**0.654 V**、VBEQ2=**0.659 V**。判据口径：六格有限 + VBEQ1/VBEQ2 ∈ [0.55,0.75] + 不顶轨；**绝对 B/C/E 对地电压在实物标定前维持 text/披露，不设 `num` 绝对黄金判据**。
+
+#### 2.7.3 09 反馈六格（`fb_ui/fb_uo/fb_uf/fb_rfp/fb_auf/fb_f`，模型可达性已核对）
+
+| 字段 | 模型值 | 建议判据 | 容差 |
+| --- | --- | --- | --- |
+| `fb_ui` | 0.5000 Vpp | rel 0.15 | 开环、1 kHz、激励 0.5 Vpp |
+| `fb_uo` | 2.7454 Vpp | rel 0.15 | 同上 |
+| `fb_uf` | 0.4990 Vpp | rel 0.15 | E1 反馈电压 |
+| `fb_rfp` | 6000 Ω | rel 0.15 | RF=1k、RP=5k（feedback=0.5） |
+| `fb_auf` | 5.49 | rel 0.15 | AuF=Uo/Ui |
+| `fb_f` | 0.1667 | 解析标称，abs <0.001 | F=RE1/(RE1+RF+RP) |
+
+#### 2.7.4 本地复验（Wave 6）
+
+- `build.mjs` + `node --test dist/*.test.js`：**67/67 pass，fail 0**（reference-values 新增 2 条：02 四档逐档 |Av|、09 静态六格门；反馈六格补 Ui/Uo/Uf/RFP 断言）。
+- `build-validate.mjs`：missing=0、extra-in-sim=0。
+- `tsc --noEmit`：exit 0。
+
 #### 本轮（12-22 Wave 3）改动文件
 
 | 文件 | 改动 |

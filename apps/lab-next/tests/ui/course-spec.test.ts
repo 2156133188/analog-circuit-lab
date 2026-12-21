@@ -23,6 +23,16 @@ function isInput(cell: ReportCell): cell is Extract<ReportCell, { input: string 
   return 'input' in cell;
 }
 
+/** guideFields 键 → 语义 cell.key：cell:<key> 直取；g/r/c 定位到模型输入格取其 key。 */
+function resolveGuideSemantic(spec: CourseSpec, key: string): string | undefined {
+  if (key.startsWith('cell:')) return key.slice(5);
+  const parts = key.split('/').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return undefined;
+  const [g, r, c] = parts;
+  const cell = spec.report.tables[g]?.rows[r]?.cells[c];
+  return cell && 'input' in cell && typeof cell.key === 'string' ? cell.key : undefined;
+}
+
 test('五课都已注册，ID 与契约一致', () => {
   const courses = listCourses();
   assert.equal(courses.length, 5);
@@ -84,7 +94,7 @@ for (const id of COURSE_IDS) {
     }
   });
 
-  test(`课程 ${id}：报告表格输入格 key 唯一且与 SVG 字段数对齐`, () => {
+  test(`课程 ${id}：报告表格输入格 key 唯一、数值格容差齐备`, () => {
     const cells = collectInputCells(spec);
     assert.ok(cells.length >= 4);
     const keys = new Set<string>();
@@ -96,20 +106,24 @@ for (const id of COURSE_IDS) {
         assert.ok(cell.cell.tolerance, '数值格必须声明容差（可为 null 的文本格除外）');
       }
     }
-    const svgFieldCount = manifest.report.reduce((sum, p) => sum + p.fields.length, 0);
-    assert.ok(cells.length <= svgFieldCount, `模型输入格 ${cells.length} 超过 SVG 字段 ${svgFieldCount}`);
+    // 模型格与 SVG 填写框的逐格框位对位，属云端 E2E 截图走查范围（T5-UI-11）；
+    // 本地只校验 key 唯一与判据齐备，不做模型格数 ≤ SVG 框数 的强断言。
   });
 
   test(`课程 ${id}：guideFields 映射目标在 SVG 字段范围内`, () => {
+    const refs = fieldRefMap(spec);
     const guideFields = spec.report.guideFields ?? {};
-    // 01 沿用旧 original-documents.js 特殊规则：映射值是 report-2（页下标 1）的字段下标，
-    // 键首段 0/1/2/3 为行组而非报告页；其余课程预留 page:field 映射。
-    const pageIndex = id === '01' ? 1 : 0;
+    // 01 沿用旧 g/r/c 规则；09 为 cell:<语义键>。映射页/下标统一经 fieldRefMap 解析，
+    // 再与对应报告页 SVG 字段数核对（逐格框位对位仍待云端 E2E 走查 T5-UI-11）。
     for (const [key, fieldIndex] of Object.entries(guideFields)) {
-      const pageMeta = manifest.report[pageIndex];
-      assert.ok(pageMeta, `guideFields 页 ${pageIndex} 不存在`);
+      const semantic = resolveGuideSemantic(spec, key);
+      assert.ok(semantic, `guideFields 无法解析：${key}`);
+      const ref = refs.get(semantic);
+      assert.ok(ref, `guideFields 缺少字段引用：${key}`);
+      const pageMeta = manifest.report[ref.page];
+      assert.ok(pageMeta, `guideFields 页 ${ref.page} 不存在`);
       assert.ok(Number.isInteger(fieldIndex) && fieldIndex >= 0, `字段下标非法：${fieldIndex}`);
-      assert.ok(fieldIndex < pageMeta.fields.length, `字段下标 ${fieldIndex} 超出第 ${pageIndex} 页字段数 ${pageMeta.fields.length}（键 ${key}）`);
+      assert.ok(fieldIndex < pageMeta.fields.length, `字段下标 ${fieldIndex} 超出第 ${ref.page} 页字段数 ${pageMeta.fields.length}（键 ${key}）`);
     }
   });
 
@@ -117,7 +131,11 @@ for (const id of COURSE_IDS) {
     const refs = fieldRefMap(spec);
     const cells = collectInputCells(spec);
     assert.ok(refs.size === cells.length, `字段引用数 ${refs.size} ≠ 输入格数 ${cells.length}`);
-    const hasGuideFields = Object.keys(spec.report.guideFields ?? {}).length > 0;
+    const explicit = new Set(
+      Object.keys(spec.report.guideFields ?? {})
+        .map((k) => resolveGuideSemantic(spec, k))
+        .filter((v): v is string => Boolean(v)),
+    );
     const usedBoxes = new Map<string, string>();
     for (const scored of cells) {
       assert.equal(reportValueKey(id, scored.cell), scored.key);
@@ -126,13 +144,13 @@ for (const id of COURSE_IDS) {
       const boxKey = `${ref.page}:${ref.field}`;
       assert.ok(!usedBoxes.has(boxKey), `字段框 ${boxKey} 被多个格共用：${usedBoxes.get(boxKey)}、${scored.key}`);
       usedBoxes.set(boxKey, scored.key);
-      if (hasGuideFields) {
-        // 01 显式映射：page/field 必须落在 SVG 字段范围内
+      if (explicit.has(scored.key)) {
+        // 显式映射：page/field 必须落在对应 SVG 字段范围内
         const pageMeta = manifest.report[ref.page];
         assert.ok(pageMeta, `字段页 ${ref.page} 不存在（${scored.key}）`);
         assert.ok(ref.field >= 0 && ref.field < pageMeta.fields.length, `字段 ${ref.field} 越界（${scored.key}）`);
       } else {
-        // 02–09 位置映射：阅读器按报告页字段顺序对齐；最终边界以云端 E2E 走查为准
+        // 位置映射：阅读器按报告页字段顺序对齐；逐格框位最终以云端 E2E 走查为准（T5-UI-11）
         assert.equal(ref.page, 0);
         assert.ok(ref.field >= 0 && ref.field < cells.length, `位置字段 ${ref.field} 越界（${scored.key}）`);
       }

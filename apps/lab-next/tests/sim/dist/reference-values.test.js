@@ -1530,6 +1530,7 @@ function printReport() {
 
 // apps/lab-next/tests/sim/reference-values.test.ts
 var relBand = (actual, ref, rel) => actual >= ref * (1 - rel) - 1e-9 && actual <= ref * (1 + rel) + 1e-9;
+var finite = (v) => typeof v === "number" && Number.isFinite(v);
 test("01 \u4E8C\u6781\u7BA1\u6863\u6B63\u5411 \u22480.652 V\uFF08\u533A\u95F4 0.4\u20130.9 V\uFF09", () => {
   const out = solveCourse(makeInput("01", {
     dmmMode: "diode",
@@ -1601,6 +1602,71 @@ test("02 Ri\u22487.48 k\u03A9\uFF08\xB120%\uFF09\u3001Ro\u22482.37 k\u03A9\uFF08
   record({ course: "02", item: "\u8F93\u51FA\u7535\u963B Ro", expected: "\u22482.37 k\u03A9 \xB120%", actual: `${(Ro / 1e3).toFixed(2)} k\u03A9`, pass: relBand(Ro, 2370, 0.2) });
   assert.ok(relBand(Ri, 7480, 0.2), `Ri=${Ri}`);
   assert.ok(relBand(Ro, 2370, 0.2), `Ro=${Ro}`);
+});
+var RC_PARALLEL = [["RC.P", "KIT.RC2"], ["RC.C", "RC.EXTRA.B"]];
+var RL24 = [["KIT.Uo", "RL24.A"], ["KIT.GND", "RL24.B"]];
+var RL51 = [["KIT.Uo", "RL.A"], ["KIT.GND", "RL.B"]];
+var ROWS02 = [
+  { id: "2.4/2.4", rc: 2.4, rl: 2.4, rcPatch: [], rlPatch: RL24, refAv: 10.25, refUi: 0.0214, refUo: 0.2197 },
+  { id: "2.4/5.1", rc: 2.4, rl: 5.1, rcPatch: [], rlPatch: RL51, refAv: 13.93, refUi: 0.0214, refUo: 0.298 },
+  { id: "1.2/5.1", rc: 1.2, rl: 5.1, rcPatch: RC_PARALLEL, rlPatch: RL51, refAv: 8.31, refUi: 0.0216, refUo: 0.1791 },
+  { id: "1.2/2.4", rc: 1.2, rl: 2.4, rcPatch: RC_PARALLEL, rlPatch: RL24, refAv: 6.84, refUi: 0.0216, refUo: 0.1477 }
+];
+test("02 RC/RL \u56DB\u6863\uFF1A\u9010\u6863 |Av| \u6A21\u578B\u503C\u56FA\u5316\uFF08rel 0.15\uFF09", () => {
+  for (const row of ROWS02) {
+    const patches = [["SUP.+12", "KIT.VCC"], ["KIT.GND", "GND.1"], ...row.rcPatch, ...row.rlPatch];
+    const ac = solveCourse(makeInput("02", {
+      psuOn: true,
+      genOn: true,
+      vpp: 0.05,
+      frequency: 1e3,
+      patches,
+      leads: {
+        genTip: "KIT.S",
+        genGnd: "GND.1",
+        ch1Tip: "KIT.Ui",
+        ch1Gnd: "GND.2",
+        ch2Tip: "KIT.Uo",
+        ch2Gnd: "GND.3"
+      },
+      caseSettings: { bias: 0.5, courseId: "02" }
+    }));
+    const dc = solveCourse(makeInput("02", {
+      psuOn: true,
+      genOn: false,
+      patches,
+      leads: { dmmRed: "KIT.B", dmmBlack: "KIT.GND" },
+      caseSettings: { bias: 0.5, courseId: "02" }
+    }));
+    const ui = ac.scope.ch1.vpp ?? 0;
+    const uo = ac.scope.ch2.vpp ?? 0;
+    const Av = ui > 1e-9 ? uo / ui : NaN;
+    const nv = dc.nodeVoltages;
+    const vbe = (nv.B ?? NaN) - (nv.E ?? NaN);
+    record({
+      course: "02",
+      item: `RC/RL ${row.id} \u8F93\u5165 Ui`,
+      expected: `\u2248${(row.refUi * 1e3).toFixed(1)} mVpp\uFF08\u62AB\u9732\uFF09`,
+      actual: `${(ui * 1e3).toFixed(1)} mVpp`,
+      pass: ui > 5e-3
+    });
+    record({
+      course: "02",
+      item: `RC/RL ${row.id} \u8F93\u51FA Uo`,
+      expected: `\u2248${row.refUo.toFixed(4)} Vpp\uFF08\u62AB\u9732\uFF09`,
+      actual: uo.toFixed(4),
+      pass: relBand(uo, row.refUo, 0.2)
+    });
+    record({
+      course: "02",
+      item: `RC/RL ${row.id} |Av|`,
+      expected: `\u2248${row.refAv} \xB115%`,
+      actual: Av.toFixed(2),
+      pass: relBand(Av, row.refAv, 0.15)
+    });
+    assert.ok(relBand(Av, row.refAv, 0.15), `Av=${Av} (${row.id})`);
+    assert.ok(vbe >= 0.55 && vbe <= 0.75, `VBE=${vbe.toFixed(3)} (${row.id})`);
+  }
 });
 test("05 \u5C3E\u7535\u963B\u6863\uFF1AAd\u224825.32\u3001Ac\u22480.4099\u3001CMRR\u224835.8 dB", () => {
   const diff = solveCourse(makeInput("05", {
@@ -1758,10 +1824,49 @@ test("09 \u95ED\u73AF Uo\u22488.660 Vpp\uFF1B\u5F00\u73AF AuF\u22485.49\u3001F\u
   const AuF = ui > 1e-9 ? uo / ui : NaN;
   const F = 1200 / (1200 + 1e3 + 5e3);
   const product = AuF * F;
+  const openNet = buildNetwork(open);
+  const sim = new Simulator({ elements: openNet.elements });
+  const tr = sim.transient({ h: 1 / (1e3 * 64), tstop: 4 / 1e3, nodes: ["E1", "out", "netin"] });
+  const span = (w) => w ? Math.max(...w) - Math.min(...w) : NaN;
+  const uf = tr.ok ? span(tr.waves.E1) : NaN;
+  const rfp = 1e3 + 5e3;
+  record({ course: "09", item: "\u5F00\u73AF Ui", expected: "\u22480.500 Vpp \xB115%", actual: ui.toFixed(4), pass: relBand(ui, 0.5, 0.15) });
+  record({ course: "09", item: "\u5F00\u73AF Uo", expected: "\u22482.745 Vpp \xB115%", actual: uo.toFixed(4), pass: relBand(uo, 2.745, 0.15) });
+  record({ course: "09", item: "\u53CD\u9988 Uf", expected: "\u22480.499 Vpp \xB115%", actual: uf.toFixed(4), pass: relBand(uf, 0.499, 0.15) });
+  record({ course: "09", item: "\u53CD\u9988 RF+RP", expected: "\u22486000 \u03A9 \xB115%", actual: `${rfp} \u03A9`, pass: relBand(rfp, 6e3, 0.15) });
   record({ course: "09", item: "\u5F00\u73AF AuF / F / AuF\xB7F", expected: "AuF\u22485.49 F\u22480.167 AuF\xB7F\u22480.92", actual: `AuF=${AuF.toFixed(2)} F=${F.toFixed(4)} AuF\xB7F=${product.toFixed(3)}`, pass: relBand(AuF, 5.49, 0.15) && relBand(product, 0.92, 0.15) });
+  assert.ok(relBand(ui, 0.5, 0.15), `Ui=${ui}`);
+  assert.ok(relBand(uo, 2.745, 0.15), `Uo=${uo}`);
+  assert.ok(relBand(uf, 0.499, 0.15), `Uf=${uf}`);
+  assert.ok(relBand(rfp, 6e3, 0.15), `RF+RP=${rfp}`);
   assert.ok(relBand(AuF, 5.49, 0.15), `AuF=${AuF}`);
   assert.ok(Math.abs(F - 0.1667) < 1e-3, `F=${F}`);
   assert.ok(relBand(product, 0.92, 0.15), `AuF\xB7F=${product}`);
+});
+test("09 \u9759\u6001\u516D\u683C\u6709\u9650\u3001VBEQ1/VBEQ2 \u2208 [0.55,0.75]\uFF08\u7EDD\u5BF9\u7535\u538B\u4E3A\u6A21\u578B\u62AB\u9732\u503C\uFF0C\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF09", () => {
+  const q = solveCourse(makeInput("09", {
+    psuOn: true,
+    genOn: false,
+    patches: [["SUP.+12", "KIT.VCC"]],
+    leads: { dmmRed: "KIT.B1", dmmBlack: "KIT.GND" },
+    caseSettings: { feedback: 0.5, courseId: "09" }
+  }));
+  const nv = q.nodeVoltages;
+  for (const k of ["B1", "C1", "E1", "B2", "C2", "E2"]) {
+    assert.ok(finite(nv[k]), `09 \u7F3A\u9759\u6001\u7535\u6781\u952E\u6216\u975E\u6709\u9650\u503C\uFF1A${k}=${String(nv[k])}`);
+    record({
+      course: "09",
+      item: `\u9759\u6001 ${k}`,
+      expected: "\u6A21\u578B\u62AB\u9732\u503C\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u4F5C\u7EDD\u5BF9\u9EC4\u91D1\u5224\u636E\uFF09",
+      actual: nv[k].toFixed(3),
+      pass: true
+    });
+  }
+  const vbe1 = nv.B1 - nv.E1;
+  const vbe2 = nv.B2 - nv.E2;
+  record({ course: "09", item: "VBEQ1 / VBEQ2", expected: "\u2208[0.55,0.75] V", actual: `${vbe1.toFixed(3)} / ${vbe2.toFixed(3)}`, pass: vbe1 >= 0.55 && vbe1 <= 0.75 && vbe2 >= 0.55 && vbe2 <= 0.75 });
+  assert.ok(vbe1 >= 0.55 && vbe1 <= 0.75, `VBEQ1=${vbe1}`);
+  assert.ok(vbe2 >= 0.55 && vbe2 <= 0.75, `VBEQ2=${vbe2}`);
 });
 test("\u6536\u5C3E\uFF1A\u6253\u5370\u53C2\u8003\u503C\u5BF9\u6BD4\u8868", () => {
   printReport();

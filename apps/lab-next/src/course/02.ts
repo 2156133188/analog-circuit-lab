@@ -1,12 +1,17 @@
 import type { CourseSpec, GuideStep } from './types';
-import { docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { afgOff, docUrls, fixed, getState, labSnapshot, num, railOn, reportFilled, text } from './_helpers';
 
 const AMP_ROWS = [30, 50, 70];
+/**
+ * RC/RL 四档（Lane 2 Wave 6 模型实测，bias=0.5、1 kHz、激励 50 mVpp）：
+ * gain=|Av| 判分 rel 0.15；Ui/Uo 仅披露（Uo rel 0.20、Ui 依赖激励设置，不设绝对黄金）。
+ * 注意：Q 点 VCE/VBE 区间判据只对默认 Rc=2.4k 档套用；Rc=1.2k 档 VCE≈8.237 属截止方向，不套 Q 点判据。
+ */
 const RC_ROWS = [
-  { id: '2.4/2.4', label: '2.4 / 2.4' },
-  { id: '2.4/5.1', label: '2.4 / 5.1' },
-  { id: '1.2/5.1', label: '1.2 / 5.1' },
-  { id: '1.2/2.4', label: '1.2 / 2.4' },
+  { id: '2.4/2.4', label: '2.4 / 2.4', ui: 21.4, uo: 0.2197, gain: 10.25 },
+  { id: '2.4/5.1', label: '2.4 / 5.1', ui: 21.4, uo: 0.2980, gain: 13.93 },
+  { id: '1.2/5.1', label: '1.2 / 5.1', ui: 21.6, uo: 0.1791, gain: 8.31 },
+  { id: '1.2/2.4', label: '1.2 / 2.4', ui: 21.6, uo: 0.1477, gain: 6.84 },
 ];
 /** Ri≈7.48 kΩ、Ro≈2.37 kΩ（Lane 2 模型估算，容差 ±20%）；参考/比较幅度为波形读数，无黄金值 */
 const RES_ROWS = [
@@ -32,7 +37,8 @@ const guide: GuideStep[] = [
     why: '共射放大先建立静态工作点，信号回路才能正常放大。',
     observe: '正电源轨有效上电，负电源轨本实验不用接。',
     target: { kind: 'device', device: 'psu', id: 'psu' },
-    done: (ctx) => getState(ctx, 'psu.pos.enabled') === true,
+    // T5-SOP-04：正轨使能（ctx.lab.psu.posOn）；02 为单正电源，负轨不参与。字段缺失按未满足。
+    done: (ctx) => railOn(ctx, 'pos'),
   },
   {
     id: '02:q-point',
@@ -43,6 +49,8 @@ const guide: GuideStep[] = [
     target: { kind: 'port', device: 'dmm', id: 'tp.B', label: 'B 测点' },
     hint: '晶体管已装在板上，测量时核对 B/C/E 引脚对应，不要短接相邻测点。',
     done: (ctx) => {
+      // T5-SOP-04：测静态工作点前必须关闭信号源 MAIN（ctx.lab.afg.outputOn !== true）。
+      if (!afgOff(ctx)) return false;
       const read = (k: string): number | null => {
         const v = ctx.report[k];
         const n = typeof v === 'number' ? v : Number(v);
@@ -64,7 +72,12 @@ const guide: GuideStep[] = [
     why: '双通道对照输入与输出，才能观察反相关系并计算电压增益。',
     observe: 'CH1 为输入正弦波，CH2 为放大后的输出波形，两者相位相反。',
     target: { kind: 'device', device: 'scope', id: 'scope' },
-    done: (ctx) => Boolean(getState(ctx, 'leads.ch1Tip') && getState(ctx, 'leads.ch2Tip')),
+    // T5-SOP-04：CH1 测 Ui、CH2 测 Uo，两路探头已连（ctx.lab.leads.ch1Tip/ch2Tip 非空）。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端 Ui/Uo 测点。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip);
+    },
   },
   {
     id: '02:gain-sweep',
@@ -172,7 +185,12 @@ const spec: CourseSpec = {
         rows: RC_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`rc_in_${r.id}`), text(`rc_out_${r.id}`), text(`rc_gain_${r.id}`)],
+          cells: [
+            fixed(r.label),
+            text(`rc_in_${r.id}`),
+            text(`rc_out_${r.id}`),
+            num(`rc_gain_${r.id}`, r.gain, 0.15, '', `|Av|=Uo/Ui；模型参考 ≈${r.gain}（rel 0.15）；Ui≈${r.ui} mVpp、Uo≈${r.uo} Vpp 仅披露，不设绝对黄金`),
+          ],
         })),
       },
       {

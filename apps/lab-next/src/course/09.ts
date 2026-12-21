@@ -1,5 +1,5 @@
 import type { CourseSpec, GuideStep } from './types';
-import { docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { afgOff, afgOn, docUrls, fixed, gateRail, gateVbe, getState, labSnapshot, num, railOn, reportFilled, switchOn, text } from './_helpers';
 
 /**
  * 表 9-1 幅频响应频点（对齐 SOP 09 §5.1 / §7）：
@@ -39,7 +39,13 @@ const guide: GuideStep[] = [
     observe: '谐振点附近输出幅值最大、相位近 0°（同相）；偏离谐振点幅值下降、相位超前或滞后。有效读数：afg.output=true、双通道 vpp>0、频率匹配、无 fault。',
     target: { kind: 'device', device: 'scope', id: 'scope' },
     hint: '讲义另列 200/500/2000 Hz 参考点；报告主表按 800~1300 Hz 八点记录。',
-    done: (ctx) => TUNE_ROWS.every((f) => [`tn_in_${f}`, `tn_out_${f}`, `tn_phase_${f}`].every((k) => reportFilled(ctx, k))),
+    // T5-SOP-04：开环扫频信号源已开（ctx.lab.afg.outputOn===true）；CH1 接 C 点、CH2 接 A 点，两路探头已连。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端 NET IN/A 点。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return afgOn(ctx) && Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip) &&
+        TUNE_ROWS.every((f) => [`tn_in_${f}`, `tn_out_${f}`, `tn_phase_${f}`].every((k) => reportFilled(ctx, k)));
+    },
   },
   {
     id: '09:q-point',
@@ -49,7 +55,10 @@ const guide: GuideStep[] = [
     observe: '硅管 VBE≈0.6~0.7 V；各极电位不顶到电源轨/地轨；读数有限、无 fault。',
     target: { kind: 'port', device: 'dmm', id: 'tp.B1', label: 'V₁ 基极' },
     hint: '晶体管已装在板上，测量核对 B/C/E 引脚对应，避免短接相邻测点。',
-    done: (ctx) => ['B1', 'C1', 'E1', 'B2', 'C2', 'E2'].every((p) => reportFilled(ctx, `q_${p}`)),
+    // T5-SOP-04：静态测量前关闭信号源 MAIN、+12 V 单正电源已通（ctx.lab.psu.posOn）；六格有限 + VBE/不顶轨门见报告格判据。
+    done: (ctx) =>
+      afgOff(ctx) && railOn(ctx, 'pos') &&
+      ['B1', 'C1', 'E1', 'B2', 'C2', 'E2'].every((p) => reportFilled(ctx, `q_${p}`)),
   },
   {
     id: '09:oscillate',
@@ -58,7 +67,11 @@ const guide: GuideStep[] = [
     why: '闭环后选频网络选频、放大级提供增益，满足幅值/相位条件即自激；RP 改变增益，过深削波、过浅停振。',
     observe: '出现稳定正弦波、oscillating=true；标称参数下频率 ≈994.7 Hz（±35 Hz）；波形正弦、无明显削顶。旧内核 733.2 等频率为检测口径缺陷值，已作废，不作合格判据。模型局限（L7-025）：简化 BJT 模型全闭环极限环收敛在 ≈648 Hz，对外报值以 Wien 标称 994.7 Hz 为准；极限环现象仅作已知局限披露，待 rbe/密勒/级间相移模型迭代复测。',
     target: { kind: 'switch', id: 'trainer.LOOP' },
-    done: (ctx) => LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k))),
+    // T5-SOP-04：闭环 A–B 跳线已接通（ctx.lab.trainer.switches.LOOP 为通态）；回退旧 state 键兼容。
+    done: (ctx) => {
+      const loopOn = switchOn(ctx, 'LOOP') || getState(ctx, 'trainer.switches.LOOP') === true;
+      return loopOn && LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k)));
+    },
   },
   {
     id: '09:rc-change',
@@ -132,7 +145,20 @@ const spec: CourseSpec = {
         })),
       },
       {
-        id: 't2-loop',
+        id: 't2-qpoint',
+        title: '表 9-2 静态工作点',
+        columns: ['测点', '对地电压 V'],
+        rows: [
+          { id: 'row-B1', label: 'V₁ 基极 B1', cells: [fixed('B1'), gateVbe('q_B1', 'q_E1', 'b', 'V', 'VBEQ1=VB1−VE1 ∈ [0.55,0.75]；模型披露 B1≈2.135 V（待 B2 实物标定，不设绝对黄金）')] },
+          { id: 'row-C1', label: 'V₁ 集电极 C1', cells: [fixed('C1'), gateRail('q_C1', 'V', '不顶轨（0.05–11.5 V）；模型披露 C1≈7.224 V（待 B2 实物标定，不设绝对黄金）')] },
+          { id: 'row-E1', label: 'V₁ 发射极 E1', cells: [fixed('E1'), gateVbe('q_E1', 'q_B1', 'e', 'V', 'VBEQ1=VB1−VE1 ∈ [0.55,0.75]；模型披露 E1≈1.481 V（待 B2 实物标定，不设绝对黄金）')] },
+          { id: 'row-B2', label: 'V₂ 基极 B2', cells: [fixed('B2'), gateVbe('q_B2', 'q_E2', 'b', 'V', 'VBEQ2=VB2−VE2 ∈ [0.55,0.75]；模型披露 B2≈1.410 V，B2 节点实物对应待核对')] },
+          { id: 'row-C2', label: 'V₂ 集电极 C2', cells: [fixed('C2'), gateRail('q_C2', 'V', '不顶轨（0.05–11.5 V）；模型披露 C2≈4.437 V（待 B2 实物标定，不设绝对黄金）')] },
+          { id: 'row-E2', label: 'V₂ 发射极 E2', cells: [fixed('E2'), gateVbe('q_E2', 'q_B2', 'e', 'V', 'VBEQ2=VB2−VE2 ∈ [0.55,0.75]；模型披露 E2≈0.750 V（待 B2 实物标定，不设绝对黄金）')] },
+        ],
+      },
+      {
+        id: 't3-loop',
         title: '表 9-3 / 9-4 闭环振荡与阻容并入',
         columns: ['配置', '稳态频率 Hz', '稳态 Vpp', '趋势说明'],
         rows: LOOP_ROWS.map((r) => ({
@@ -168,7 +194,14 @@ const spec: CourseSpec = {
         ],
       },
     ],
-    guideFields: {},
+    // 显式格位覆盖（对齐 report-2 SVG 字段 0 基下标）：静态六格 0–5；反馈六格 17–22。
+    // 选频网络八点 / 闭环与阻容并入各行仍按位置兜底映射，逐格框位对位待云端 E2E 截图走查（T5-UI-11）。
+    guideFields: {
+      'cell:q_B1': 0, 'cell:q_C1': 1, 'cell:q_E1': 2,
+      'cell:q_B2': 3, 'cell:q_C2': 4, 'cell:q_E2': 5,
+      'cell:fb_ui': 17, 'cell:fb_uo': 18, 'cell:fb_uf': 19,
+      'cell:fb_rfp': 20, 'cell:fb_auf': 21, 'cell:fb_f': 22,
+    },
   },
   guide,
   autoDemo: [

@@ -196,5 +196,29 @@ npm run build      # tsc --noEmit && vite build，期望零错误；仿真 Worke
 
 ### 8.4 本地验证说明
 
-- 本机 `node_modules` 仅有 three/esbuild 等，缺 typescript/vite/@types，`npx tsc` 无法在本地跑通（未执行 `npm install`，避免离线拉包）；本轮改动已做静态类型自查，`tsc --noEmit` 结果以云端构建为准。
+- 本轮（L3-W6-1）本机 `node_modules/typescript` 已就位，`tsc --noEmit -p tsconfig.json` exit 0；UI 测试 46/46、sim build-validate exit 0、e2e `node --check` exit 0。
 - 未跑 build/dev/浏览器/npm 并行；未 git add/commit/push，未切分支，未改旧目录与他 lane 主权文件。
+
+### 8.5 课程 ctx 只读快照（T5-SOP-04，L3-W6-1）
+
+引导谓词在原有 `ctx.state / ctx.sim / ctx.report` 之外新增 `ctx.lab`（`LabSnapshot`，`src/course/types.ts`；空值工厂 `emptyLabSnapshot()` 于 `src/course/_helpers.ts`）。快照由 `UiController.buildLabSnapshot()` 在 `state:changed`、`sim:updated`、芯片事件后重建，只读、不回写持久化状态，不影响 `__lab` 探针结构与 ready 时序。
+
+| 字段路径 | 类型 | 来源 | 更新时机 |
+|---|---|---|---|
+| `ctx.lab.psu.posOn / negOn` | `boolean` | `BenchState.psu.pos/neg.enabled` | 电源使能切换后 |
+| `ctx.lab.psu.posVoltage / negVoltage` | `number \| null` | `BenchState.psu.pos/neg.voltage` | 电压调节后 |
+| `ctx.lab.afg.on / outputOn` | `boolean` | `BenchState.afg.output`（两键同义） | 信号源输出切换后 |
+| `ctx.lab.afg.freqHz / vpp / offset` | `number \| null` | `afg.freqHz / ampVpp / offsetV` | 频率/幅度/偏置调节后 |
+| `ctx.lab.leads.ch1Tip / ch2Tip` | `EndpointRef \| null` | `Lead[]` 中 `scope/ch1`、`scope/ch2` 对端 | 导线连/拆后 |
+| `ctx.lab.leads.ch1Gnd / ch2Gnd` | `EndpointRef \| null` | 探头地端（当前 props 未定义独立地端，恒 null，保留键） | 导线连/拆后 |
+| `ctx.lab.leads.dmmRed / dmmBlack` | `EndpointRef \| null` | `Lead[]` 中 `dmm/red`、`dmm/black` 对端 | 导线连/拆后 |
+| `ctx.lab.leads.all` | `{a: EndpointRef, b: EndpointRef}[]` | 当前课全部导线原始端点对（兜底穷举） | 导线连/拆后 |
+| `ctx.lab.trainer.switches` | `Record<string, boolean \| string>` | `BenchState.trainer.switches`（浅拷贝） | 实训板开关切换后 |
+| `ctx.lab.chip.phase` | `string` | `livePhase` → `ChipInstanceState.phase` → `'tray'` | 芯片事件后 |
+| `ctx.lab.chip.state` | `string \| null` | `ChipInstanceState.state`（空座 null） | 芯片事件后 |
+| `ctx.lab.chip.seatId` | `string` | 芯座 ID（`UQ`） | 装配固定 |
+| `ctx.lab.chip.chipId` | `string \| null` | `ChipInstanceState.chipId`（空座 null） | 芯片事件后 |
+| `ctx.lab.chip.rotationDeg` | `number` | `ChipInstanceState.rotationDeg` | 对齐/入座后 |
+| `ctx.lab.sim` | `Record<string, unknown> \| null` | 最近一次 `SimOutput`（未仿真 null），与 `__lab.simOutput` 同源 | 每次 solve 后 |
+
+`EndpointRef = { device: string; terminal: string }`。已有 sim 读数（`dmm/meter/powered/negativePowered/fault/oscillating/scope/nodeVoltages/warnings/oscFreqHz/chipStatus`）继续经 `ctx.sim` 与 `ctx.lab.sim` 透传。完整契约见 CONTRACT §6.5.8（v0.5.3）。

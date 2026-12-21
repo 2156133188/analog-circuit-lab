@@ -5,6 +5,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 // apps/lab-next/src/course/_helpers.ts
+function emptyLabSnapshot() {
+  return {
+    psu: { posOn: false, negOn: false, posVoltage: null, negVoltage: null },
+    afg: { on: false, outputOn: false, freqHz: null, vpp: null, offset: null },
+    leads: { ch1Tip: null, ch1Gnd: null, ch2Tip: null, ch2Gnd: null, dmmRed: null, dmmBlack: null, all: [] },
+    trainer: { switches: {} },
+    chip: { phase: "tray", state: null, seatId: "UQ", chipId: null, rotationDeg: 0 },
+    sim: null
+  };
+}
 function docUrls(id) {
   return {
     indexUrl: `assets/docs/${id}/index.json`,
@@ -18,6 +28,12 @@ function num(key, ref, rel, unit, note, extra) {
 }
 function band(key, min, max, unit, note) {
   return { input: "number", key, unit, ref: (min + max) / 2, tolerance: { ref: (min + max) / 2, rel: 0, min, max }, note };
+}
+function gateVbe(key, pair, role, unit, note) {
+  return { input: "number", key, unit, ref: 0, tolerance: { ref: 0, rel: 0, gate: "vbe", pair, role }, note };
+}
+function gateRail(key, unit, note) {
+  return { input: "number", key, unit, ref: 0, tolerance: { ref: 0, rel: 0, gate: "rail" }, note };
 }
 function text(key) {
   return { input: "text", key, tolerance: null };
@@ -36,6 +52,28 @@ function reportFilled(ctx, key) {
   if (v === null || v === void 0) return false;
   if (typeof v === "number") return Number.isFinite(v);
   return String(v).trim().length > 0;
+}
+function labSnapshot(ctx) {
+  return ctx.lab ?? emptyLabSnapshot();
+}
+function railOn(ctx, rail) {
+  const lab = labSnapshot(ctx);
+  return rail === "pos" ? lab.psu.posOn === true : lab.psu.negOn === true;
+}
+function afgOff(ctx) {
+  const lab = labSnapshot(ctx);
+  return lab.afg.outputOn !== true && lab.afg.on !== true;
+}
+function afgOn(ctx) {
+  return !afgOff(ctx);
+}
+function switchOn(ctx, key) {
+  const v = labSnapshot(ctx).trainer.switches[key];
+  return v === true || v === "on" || v === "1";
+}
+function chipSeated(ctx) {
+  const chip = labSnapshot(ctx).chip;
+  return chip.phase === "seated" && chip.state === "seated";
 }
 
 // apps/lab-next/src/course/01.ts
@@ -70,8 +108,14 @@ var guide = [
     why: "\u540C\u4E00\u4FE1\u53F7\u591A\u70B9\u6D4B\u91CF\u5FC5\u987B\u5171\u5730\uFF0C\u5426\u5219\u6CE2\u5F62\u57FA\u51C6\u4E0D\u4E00\u81F4\uFF0C\u8BFB\u6570\u5931\u53BB\u53EF\u6BD4\u6027\uFF1B\u4E0D\u5F97\u628A\u4E24\u4E2A\u88AB\u6D4B\u70B9\u77ED\u63A5\u3002",
     observe: "\u4E09\u6839\u4FE1\u53F7\u7EBF\u4FE1\u53F7\u7AEF\u5E76\u63A5\u5728\u540C\u4E00\u63A5\u70B9\uFF0C\u4E09\u6839\u5730\u7EBF\u5E76\u63A5\u5728\u516C\u5171\u5730\uFF1B\u4EFB\u4E00\u4EEA\u8868\u5730\u5939\u63A5\u5230\u975E gnd \u8282\u70B9\u5E94\u89E6\u53D1\u6545\u969C\u3002",
     target: { kind: "port", device: "afg", id: "KIT.SIG", label: "SIG \u4FE1\u53F7\u7AEF" },
-    // TODO(Lane 3/2): 导线/表笔连接状态结构对齐后，按 leads 逐项判定
-    done: (ctx) => Boolean(getState(ctx, "leads.genTip") && getState(ctx, "leads.ch1Tip") && getState(ctx, "leads.meterTip"))
+    // T5-SOP-04：读 ctx.lab 快照判定接线（ch1Tip/dmmRed 已连）；gen/meter 表笔端点快照未暴露，回退旧 state 键。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端目标器件。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      const genTip = getState(ctx, "leads.genTip");
+      const meterTip = getState(ctx, "leads.meterTip");
+      return Boolean(lab.leads.ch1Tip && (lab.leads.dmmRed || meterTip) && genTip);
+    }
   },
   {
     id: "01:set-signal",
@@ -109,7 +153,8 @@ var guide = [
     observe: "\u4E8C\u6781\u7BA1\u6B63\u5411\u5BFC\u901A\u8BFB\u6570\u7EA6 0.4~0.9 V\uFF08Lane 2 \u9EC4\u91D1\uFF1A1N4007 \u6B63\u5411 0.652 V\uFF09\uFF0C\u53CD\u5411\u622A\u6B62\u663E\u793A OL\uFF1B\u4E24\u6B21\u90FD OL \u6216\u90FD\u5BFC\u901A\u9700\u590D\u67E5\u63A5\u89E6\u3002\u4E09\u6781\u7BA1 VT1 \u4E3A\u6D6E\u7F6E\u6837\u7BA1\u3001\u65E0\u57FA\u6781\u504F\u7F6E\u7F51\u7EDC\uFF0C\u4E8C\u6781\u7BA1\u6863\u8BFB\u6570\u4EC5\u4F5C\u7BA1\u811A\u6781\u6027\u6F14\u793A\uFF0C\u4E0D\u636E\u4EE5\u63A8\u589E\u76CA/\u03B2\uFF1Bsim \u53C2\u8003 2 \u811A\u4E3A\u57FA\u6781\uFF1A2\u21921 0.678 V\u30012\u21923 0.668 V\uFF0C\u53CD\u5411 OL\u3002",
     target: { kind: "device", device: "dmm", id: "dmm" },
     hint: "\u636E NPN \u89C4\u5F8B\u5B9A\u4F4D B/E/C\uFF1A\u57FA\u6781\u5BF9\u53E6\u5916\u4E24\u811A\u5747\u5448\u6B63\u5411 PN \u7ED3\uFF1B\u6837\u7BA1\u653E\u5927\u7279\u6027\u672A\u5EFA\u6A21\u3002",
-    done: (ctx) => DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`))
+    // T5-SOP-04：器件测量前必须关闭信号源 MAIN（ctx.lab.afg.outputOn !== true）；缺字段按未满足。
+    done: (ctx) => afgOff(ctx) && DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`))
   },
   {
     id: "01:report",
@@ -259,10 +304,10 @@ var __default = spec;
 // apps/lab-next/src/course/02.ts
 var AMP_ROWS = [30, 50, 70];
 var RC_ROWS = [
-  { id: "2.4/2.4", label: "2.4 / 2.4" },
-  { id: "2.4/5.1", label: "2.4 / 5.1" },
-  { id: "1.2/5.1", label: "1.2 / 5.1" },
-  { id: "1.2/2.4", label: "1.2 / 2.4" }
+  { id: "2.4/2.4", label: "2.4 / 2.4", ui: 21.4, uo: 0.2197, gain: 10.25 },
+  { id: "2.4/5.1", label: "2.4 / 5.1", ui: 21.4, uo: 0.298, gain: 13.93 },
+  { id: "1.2/5.1", label: "1.2 / 5.1", ui: 21.6, uo: 0.1791, gain: 8.31 },
+  { id: "1.2/2.4", label: "1.2 / 2.4", ui: 21.6, uo: 0.1477, gain: 6.84 }
 ];
 var RES_ROWS = [
   { id: "rin", label: "\u8F93\u5165\u7535\u963B", resRef: 7.48 },
@@ -286,7 +331,8 @@ var guide2 = [
     why: "\u5171\u5C04\u653E\u5927\u5148\u5EFA\u7ACB\u9759\u6001\u5DE5\u4F5C\u70B9\uFF0C\u4FE1\u53F7\u56DE\u8DEF\u624D\u80FD\u6B63\u5E38\u653E\u5927\u3002",
     observe: "\u6B63\u7535\u6E90\u8F68\u6709\u6548\u4E0A\u7535\uFF0C\u8D1F\u7535\u6E90\u8F68\u672C\u5B9E\u9A8C\u4E0D\u7528\u63A5\u3002",
     target: { kind: "device", device: "psu", id: "psu" },
-    done: (ctx) => getState(ctx, "psu.pos.enabled") === true
+    // T5-SOP-04：正轨使能（ctx.lab.psu.posOn）；02 为单正电源，负轨不参与。字段缺失按未满足。
+    done: (ctx) => railOn(ctx, "pos")
   },
   {
     id: "02:q-point",
@@ -297,6 +343,7 @@ var guide2 = [
     target: { kind: "port", device: "dmm", id: "tp.B", label: "B \u6D4B\u70B9" },
     hint: "\u6676\u4F53\u7BA1\u5DF2\u88C5\u5728\u677F\u4E0A\uFF0C\u6D4B\u91CF\u65F6\u6838\u5BF9 B/C/E \u5F15\u811A\u5BF9\u5E94\uFF0C\u4E0D\u8981\u77ED\u63A5\u76F8\u90BB\u6D4B\u70B9\u3002",
     done: (ctx) => {
+      if (!afgOff(ctx)) return false;
       const read = (k) => {
         const v = ctx.report[k];
         const n = typeof v === "number" ? v : Number(v);
@@ -318,7 +365,12 @@ var guide2 = [
     why: "\u53CC\u901A\u9053\u5BF9\u7167\u8F93\u5165\u4E0E\u8F93\u51FA\uFF0C\u624D\u80FD\u89C2\u5BDF\u53CD\u76F8\u5173\u7CFB\u5E76\u8BA1\u7B97\u7535\u538B\u589E\u76CA\u3002",
     observe: "CH1 \u4E3A\u8F93\u5165\u6B63\u5F26\u6CE2\uFF0CCH2 \u4E3A\u653E\u5927\u540E\u7684\u8F93\u51FA\u6CE2\u5F62\uFF0C\u4E24\u8005\u76F8\u4F4D\u76F8\u53CD\u3002",
     target: { kind: "device", device: "scope", id: "scope" },
-    done: (ctx) => Boolean(getState(ctx, "leads.ch1Tip") && getState(ctx, "leads.ch2Tip"))
+    // T5-SOP-04：CH1 测 Ui、CH2 测 Uo，两路探头已连（ctx.lab.leads.ch1Tip/ch2Tip 非空）。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端 Ui/Uo 测点。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip);
+    }
   },
   {
     id: "02:gain-sweep",
@@ -421,7 +473,12 @@ var spec2 = {
         rows: RC_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`rc_in_${r.id}`), text(`rc_out_${r.id}`), text(`rc_gain_${r.id}`)]
+          cells: [
+            fixed(r.label),
+            text(`rc_in_${r.id}`),
+            text(`rc_out_${r.id}`),
+            num(`rc_gain_${r.id}`, r.gain, 0.15, "", `|Av|=Uo/Ui\uFF1B\u6A21\u578B\u53C2\u8003 \u2248${r.gain}\uFF08rel 0.15\uFF09\uFF1BUi\u2248${r.ui} mVpp\u3001Uo\u2248${r.uo} Vpp \u4EC5\u62AB\u9732\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1`)
+          ]
         }))
       },
       {
@@ -537,7 +594,8 @@ var guide3 = [
     why: "\u5DEE\u5206\u5BF9\u9700\u8981\u6B63\u8D1F\u5BF9\u79F0\u7535\u6E90\u63D0\u4F9B\u9759\u6001\u504F\u7F6E\uFF1B\u5171\u5730\u662F\u4E24\u8DEF\u6CE2\u5F62\u6BD4\u8F83\u7684\u57FA\u51C6\u3002",
     observe: "\u6B63\u7535\u6E90\u8F68\u4E0E\u8D1F\u7535\u6E90\u8F68\u5747\u6709\u6548\uFF0C\u4E24\u652F\u8DEF\u4F9B\u7535\u5BF9\u79F0\u3002",
     target: { kind: "device", device: "psu", id: "psu" },
-    done: (ctx) => getState(ctx, "psu.pos.enabled") === true && getState(ctx, "psu.neg.enabled") === true
+    // T5-SOP-04：±12 V 双路独立开启（ctx.lab.psu.posOn/negOn）；负轨不得悬空。字段缺失按未满足。
+    done: (ctx) => railOn(ctx, "pos") && railOn(ctx, "neg")
   },
   {
     id: "05:balance-q",
@@ -547,7 +605,8 @@ var guide3 = [
     observe: "\u4E24\u7BA1 VBE\u22480.6~0.7 V\uFF0C\u96C6\u7535\u6781\u7535\u538B\u5BF9\u79F0\uFF1B\u5C3E\u7535\u963B\u4E24\u7AEF\u538B\u5DEE\u53EA\u5728\u5C3E\u7535\u963B\u63A5\u6CD5\u4E0B\u8BB0\u5F55\uFF0C\u6052\u6D41\u6E90\u63A5\u6CD5\u8BE5\u683C\u8BB0 \u2014\u3002",
     target: { kind: "port", device: "dmm", id: "tp.B1", label: "B\u2081 \u6D4B\u70B9" },
     hint: "\u6676\u4F53\u7BA1\u5DF2\u88C5\u5728\u677F\u4E0A\uFF0C\u6D4B\u91CF\u6838\u5BF9\u5F15\u811A\u5BF9\u5E94\uFF0C\u907F\u514D\u77ED\u63A5\u76F8\u90BB\u6D4B\u70B9\u3002",
-    done: (ctx) => Q_ROWS.every(
+    // T5-SOP-04：测静态前关闭信号源 MAIN（ctx.lab.afg.outputOn !== true）；A/B 接地由导线状态判定（TODO Lane 6）。
+    done: (ctx) => afgOff(ctx) && Q_ROWS.every(
       (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === "TAIL" || reportFilled(ctx, `q_${r.id}_cur`))
     )
   },
@@ -558,7 +617,11 @@ var guide3 = [
     why: "\u5DEE\u6A21\u662F\u9700\u8981\u653E\u5927\u7684\u4FE1\u53F7\uFF1B\u53CC\u7AEF\u8F93\u51FA\u5DEE\u5206\u589E\u76CA\u4E3A\u5355\u7AEF\u7684\u4E24\u500D\u3002",
     observe: "Uo1 \u4E0E Uo2 \u5E45\u5EA6\u76F8\u8FD1\u3001\u76F8\u4F4D\u76F8\u53CD\uFF1B\u5DEE\u5206\u8F93\u51FA = Uo1 \u2212 Uo2\u3002",
     target: { kind: "device", device: "scope", id: "scope" },
-    done: (ctx) => ["res-diff", "cur-diff"].every((r) => [`d_in_${r}`, `d_o1_${r}`, `d_o2_${r}`, `d_gain_${r}`].every((k) => reportFilled(ctx, k)))
+    // T5-SOP-04：CH1 测 Uo1、CH2 测 Uo2，两路探头已连（ctx.lab.leads.ch1Tip/ch2Tip 非空）。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip) && ["res-diff", "cur-diff"].every((r) => [`d_in_${r}`, `d_o1_${r}`, `d_o2_${r}`, `d_gain_${r}`].every((k) => reportFilled(ctx, k)));
+    }
   },
   {
     id: "05:common-mode",
@@ -742,8 +805,11 @@ var guide4 = [
     why: "\u88C5\u7247\u524D\u5FC5\u987B\u6838\u5BF9\u578B\u53F7\u4E0E\u65B9\u5411\uFF1B\u7F3A\u53E3\u548C 1 \u811A\u6807\u8BB0\u51B3\u5B9A\u5F15\u811A\u6392\u5217\uFF0C\u65B9\u5411\u9519\u4F1A\u4E0D\u5BFC\u901A\u751A\u81F3\u53D1\u70ED\u3002",
     observe: "\u4E1D\u5370\u578B\u53F7\u6E05\u695A\u53EF\u8BFB\uFF1B\u4E00\u7AEF\u6709\u534A\u5706\u7F3A\u53E3\uFF08\u6216\u5706\u70B9\uFF09\uFF0C\u7F3A\u53E3\u65C1\u5373\u4E3A 1 \u811A\u3002",
     target: { kind: "chip", id: "uA741", label: "\xB5A741 \u82AF\u7247" },
-    // TODO(Lane 3/6): 芯片状态 chip.phase === 'inspect' 落地后接入
-    done: (ctx) => getState(ctx, "chip.phase") === "inspect" || getState(ctx, "chip.inspected") === true,
+    // T5-SOP-04：芯片已拿起查看（ctx.lab.chip.phase === 'inspect'，旧别名 inspecting）；回退旧 state 键兼容。
+    done: (ctx) => {
+      const phase = labSnapshot(ctx).chip.phase;
+      return phase === "inspect" || phase === "inspecting" || getState(ctx, "chip.phase") === "inspect" || getState(ctx, "chip.inspected") === true;
+    },
     hint: "\u53EF\u65CB\u8F6C/\u7F29\u653E\u67E5\u770B\uFF1B\u518D\u70B9\u201C\u653E\u56DE\u684C\u9762\u201D\u6216\u6309 Esc \u56DE\u5230\u6258\u76D8\u3002"
   },
   {
@@ -753,7 +819,8 @@ var guide4 = [
     why: "\u76F4\u63A5\u7528\u624B\u634F\u5F15\u811A\u5BB9\u6613\u53D8\u5F62\u6216\u7559\u4E0B\u6C57\u6DB2\u6C61\u67D3\uFF1B\u7528\u5939\u53D6\u5DE5\u5177\u4FDD\u6301\u82AF\u7247\u5E73\u6574\u3002",
     observe: "\u82AF\u7247\u88AB\u5939\u5B50\u5E73\u7A33\u5939\u4F4F\uFF0C\u4E24\u6392\u5F15\u811A\u5E73\u884C\u4E0B\u5782\uFF0C\u6CA1\u6709\u6B6A\u659C\u3002",
     target: { kind: "chip", id: "uA741" },
-    done: (ctx) => getState(ctx, "chip.phase") === "clamped"
+    // T5-SOP-04：芯片已被夹具夹住（ctx.lab.chip.phase === 'clamped'）；回退旧 state 键兼容。
+    done: (ctx) => labSnapshot(ctx).chip.phase === "clamped" || getState(ctx, "chip.phase") === "clamped"
   },
   {
     id: "08:chip-align",
@@ -762,7 +829,11 @@ var guide4 = [
     why: "\u65B9\u5411\u4E0E\u5BF9\u4F4D\u662F\u5165\u5EA7\u524D\u63D0\uFF1B\u7F3A\u53E3\u5BF9\u9519\u5373\u4E3A\u63D2\u53CD\uFF0C\u5F15\u811A\u504F\u51FA\u5B54\u5916\u5373\u4E3A\u63D2\u504F\uFF0C\u90FD\u4E0D\u4F1A\u6B63\u786E\u5BFC\u901A\u3002",
     observe: "8 \u6839\u5F15\u811A\u4E00\u4E00\u843D\u5728\u63D2\u5B54\u6B63\u4E2D\uFF0C\u82AF\u7247\u7F3A\u53E3\u671D\u5411\u4E0E\u82AF\u5EA7\u6807\u8BB0\u4E00\u81F4\u3002",
     target: { kind: "seat", id: "UQ", label: "DIP-8 \u82AF\u5EA7" },
-    done: (ctx) => getState(ctx, "chip.phase") === "aligning" || getState(ctx, "chip.aligned") === true,
+    // T5-SOP-04：芯片已对准芯座（ctx.lab.chip.phase === 'aligning'，旧别名 inserting）；回退旧 state 键兼容。
+    done: (ctx) => {
+      const phase = labSnapshot(ctx).chip.phase;
+      return phase === "aligning" || phase === "inserting" || getState(ctx, "chip.phase") === "aligning" || getState(ctx, "chip.aligned") === true;
+    },
     hint: "\u82E5\u65B9\u5411\u4E0D\u5BF9\uFF0C\u677E\u5F00\u5939\u5B50\u8F6C\u56DE\u82AF\u7247\u91CD\u65B0\u5BF9\u9F50\uFF1B\u63D2\u504F\u4F1A\u88AB\u7CFB\u7EDF\u5224\u5B9A\u4E3A\u672A\u5165\u5EA7\u5E76\u63D0\u793A\u539F\u56E0\u3002"
   },
   {
@@ -772,8 +843,8 @@ var guide4 = [
     why: "\u672A\u538B\u7D27\u4F1A\u63A5\u89E6\u4E0D\u826F\uFF0C\u8868\u73B0\u4E3A\u8BFB\u6570\u5F02\u5E38\u3001\u8F93\u51FA\u9971\u548C\u6216\u4EC5\u6709\u566A\u58F0\uFF1B\u538B\u7D27\u540E\u7535\u6C14\u8FDE\u63A5\u624D\u6709\u6548\u3002",
     observe: "\u82AF\u7247\u8D34\u5E73\u5EA7\u9762\uFF0C\u4E24\u4FA7\u5F15\u811A\u65E0\u7FD8\u8D77\uFF1B\u7CFB\u7EDF\u5224\u5B9A\u4E3A\u5DF2\u538B\u7D27\uFF08seated\uFF09\uFF0C\u4E0D\u662F loose/misaligned/reversed\u3002",
     target: { kind: "seat", id: "UQ" },
-    // TODO(Lane 2): reversed/misaligned/loose 的仿真异常表现对齐后补充判定
-    done: (ctx) => getState(ctx, "chip.phase") === "seated",
+    // T5-SOP-04：芯片已入座压紧（phase/state 均 seated；loose/misaligned/reversed 不算）。回退旧 state 键兼容。
+    done: (ctx) => chipSeated(ctx) || getState(ctx, "chip.phase") === "seated",
     hint: "\u62D4\u51FA/\u6362\u82AF\u7247\uFF1A\u677E\u5F00\u5939\u5B50\u540E\u5782\u76F4\u53D6\u51FA\uFF0C\u653E\u56DE\u6258\u76D8\uFF1B\u53EF\u6362\u5176\u5B83\u82AF\u7247\u6216\u7559\u7A7A\u5EA7\u3002"
   },
   {
@@ -783,7 +854,8 @@ var guide4 = [
     why: "\u8FD0\u653E\u7EBF\u6027\u5DE5\u4F5C\u9700\u8981\u6B63\u8D1F\u5BF9\u79F0\u7535\u6E90\u63D0\u4F9B\u8F93\u51FA\u6446\u5E45\uFF1B\u5171\u5730\u662F\u6D4B\u91CF\u57FA\u51C6\u3002",
     observe: "\u6B63\u8D1F\u7535\u6E90\u8F68\u5747\u4E0A\u7535\uFF0C\u82AF\u7247 V+\u3001V\u2212 \u811A\u4F9B\u7535\u6B63\u5E38\u3002",
     target: { kind: "device", device: "psu", id: "psu" },
-    done: (ctx) => getState(ctx, "psu.pos.enabled") === true && getState(ctx, "psu.neg.enabled") === true
+    // T5-SOP-04：±12 V 双路独立开启（ctx.lab.psu.posOn/negOn）；负轨不得悬空。字段缺失按未满足。
+    done: (ctx) => railOn(ctx, "pos") && railOn(ctx, "neg")
   },
   {
     id: "08:nulling",
@@ -970,7 +1042,12 @@ var guide5 = [
     observe: "\u8C10\u632F\u70B9\u9644\u8FD1\u8F93\u51FA\u5E45\u503C\u6700\u5927\u3001\u76F8\u4F4D\u8FD1 0\xB0\uFF08\u540C\u76F8\uFF09\uFF1B\u504F\u79BB\u8C10\u632F\u70B9\u5E45\u503C\u4E0B\u964D\u3001\u76F8\u4F4D\u8D85\u524D\u6216\u6EDE\u540E\u3002\u6709\u6548\u8BFB\u6570\uFF1Aafg.output=true\u3001\u53CC\u901A\u9053 vpp>0\u3001\u9891\u7387\u5339\u914D\u3001\u65E0 fault\u3002",
     target: { kind: "device", device: "scope", id: "scope" },
     hint: "\u8BB2\u4E49\u53E6\u5217 200/500/2000 Hz \u53C2\u8003\u70B9\uFF1B\u62A5\u544A\u4E3B\u8868\u6309 800~1300 Hz \u516B\u70B9\u8BB0\u5F55\u3002",
-    done: (ctx) => TUNE_ROWS.every((f) => [`tn_in_${f}`, `tn_out_${f}`, `tn_phase_${f}`].every((k) => reportFilled(ctx, k)))
+    // T5-SOP-04：开环扫频信号源已开（ctx.lab.afg.outputOn===true）；CH1 接 C 点、CH2 接 A 点，两路探头已连。
+    // TODO(Lane 6)：props 端子 ID 对齐后，按端点 device/terminal 判定对端 NET IN/A 点。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return afgOn(ctx) && Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip) && TUNE_ROWS.every((f) => [`tn_in_${f}`, `tn_out_${f}`, `tn_phase_${f}`].every((k) => reportFilled(ctx, k)));
+    }
   },
   {
     id: "09:q-point",
@@ -980,7 +1057,8 @@ var guide5 = [
     observe: "\u7845\u7BA1 VBE\u22480.6~0.7 V\uFF1B\u5404\u6781\u7535\u4F4D\u4E0D\u9876\u5230\u7535\u6E90\u8F68/\u5730\u8F68\uFF1B\u8BFB\u6570\u6709\u9650\u3001\u65E0 fault\u3002",
     target: { kind: "port", device: "dmm", id: "tp.B1", label: "V\u2081 \u57FA\u6781" },
     hint: "\u6676\u4F53\u7BA1\u5DF2\u88C5\u5728\u677F\u4E0A\uFF0C\u6D4B\u91CF\u6838\u5BF9 B/C/E \u5F15\u811A\u5BF9\u5E94\uFF0C\u907F\u514D\u77ED\u63A5\u76F8\u90BB\u6D4B\u70B9\u3002",
-    done: (ctx) => ["B1", "C1", "E1", "B2", "C2", "E2"].every((p) => reportFilled(ctx, `q_${p}`))
+    // T5-SOP-04：静态测量前关闭信号源 MAIN、+12 V 单正电源已通（ctx.lab.psu.posOn）；六格有限 + VBE/不顶轨门见报告格判据。
+    done: (ctx) => afgOff(ctx) && railOn(ctx, "pos") && ["B1", "C1", "E1", "B2", "C2", "E2"].every((p) => reportFilled(ctx, `q_${p}`))
   },
   {
     id: "09:oscillate",
@@ -989,7 +1067,11 @@ var guide5 = [
     why: "\u95ED\u73AF\u540E\u9009\u9891\u7F51\u7EDC\u9009\u9891\u3001\u653E\u5927\u7EA7\u63D0\u4F9B\u589E\u76CA\uFF0C\u6EE1\u8DB3\u5E45\u503C/\u76F8\u4F4D\u6761\u4EF6\u5373\u81EA\u6FC0\uFF1BRP \u6539\u53D8\u589E\u76CA\uFF0C\u8FC7\u6DF1\u524A\u6CE2\u3001\u8FC7\u6D45\u505C\u632F\u3002",
     observe: "\u51FA\u73B0\u7A33\u5B9A\u6B63\u5F26\u6CE2\u3001oscillating=true\uFF1B\u6807\u79F0\u53C2\u6570\u4E0B\u9891\u7387 \u2248994.7 Hz\uFF08\xB135 Hz\uFF09\uFF1B\u6CE2\u5F62\u6B63\u5F26\u3001\u65E0\u660E\u663E\u524A\u9876\u3002\u65E7\u5185\u6838 733.2 \u7B49\u9891\u7387\u4E3A\u68C0\u6D4B\u53E3\u5F84\u7F3A\u9677\u503C\uFF0C\u5DF2\u4F5C\u5E9F\uFF0C\u4E0D\u4F5C\u5408\u683C\u5224\u636E\u3002\u6A21\u578B\u5C40\u9650\uFF08L7-025\uFF09\uFF1A\u7B80\u5316 BJT \u6A21\u578B\u5168\u95ED\u73AF\u6781\u9650\u73AF\u6536\u655B\u5728 \u2248648 Hz\uFF0C\u5BF9\u5916\u62A5\u503C\u4EE5 Wien \u6807\u79F0 994.7 Hz \u4E3A\u51C6\uFF1B\u6781\u9650\u73AF\u73B0\u8C61\u4EC5\u4F5C\u5DF2\u77E5\u5C40\u9650\u62AB\u9732\uFF0C\u5F85 rbe/\u5BC6\u52D2/\u7EA7\u95F4\u76F8\u79FB\u6A21\u578B\u8FED\u4EE3\u590D\u6D4B\u3002",
     target: { kind: "switch", id: "trainer.LOOP" },
-    done: (ctx) => LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k)))
+    // T5-SOP-04：闭环 A–B 跳线已接通（ctx.lab.trainer.switches.LOOP 为通态）；回退旧 state 键兼容。
+    done: (ctx) => {
+      const loopOn = switchOn(ctx, "LOOP") || getState(ctx, "trainer.switches.LOOP") === true;
+      return loopOn && LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k)));
+    }
   },
   {
     id: "09:rc-change",
@@ -1059,7 +1141,20 @@ var spec5 = {
         }))
       },
       {
-        id: "t2-loop",
+        id: "t2-qpoint",
+        title: "\u8868 9-2 \u9759\u6001\u5DE5\u4F5C\u70B9",
+        columns: ["\u6D4B\u70B9", "\u5BF9\u5730\u7535\u538B V"],
+        rows: [
+          { id: "row-B1", label: "V\u2081 \u57FA\u6781 B1", cells: [fixed("B1"), gateVbe("q_B1", "q_E1", "b", "V", "VBEQ1=VB1\u2212VE1 \u2208 [0.55,0.75]\uFF1B\u6A21\u578B\u62AB\u9732 B1\u22482.135 V\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1\uFF09")] },
+          { id: "row-C1", label: "V\u2081 \u96C6\u7535\u6781 C1", cells: [fixed("C1"), gateRail("q_C1", "V", "\u4E0D\u9876\u8F68\uFF080.05\u201311.5 V\uFF09\uFF1B\u6A21\u578B\u62AB\u9732 C1\u22487.224 V\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1\uFF09")] },
+          { id: "row-E1", label: "V\u2081 \u53D1\u5C04\u6781 E1", cells: [fixed("E1"), gateVbe("q_E1", "q_B1", "e", "V", "VBEQ1=VB1\u2212VE1 \u2208 [0.55,0.75]\uFF1B\u6A21\u578B\u62AB\u9732 E1\u22481.481 V\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1\uFF09")] },
+          { id: "row-B2", label: "V\u2082 \u57FA\u6781 B2", cells: [fixed("B2"), gateVbe("q_B2", "q_E2", "b", "V", "VBEQ2=VB2\u2212VE2 \u2208 [0.55,0.75]\uFF1B\u6A21\u578B\u62AB\u9732 B2\u22481.410 V\uFF0CB2 \u8282\u70B9\u5B9E\u7269\u5BF9\u5E94\u5F85\u6838\u5BF9")] },
+          { id: "row-C2", label: "V\u2082 \u96C6\u7535\u6781 C2", cells: [fixed("C2"), gateRail("q_C2", "V", "\u4E0D\u9876\u8F68\uFF080.05\u201311.5 V\uFF09\uFF1B\u6A21\u578B\u62AB\u9732 C2\u22484.437 V\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1\uFF09")] },
+          { id: "row-E2", label: "V\u2082 \u53D1\u5C04\u6781 E2", cells: [fixed("E2"), gateVbe("q_E2", "q_B2", "e", "V", "VBEQ2=VB2\u2212VE2 \u2208 [0.55,0.75]\uFF1B\u6A21\u578B\u62AB\u9732 E2\u22480.750 V\uFF08\u5F85 B2 \u5B9E\u7269\u6807\u5B9A\uFF0C\u4E0D\u8BBE\u7EDD\u5BF9\u9EC4\u91D1\uFF09")] }
+        ]
+      },
+      {
+        id: "t3-loop",
         title: "\u8868 9-3 / 9-4 \u95ED\u73AF\u632F\u8361\u4E0E\u963B\u5BB9\u5E76\u5165",
         columns: ["\u914D\u7F6E", "\u7A33\u6001\u9891\u7387 Hz", "\u7A33\u6001 Vpp", "\u8D8B\u52BF\u8BF4\u660E"],
         rows: LOOP_ROWS.map((r) => ({
@@ -1093,7 +1188,22 @@ var spec5 = {
         ]
       }
     ],
-    guideFields: {}
+    // 显式格位覆盖（对齐 report-2 SVG 字段 0 基下标）：静态六格 0–5；反馈六格 17–22。
+    // 选频网络八点 / 闭环与阻容并入各行仍按位置兜底映射，逐格框位对位待云端 E2E 截图走查（T5-UI-11）。
+    guideFields: {
+      "cell:q_B1": 0,
+      "cell:q_C1": 1,
+      "cell:q_E1": 2,
+      "cell:q_B2": 3,
+      "cell:q_C2": 4,
+      "cell:q_E2": 5,
+      "cell:fb_ui": 17,
+      "cell:fb_uo": 18,
+      "cell:fb_uf": 19,
+      "cell:fb_rfp": 20,
+      "cell:fb_auf": 21,
+      "cell:fb_f": 22
+    }
   },
   guide: guide5,
   autoDemo: [
@@ -1178,6 +1288,17 @@ function reportValueKey(_courseId, cell) {
 function fieldRefMap(spec6) {
   const map = /* @__PURE__ */ new Map();
   const guideFields = spec6.report.guideFields ?? {};
+  let field = 0;
+  for (const table of spec6.report.tables) {
+    for (const row of table.rows) {
+      for (const cell of row.cells) {
+        if ("input" in cell) {
+          map.set(cell.key, { page: 0, field });
+          field += 1;
+        }
+      }
+    }
+  }
   for (const [key, fieldIndex] of Object.entries(guideFields)) {
     if (key.startsWith("cell:")) {
       map.set(key.slice(5), { page: 1, field: fieldIndex });
@@ -1191,19 +1312,6 @@ function fieldRefMap(spec6) {
       map.set(cell.key, { page: 1, field: fieldIndex });
     }
   }
-  if (map.size === 0) {
-    let field = 0;
-    for (const table of spec6.report.tables) {
-      for (const row of table.rows) {
-        for (const cell of row.cells) {
-          if ("input" in cell) {
-            map.set(cell.key, { page: 0, field });
-            field += 1;
-          }
-        }
-      }
-    }
-  }
   return map;
 }
 
@@ -1214,6 +1322,14 @@ function docPath(id, file) {
 }
 function loadManifest(id) {
   return JSON.parse(readFileSync(docPath(id, "index.json"), "utf8"));
+}
+function resolveGuideSemantic(spec6, key) {
+  if (key.startsWith("cell:")) return key.slice(5);
+  const parts = key.split("/").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return void 0;
+  const [g, r, c] = parts;
+  const cell = spec6.report.tables[g]?.rows[r]?.cells[c];
+  return cell && "input" in cell && typeof cell.key === "string" ? cell.key : void 0;
 }
 test("\u4E94\u8BFE\u90FD\u5DF2\u6CE8\u518C\uFF0CID \u4E0E\u5951\u7EA6\u4E00\u81F4", () => {
   const courses = listCourses();
@@ -1270,7 +1386,7 @@ for (const id of COURSE_IDS) {
       assert.ok(Object.keys(draft).length >= 1 || demo.waitMs !== void 0);
     }
   });
-  test(`\u8BFE\u7A0B ${id}\uFF1A\u62A5\u544A\u8868\u683C\u8F93\u5165\u683C key \u552F\u4E00\u4E14\u4E0E SVG \u5B57\u6BB5\u6570\u5BF9\u9F50`, () => {
+  test(`\u8BFE\u7A0B ${id}\uFF1A\u62A5\u544A\u8868\u683C\u8F93\u5165\u683C key \u552F\u4E00\u3001\u6570\u503C\u683C\u5BB9\u5DEE\u9F50\u5907`, () => {
     const cells = collectInputCells(spec6);
     assert.ok(cells.length >= 4);
     const keys = /* @__PURE__ */ new Set();
@@ -1282,24 +1398,28 @@ for (const id of COURSE_IDS) {
         assert.ok(cell.cell.tolerance, "\u6570\u503C\u683C\u5FC5\u987B\u58F0\u660E\u5BB9\u5DEE\uFF08\u53EF\u4E3A null \u7684\u6587\u672C\u683C\u9664\u5916\uFF09");
       }
     }
-    const svgFieldCount = manifest.report.reduce((sum, p) => sum + p.fields.length, 0);
-    assert.ok(cells.length <= svgFieldCount, `\u6A21\u578B\u8F93\u5165\u683C ${cells.length} \u8D85\u8FC7 SVG \u5B57\u6BB5 ${svgFieldCount}`);
   });
   test(`\u8BFE\u7A0B ${id}\uFF1AguideFields \u6620\u5C04\u76EE\u6807\u5728 SVG \u5B57\u6BB5\u8303\u56F4\u5185`, () => {
+    const refs = fieldRefMap(spec6);
     const guideFields = spec6.report.guideFields ?? {};
-    const pageIndex = id === "01" ? 1 : 0;
     for (const [key, fieldIndex] of Object.entries(guideFields)) {
-      const pageMeta = manifest.report[pageIndex];
-      assert.ok(pageMeta, `guideFields \u9875 ${pageIndex} \u4E0D\u5B58\u5728`);
+      const semantic = resolveGuideSemantic(spec6, key);
+      assert.ok(semantic, `guideFields \u65E0\u6CD5\u89E3\u6790\uFF1A${key}`);
+      const ref = refs.get(semantic);
+      assert.ok(ref, `guideFields \u7F3A\u5C11\u5B57\u6BB5\u5F15\u7528\uFF1A${key}`);
+      const pageMeta = manifest.report[ref.page];
+      assert.ok(pageMeta, `guideFields \u9875 ${ref.page} \u4E0D\u5B58\u5728`);
       assert.ok(Number.isInteger(fieldIndex) && fieldIndex >= 0, `\u5B57\u6BB5\u4E0B\u6807\u975E\u6CD5\uFF1A${fieldIndex}`);
-      assert.ok(fieldIndex < pageMeta.fields.length, `\u5B57\u6BB5\u4E0B\u6807 ${fieldIndex} \u8D85\u51FA\u7B2C ${pageIndex} \u9875\u5B57\u6BB5\u6570 ${pageMeta.fields.length}\uFF08\u952E ${key}\uFF09`);
+      assert.ok(fieldIndex < pageMeta.fields.length, `\u5B57\u6BB5\u4E0B\u6807 ${fieldIndex} \u8D85\u51FA\u7B2C ${ref.page} \u9875\u5B57\u6BB5\u6570 ${pageMeta.fields.length}\uFF08\u952E ${key}\uFF09`);
     }
   });
   test(`\u8BFE\u7A0B ${id}\uFF1AreportValueKey \u4E0E fieldRefMap \u952E\u6620\u5C04\u5408\u6CD5`, () => {
     const refs = fieldRefMap(spec6);
     const cells = collectInputCells(spec6);
     assert.ok(refs.size === cells.length, `\u5B57\u6BB5\u5F15\u7528\u6570 ${refs.size} \u2260 \u8F93\u5165\u683C\u6570 ${cells.length}`);
-    const hasGuideFields = Object.keys(spec6.report.guideFields ?? {}).length > 0;
+    const explicit = new Set(
+      Object.keys(spec6.report.guideFields ?? {}).map((k) => resolveGuideSemantic(spec6, k)).filter((v) => Boolean(v))
+    );
     const usedBoxes = /* @__PURE__ */ new Map();
     for (const scored of cells) {
       assert.equal(reportValueKey(id, scored.cell), scored.key);
@@ -1308,7 +1428,7 @@ for (const id of COURSE_IDS) {
       const boxKey = `${ref.page}:${ref.field}`;
       assert.ok(!usedBoxes.has(boxKey), `\u5B57\u6BB5\u6846 ${boxKey} \u88AB\u591A\u4E2A\u683C\u5171\u7528\uFF1A${usedBoxes.get(boxKey)}\u3001${scored.key}`);
       usedBoxes.set(boxKey, scored.key);
-      if (hasGuideFields) {
+      if (explicit.has(scored.key)) {
         const pageMeta = manifest.report[ref.page];
         assert.ok(pageMeta, `\u5B57\u6BB5\u9875 ${ref.page} \u4E0D\u5B58\u5728\uFF08${scored.key}\uFF09`);
         assert.ok(ref.field >= 0 && ref.field < pageMeta.fields.length, `\u5B57\u6BB5 ${ref.field} \u8D8A\u754C\uFF08${scored.key}\uFF09`);

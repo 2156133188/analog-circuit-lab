@@ -1,5 +1,5 @@
 import type { CourseSpec, GuideStep } from './types';
-import { band, docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { afgOff, band, docUrls, fixed, labSnapshot, num, railOn, reportFilled, text } from './_helpers';
 
 const Q_ROWS = [
   { id: 'B1', label: 'B₁' },
@@ -52,7 +52,8 @@ const guide: GuideStep[] = [
     why: '差分对需要正负对称电源提供静态偏置；共地是两路波形比较的基准。',
     observe: '正电源轨与负电源轨均有效，两支路供电对称。',
     target: { kind: 'device', device: 'psu', id: 'psu' },
-    done: (ctx) => getState(ctx, 'psu.pos.enabled') === true && getState(ctx, 'psu.neg.enabled') === true,
+    // T5-SOP-04：±12 V 双路独立开启（ctx.lab.psu.posOn/negOn）；负轨不得悬空。字段缺失按未满足。
+    done: (ctx) => railOn(ctx, 'pos') && railOn(ctx, 'neg'),
   },
   {
     id: '05:balance-q',
@@ -62,7 +63,9 @@ const guide: GuideStep[] = [
     observe: '两管 VBE≈0.6~0.7 V，集电极电压对称；尾电阻两端压差只在尾电阻接法下记录，恒流源接法该格记 —。',
     target: { kind: 'port', device: 'dmm', id: 'tp.B1', label: 'B₁ 测点' },
     hint: '晶体管已装在板上，测量核对引脚对应，避免短接相邻测点。',
+    // T5-SOP-04：测静态前关闭信号源 MAIN（ctx.lab.afg.outputOn !== true）；A/B 接地由导线状态判定（TODO Lane 6）。
     done: (ctx) =>
+      afgOff(ctx) &&
       Q_ROWS.every(
         (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === 'TAIL' || reportFilled(ctx, `q_${r.id}_cur`)),
       ),
@@ -74,7 +77,12 @@ const guide: GuideStep[] = [
     why: '差模是需要放大的信号；双端输出差分增益为单端的两倍。',
     observe: 'Uo1 与 Uo2 幅度相近、相位相反；差分输出 = Uo1 − Uo2。',
     target: { kind: 'device', device: 'scope', id: 'scope' },
-    done: (ctx) => ['res-diff', 'cur-diff'].every((r) => [`d_in_${r}`, `d_o1_${r}`, `d_o2_${r}`, `d_gain_${r}`].every((k) => reportFilled(ctx, k))),
+    // T5-SOP-04：CH1 测 Uo1、CH2 测 Uo2，两路探头已连（ctx.lab.leads.ch1Tip/ch2Tip 非空）。
+    done: (ctx) => {
+      const lab = labSnapshot(ctx);
+      return Boolean(lab.leads.ch1Tip && lab.leads.ch2Tip) &&
+        ['res-diff', 'cur-diff'].every((r) => [`d_in_${r}`, `d_o1_${r}`, `d_o2_${r}`, `d_gain_${r}`].every((k) => reportFilled(ctx, k)));
+    },
   },
   {
     id: '05:common-mode',

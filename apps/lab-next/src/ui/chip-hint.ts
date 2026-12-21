@@ -191,8 +191,11 @@ export function mountChipHint(container: HTMLElement, props: ChipHintProps): Chi
   const unsubs: Array<() => void> = [];
 
   function button(action: ChipAction, label: string, primary = false) {
+    // L4-W6-1B：长标签（去空格 ≥8 字符或含 °）在两列网格里跨满整行，避免窄屏横向溢出；不换行。
+    const stripped = label.replace(/\s/g, '');
+    const wide = stripped.length >= 8 || label.includes('°');
     return el('button', {
-      className: `lab-btn ${primary ? 'lab-btn--primary' : ''}`,
+      className: `lab-btn ${primary ? 'lab-btn--primary' : ''} ${wide ? 'chip-hint__action--wide' : ''}`,
       text: label,
       onClick: () => props.onAction?.(action),
     });

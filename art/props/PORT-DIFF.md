@@ -46,7 +46,7 @@
 | leads.anchors | 149 | 149 | — | — | anchor node must exist in lead GLB |
 | boards.ids | 5 | 5 | — | — |  |
 | boards.anchors | 118 | 118 | — | — | anchor node must exist in board GLB |
-| glb.files | 36 | 36 | — | — | referenced GLB must exist on disk |
+| glb.files | 40 | 40 | — | — | referenced GLB must exist on disk |
 
 ## 数量汇总
 
@@ -90,4 +90,4 @@
 - leads.anchors: 旧源 149 / props 149
 - boards.ids: 旧源 5 / props 5
 - boards.anchors: 旧源 118 / props 118
-- glb.files: 旧源 36 / props 36
+- glb.files: 旧源 40 / props 40
