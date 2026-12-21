@@ -34,6 +34,8 @@ export interface EventMap {
   'state:changed': { scope: 'bench' | 'report' | 'settings' | 'chip'; courseId?: CourseId };
   /** 仿真结果刷新（Lane 2 sim client 回写） */
   'sim:updated': { output: unknown };
+  /** 引线集合变化（自动演示 / 交互接线 → 场景导线重绘） */
+  'leads:changed': { courseId?: CourseId };
   /** 引导步骤推进（Lane 4 / 引导层） */
   'guide:step': { stepId?: string };
   /** 打开讲义 / 报告弹层 */

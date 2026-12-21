@@ -224,6 +224,10 @@ const spec: CourseSpec = {
       title: '接直流供电',
       narration: '电源正端接 +12 V，回路接 0 V，确认后合上电源。',
       apply: (draft) => { draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: 0, enabled: false } }; },
+      leads: [
+        { id: '02:auto-psu-plus', color: 'red', kind: 'banana-red', a: { device: 'psu', terminal: '+' }, b: { device: 'trainer', terminal: 'J266.48' } },
+        { id: '02:auto-psu-gnd', color: 'black', kind: 'banana-black', a: { device: 'psu', terminal: 'GND' }, b: { device: 'trainer', terminal: 'J103.232' } },
+      ],
     },
     {
       id: '02:demo-3',

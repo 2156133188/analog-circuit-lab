@@ -1,3 +1,4 @@
+import type { Lead } from '../types';
 /**
  * 课程数据层类型（Lane 4 主权）。
  *
@@ -191,6 +192,8 @@ export interface AutoDemoStep {
   narration: string;
   /** 把草稿 BenchState 改成该步的标准状态（不触发仿真） */
   apply: (draft: Record<string, unknown>) => void;
+  /** 可选：该步同步接好的引线（电源/仪器）。自动演示用于把 PSU 真正接到 KIT 端口。 */
+  leads?: Lead[];
   waitMs?: number;
 }
 

@@ -220,6 +220,11 @@ const spec: CourseSpec = {
       apply: (draft) => {
         draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: -12, enabled: true } };
       },
+      leads: [
+        { id: '08:auto-psu-plus', color: 'red', kind: 'banana-red', a: { device: 'psu', terminal: '+' }, b: { device: 'trainer', terminal: 'J478.571' } },
+        { id: '08:auto-psu-gnd', color: 'black', kind: 'banana-black', a: { device: 'psu', terminal: 'GND' }, b: { device: 'trainer', terminal: 'J366.758' } },
+        { id: '08:auto-psu-neg', color: 'blue', kind: 'banana-blue', a: { device: 'psu', terminal: '−' }, b: { device: 'trainer', terminal: 'J552.648' } },
+      ],
     },
     {
       id: '08:demo-5',

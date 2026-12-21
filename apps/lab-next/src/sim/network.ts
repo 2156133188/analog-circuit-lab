@@ -117,6 +117,7 @@ export function adaptInput(input: BenchInput): { state: NormState; leads: Record
     genTip: null, genGnd: null, ch1Tip: null, ch1Gnd: null,
     ch2Tip: null, ch2Gnd: null, meterTip: null, meterGnd: null,
     dmmRed: null, dmmBlack: null,
+    psuPlus: null, psuMinus: null, negMinus: null, negCommon: null,
   };
 
   const legacyLeads = (s as unknown as { leads?: Record<string, string | null> }).leads;
@@ -153,6 +154,22 @@ export function adaptInput(input: BenchInput): { state: NormState; leads: Record
 
   const instrumentDevices = new Set(['afg', 'scope', 'dmm', 'millivolt']);
   for (const lead of input.leads || []) {
+    // 直流稳压电源（PSU）引线：'+' → psuPlus，'GND' → psuMinus 且兼作负电源回路 negCommon，'−'/'-' → negMinus。
+    if (lead.a.device === 'psu' || lead.b.device === 'psu') {
+      const psuEp = lead.a.device === 'psu' ? lead.a : lead.b;
+      const train = psuEp === lead.a ? lead.b : lead.a;
+      const t = psuEp.terminal.trim();
+      const tu = t.toUpperCase();
+      if (tu === 'GND' || tu === 'COM' || tu.includes('GND')) {
+        if (!leads.psuMinus) leads.psuMinus = train.terminal;
+        if (!leads.negCommon) leads.negCommon = train.terminal;
+      } else if (t.includes('+')) {
+        if (!leads.psuPlus) leads.psuPlus = train.terminal;
+      } else if (t.includes('-') || t.includes('−') || t.includes('－')) {
+        if (!leads.negMinus) leads.negMinus = train.terminal;
+      }
+      continue;
+    }
     const inst = instrumentDevices.has(lead.a.device) ? lead.a : lead.b;
     const train = inst === lead.a ? lead.b : lead.a;
     const slotName = classify(inst.device, inst.terminal);
@@ -236,7 +253,6 @@ export function buildNetwork(input: BenchInput): NormNet {
   const chipByRef: Record<string, ChipInstanceState> = {};
   const seatForCourse: Record<string, string> = course === '08' ? { OA: 'UQ' } : {};
   for (const chip of chips) {
-    if (chip.chipId) chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
     if (chip.seatId) chipByRef[chip.seatId] = chip;
     if (chip.chipId) chipByRef[chip.chipId] = chip;
   }
@@ -291,11 +307,12 @@ export function buildNetwork(input: BenchInput): NormNet {
   const earths = ['ch1Gnd', 'ch2Gnd', 'genGnd', 'meterGnd'].map((k) => resolvedLead[k]).filter(Boolean);
   if (new Set(earths).size > 1) fail('信号源、示波器和毫伏表的地夹需接公共地');
 
-  const powered = (pin: string, rail: string, on: boolean) => state.power && connected(pin, rail) || (on && resolvedLead.psuPlus === pin && resolvedLead.psuMinus === 'gnd');
+  const powered = (pin: string, rail: string, on: boolean, plusKey = 'psuPlus', minusKey = 'psuMinus') =>
+    (state.power && connected(pin, rail)) || (on && resolvedLead[plusKey] === node(pin) && resolvedLead[minusKey] === 'gnd');
   if (course !== '01') {
     reading.powered = powered('KIT.VCC', RAILS.plus, state.psuOn);
     if (course === '05' || course === '08') {
-      reading.negativePowered = powered('KIT.VEE', RAILS.minus, state.negOn);
+      reading.negativePowered = powered('KIT.VEE', RAILS.minus, state.negOn, 'negMinus', 'negCommon');
     }
   }
 
@@ -355,7 +372,7 @@ export function buildNetwork(input: BenchInput): NormNet {
     add('R', kitNet('VCC'), kitNet('B'), 20000 + state.bias * 100000);
   }
 
-  if (course === '08' && state.chip) {
+  if (course === '08') {
     const chip = chipFor('UQ') ?? chipFor('OA');
     const phase = chip?.phase ?? 'seated';
     const seatOk = reading.powered && reading.negativePowered;
@@ -387,7 +404,8 @@ export function buildNetwork(input: BenchInput): NormNet {
       markChip('UQ', phase, true, null);
       elements.push({ type: 'OA', p: node('KIT.NON'), n: node('KIT.INV'), out: node('KIT.Uo'), vcc, vee, A: 2e4, rin: 2e6, vos: offset * 2e4 });
     } else {
-      markChip('UQ', phase, false, 'chip_missing');
+      // 芯片已压紧入座即视为安装正常；仅因未上电不并入运放模型（ok 与上电状态解耦）。
+      markChip('UQ', phase, true, null);
     }
   }
 

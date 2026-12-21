@@ -172,6 +172,10 @@ export class SceneApp {
       this.publishProbe();
     });
     subscribe('state:changed', () => this.scheduleSolve());
+    subscribe('leads:changed', () => {
+      this.leads.refresh();
+      this.scheduleSolve();
+    });
     // 芯片阶段 / 反馈事件回写 __lab.chip 快照（探针只读，事件驱动刷新）。
     const chipEvents = [
       'chip:phase', 'chip:inspect', 'chip:clamp', 'chip:align', 'chip:seat',

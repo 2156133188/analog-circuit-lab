@@ -212,6 +212,7 @@ export class LeadManager {
     setLeads(this.courseId, [...existing, lead]);
     this.cancelDraft();
     this.rebuild();
+    bus.emit('leads:changed', { courseId: this.courseId });
     bus.emit('state:changed', { scope: 'bench', courseId: this.courseId });
   }
 

@@ -13,6 +13,7 @@ import {
   getLeads,
   getReportValues,
   getChipState,
+  setLeads,
   setReportValue,
   updateBench,
 } from '../state/save';
@@ -56,6 +57,7 @@ interface AutoDemoStepLike {
   title: string;
   narration: string;
   apply: (draft: Record<string, unknown>) => void;
+  leads?: Lead[];
   waitMs?: number;
 }
 
@@ -529,6 +531,10 @@ export class UiController {
     if (this.demoIndex >= steps.length) return;
     const step = steps[this.demoIndex];
     updateBench(this.courseId, (bench) => step.apply(bench as unknown as Record<string, unknown>));
+    if (step.leads) {
+      setLeads(this.courseId, step.leads);
+      bus.emit('leads:changed', { courseId: this.courseId });
+    }
     bus.emit('state:changed', { scope: 'bench', courseId: this.courseId });
     this.demoLastTitle = step.title;
     this.demoLastNarration = step.narration;

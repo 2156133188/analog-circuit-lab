@@ -228,6 +228,10 @@ const spec: CourseSpec = {
         draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: 0, enabled: false } };
         draft.dmm = { mode: 'dcV' };
       },
+      leads: [
+        { id: '09:auto-psu-plus', color: 'red', kind: 'banana-red', a: { device: 'psu', terminal: '+' }, b: { device: 'trainer', terminal: 'J832.66' } },
+        { id: '09:auto-psu-gnd', color: 'black', kind: 'banana-black', a: { device: 'psu', terminal: 'GND' }, b: { device: 'trainer', terminal: 'J865.212' } },
+      ],
       waitMs: 600,
     },
     {
