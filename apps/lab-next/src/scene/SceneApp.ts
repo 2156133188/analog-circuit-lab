@@ -10,7 +10,7 @@ import type { CourseId, DeviceId, Endpoint, Lead, Patch } from '../types';
 import type { Manifest } from '../core/manifest';
 import { bus, type EventMap } from '../core/bus';
 import { logger } from '../core/logger';
-import { loadAnchors, resolveSeat, resolveSlot, type AnchorMap } from './anchors';
+import { loadAnchors, resolveSeat, resolveSlot, convertAnchorPos, type AnchorMap } from './anchors';
 import { CameraRig } from './cameraRig';
 import { buildPlaceholderLab, type PlaceholderLab } from './placeholderLab';
 import type { ChipSpec } from '../types';
@@ -63,6 +63,7 @@ export class SceneApp {
   private hudReadings: HTMLElement;
   private props: PropsData = EMPTY_PROPS;
   private propsGroup = new THREE.Group();
+  private discreteGroups = new Map<string, THREE.Group>();
   private gltfLoader = new GLTFLoader();
   private failedAssets: string[] = [];
   private ready = false;
@@ -114,7 +115,7 @@ export class SceneApp {
     this.hudReadings.id = 'hud-readouts';
     this.hudReadings.dataset.hudRegion = 'readouts';
     this.hudReadings.style.cssText =
-      'position:absolute;right:16px;top:var(--hud-top);width:var(--hud-right-w);min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,15,22,0.90);color:#e8eef2;border-radius:14px;backdrop-filter:blur(12px);font-size:13px;';
+      'position:absolute;right:16px;top:var(--hud-top);width:var(--hud-right-w);min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,15,22,0.94);color:#e8eef2;border-radius:14px;font-size:13px;';
     shell.getMount('hud').appendChild(this.hudReadings);
 
     // 交互装配
@@ -187,7 +188,7 @@ export class SceneApp {
     this.rig.returnSeat();
 
     if (this.manifest.lab.glbPresent) {
-      this.shell.setStatus('正在加载实验室场景模型（lab.glb，约 29.9 MiB）…');
+      this.shell.setStatus('正在加载实验室场景模型（lab.glb，约 19.0 MiB）…');
       try {
         const gltf = await this.gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${this.manifest.lab.glb}`);
         if (this.disposed) return;
@@ -222,17 +223,20 @@ export class SceneApp {
    *  各装配步骤相互独立（allSettled + 单项超时/重试），任一器材失败都不阻塞后续流程与芯片装配。 */
   private async loadProps(): Promise<void> {
     this.props = await loadPropsData();
+    // 器材 GLB 解码期间暂停整帧渲染，避免软件渲染与解码争用（ready 后由 signalReady 恢复循环）。
+    this.renderer.setAnimationLoop(null);
     await Promise.allSettled([
       this.mountTrainer(),
       this.mountInstruments(),
       this.mountLeads(),
+      this.mountDiscrete(),
     ]);
     this.assembleChips();
     this.signalReady();
   }
 
-  /** 单个 GLB 加载：超时（默认 9s）后重试 1 次；仍失败记入 failedAssets，返回 null 由调用方降级。 */
-  private async loadGltf(url: string, label: string, timeoutMs = 9000): Promise<GLTF | null> {
+  /** 单个 GLB 加载：超时（默认 30s）后重试 1 次；仍失败记入 failedAssets，返回 null 由调用方降级。 */
+  private async loadGltf(url: string, label: string, timeoutMs = 30000): Promise<GLTF | null> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const gltf = await Promise.race([
@@ -256,12 +260,47 @@ export class SceneApp {
   }
 
   /**
+   * 散件包（R/C/D/T）装配：GLB 加载后挂入 propsGroup，默认按 props.visibleByDefault 隐藏；
+   * 单个散件失败记入 failedAssets，不阻塞其余器材与 ready。显示/隐藏由 showDiscrete/hideDiscrete 控制。
+   */
+  private async mountDiscrete(): Promise<void> {
+    for (const [id, def] of Object.entries(this.props.discrete ?? {})) {
+      const gltf = await this.loadGltf(propsUrl(def.glb), `discrete-${id}.glb`);
+      if (this.disposed) return;
+      if (!gltf) continue;
+      const group = new THREE.Group();
+      group.name = `discrete-${id}`;
+      const [x, y, z] = convertAnchorPos(def.placement.pos);
+      group.position.set(x, y, z);
+      group.visible = def.visibleByDefault ?? false;
+      group.add(gltf.scene);
+      this.propsGroup.add(group);
+      this.discreteGroups.set(id, group);
+    }
+  }
+
+  /** 散件按需显示（QA / 未来课程调用）；未装配的散件静默忽略。 */
+  public showDiscrete(id: string): void {
+    const group = this.discreteGroups.get(id);
+    if (group) group.visible = true;
+    this.publishProbe();
+  }
+
+  /** 散件按需隐藏。 */
+  public hideDiscrete(id: string): void {
+    const group = this.discreteGroups.get(id);
+    if (group) group.visible = false;
+    this.publishProbe();
+  }
+
+  /**
    * 场景/器材/芯片装配完成：置 __lab.ready 标志并派发 `lab:ready`。
    * ready 语义：仅在 lab.glb 已 settled（成功或降级占位）、props/仪器/引线 allSettled 完成、
    * assembleChips() 已执行之后置 true；加载期间 __lab.phase 保持 'loading'。
    */
   private signalReady(): void {
     this.ready = true;
+    if (!this.renderPaused) this.renderer.setAnimationLoop(this.loop);
     this.shell.setStatus('资源清单完整。');
     this.publishProbe();
     const detail = { chips: this.chips !== null, failed: [...this.failedAssets] };
@@ -304,6 +343,9 @@ export class SceneApp {
       hudReadings: this.readingsSnapshot(this.lastSimOutput),
       simOutput: this.lastSimOutput,
       chip: chipSnap,
+      discrete: Object.fromEntries(
+        [...this.discreteGroups.entries()].map(([id, g]) => [id, { visible: g.visible }]),
+      ),
     };
   }
 
@@ -570,6 +612,21 @@ export class SceneApp {
 
   private bindResize(): void {
     window.addEventListener('resize', this.onResize);
+  }
+
+  private renderPaused = false;
+
+  /** QA/低功耗：暂停或恢复整帧渲染循环（暂停时保留最后一帧，可手动 renderOnce）。 */
+  setRenderPaused(paused: boolean): void {
+    this.renderPaused = paused;
+    if (paused) this.renderer.setAnimationLoop(null);
+    else this.renderer.setAnimationLoop(this.loop);
+  }
+
+  /** 暂停状态下手动渲染一帧（供截图/缩放后重绘；不影响状态机）。 */
+  renderOnce(): void {
+    this.rig.update(0);
+    this.renderer.render(this.scene, this.rig.camera);
   }
 
   private loop = (): void => {

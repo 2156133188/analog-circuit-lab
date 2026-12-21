@@ -175,8 +175,29 @@ async function readSmokeState() {
   });
 }
 
+/** 软件渲染（SwiftShader）下整帧渲染循环会占满 GPU 进程：ready 后暂停循环，截图前手动渲染一帧。 */
+async function freezeRender() {
+  try {
+    await page.evaluate(() => {
+      const app = window.__lab?.app;
+      if (app?.setRenderPaused) app.setRenderPaused(true);
+      app?.renderOnce?.();
+    });
+  } catch {
+    /* 页面已崩时忽略，后续断言会给出明确失败 */
+  }
+}
+
 async function shot(name) {
-  await page.screenshot({ path: path.join(shotDir, name), fullPage: false });
+  // 截图前手动渲染一帧（渲染循环暂停时保留最新画面）；超时放宽到 60s；禁动画/隐藏光标。
+  try { await page.evaluate(() => window.__lab?.app?.renderOnce?.()); } catch { /* 忽略 */ }
+  await page.screenshot({
+    path: path.join(shotDir, name),
+    fullPage: false,
+    timeout: 60000,
+    animations: 'disabled',
+    caret: 'hide',
+  });
 }
 
 // ---- 布局/可读性断言（T5-10）----
@@ -274,9 +295,13 @@ async function layoutCheck(label, vw, vh) {
       const reg = R[key];
       if (!reg.el || !reg.panel) { fail('panel', `${key} 面板根缺失`); return; }
       if (!reg.bg || reg.bg.a < 0.85) {
-        fail('panel', `${key} 底色 alpha=${reg.bg ? reg.bg.a : '无'} < 0.85（${getComputedStyle(reg.panel).backgroundColor}）`);
+        fail('panel', `${key} 底色 alpha=${reg.bg ? reg.bg.a : '无'} < 0.85（${getComputedStyle(reg.panel).backgroundColor}，实底不要求 blur）`);
       }
-      if (!/blur/i.test(reg.backdrop ?? '')) fail('panel', `${key} backdropFilter 未含 blur：${reg.backdrop ?? '无'}`);
+      // 性能守卫：大面积 HUD 面板不得带 backdrop-filter（blur 在 SwiftShader 软件合成下拖慢渲染/截图）。
+      const bf = (reg.backdrop ?? '').trim();
+      if (bf && bf !== 'none') {
+        fail('panel', `${key} 存在大面积 backdrop-filter「${bf}」，软件合成下会拖慢渲染/截图；应为 none + 实底`);
+      }
       for (const sel of fgSelectors) {
         const el = reg.panel.querySelector(sel);
         if (!el) { fail('contrast', `${key} 内 ${sel} 缺失`); continue; }
@@ -291,17 +316,88 @@ async function layoutCheck(label, vw, vh) {
     panelCheck('guide', ['.guide-step__title', '.guide-step__why', '.guide-step__observe']);
     panelCheck('chip', ['.chip-hint__feedback']);
 
+    // readouts 面板同样不得带 backdrop-filter（性能守卫，与 guide/chip 同口径）
+    const readoutsPanel = R.readouts.panel ?? R.readouts.el;
+    if (readoutsPanel) {
+      const rbf = (getComputedStyle(readoutsPanel).backdropFilter ?? '').trim();
+      if (rbf && rbf !== 'none') {
+        fail('panel', `readouts 存在大面积 backdrop-filter「${rbf}」，软件合成下会拖慢渲染/截图；应为 none + 实底`);
+      }
+    }
+
+    // 3.5) guide 自滚动区：内容超出时 overflowY 必须允许滚动，并能滚到底
+    const guidePanel = R.guide.panel;
+    if (guidePanel) {
+      const guideCs = getComputedStyle(guidePanel);
+      const guideScroll = {
+        scrollHeight: guidePanel.scrollHeight,
+        clientHeight: guidePanel.clientHeight,
+        overflowY: guideCs.overflowY,
+        maxScrollTop: 0,
+        reachedBottom: false,
+      };
+      if (guidePanel.scrollHeight > guidePanel.clientHeight + 1) {
+        if (guideCs.overflowY === 'hidden') {
+          fail('scroll', `guide 内容超出 ${guidePanel.scrollHeight - guidePanel.clientHeight}px 但 overflowY=hidden，底部被裁`);
+        } else {
+          guidePanel.scrollTop = guidePanel.scrollHeight;
+          guideScroll.maxScrollTop = guidePanel.scrollTop;
+          const expectedTop = guidePanel.scrollHeight - guidePanel.clientHeight;
+          guideScroll.reachedBottom = Math.abs(guidePanel.scrollTop - expectedTop) <= 1;
+          if (!guideScroll.reachedBottom) {
+            fail('scroll', `guide 滚动到底失败：scrollTop=${guidePanel.scrollTop}，预期 ${expectedTop}`);
+          }
+          guidePanel.scrollTop = 0;
+        }
+      }
+      out.regions.guideScroll = guideScroll;
+    }
+
+    // 3.6) 读数卡每行不横向溢出（行内标签/数值 span 分别校验）
+    const readoutsEl = R.readouts.panel ?? R.readouts.el;
+    if (readoutsEl) {
+      const rows = [...readoutsEl.querySelectorAll('div')];
+      out.regions.readoutsRows = rows.length;
+      rows.forEach((row, idx) => {
+        const rowNo = idx + 1;
+        const rowText = (row.textContent ?? '').trim().slice(0, 24);
+        if (row.scrollWidth > row.clientWidth + 1) {
+          fail('readouts', `读数卡第 ${rowNo} 行横向溢出 scrollWidth=${row.scrollWidth} clientWidth=${row.clientWidth}（文本="${rowText}"）`);
+        }
+        for (const span of row.querySelectorAll('span')) {
+          if (span.scrollWidth > span.clientWidth + 1) {
+            fail('readouts', `读数卡第 ${rowNo} 行标签/数值溢出（文本="${(span.textContent ?? '').trim().slice(0, 24)}"）`);
+          }
+        }
+      });
+    }
+
     // 4) 按钮不换行/不溢出/不重叠；chip 按钮文字完整在 rect 内；#shell-hint 不横向溢出
     const btnCheck = (key) => {
       const reg = R[key];
       if (!reg.el) return;
       const btns = [...(reg.panel ?? reg.el).querySelectorAll('button')];
+      const btnTelemetry = [];
       for (const b of btns) {
         const text = (b.textContent ?? '').trim();
-        if (b.scrollWidth > b.clientWidth + 1) fail('button', `${key} 按钮「${text}」横向溢出 scrollWidth=${b.scrollWidth} clientWidth=${b.clientWidth}`);
+        const bcs = getComputedStyle(b);
+        const rect = b.getBoundingClientRect();
+        btnTelemetry.push({
+          text,
+          chars: text.length,
+          fontSize: bcs.fontSize,
+          whiteSpace: bcs.whiteSpace,
+          w: Math.round(rect.width),
+          h: Math.round(rect.height),
+          scrollW: b.scrollWidth,
+          clientW: b.clientWidth,
+        });
+        if (bcs.whiteSpace !== 'nowrap') fail('button', `${key} 按钮「${text}」未设 nowrap（white-space=${bcs.whiteSpace}），存在换行风险`);
+        if (b.scrollWidth > b.clientWidth + 1) fail('button', `${key} 按钮「${text}」横向溢出 scrollWidth=${b.scrollWidth} clientWidth=${b.clientWidth}（${bcs.fontSize} 字号 / ${text.length} 字）`);
         if (b.scrollHeight > b.clientHeight + 2) fail('button', `${key} 按钮「${text}」纵向溢出 scrollHeight=${b.scrollHeight} clientHeight=${b.clientHeight}`);
-        if (b.getBoundingClientRect().height < 32) fail('button', `${key} 按钮「${text}」高度 ${b.getBoundingClientRect().height}px < 32`);
+        if (rect.height < 32) fail('button', `${key} 按钮「${text}」高度 ${rect.height}px < 32`);
       }
+      out.regions[`${key}Buttons`] = btnTelemetry;
       for (let i = 0; i < btns.length; i += 1) {
         for (let j = i + 1; j < btns.length; j += 1) {
           const a = btns[i].getBoundingClientRect(), c = btns[j].getBoundingClientRect();
@@ -333,6 +429,7 @@ for (const id of COURSES) {
   try {
     await page.goto(`${BASE}/?lab=${id}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
     const ready = await waitReady();
+    await freezeRender();
     const state = await readSmokeState();
     state.courseId = id;
     state.readyMs = Date.now() - t0;
@@ -349,21 +446,28 @@ for (const id of COURSES) {
   }
 }
 
-// 视口矩阵补充：1366×768 打开 ?lab=01 跑一次 layoutCheck（smoke 主体在 1600×1000）
-try {
-  await context.setViewportSize({ width: 1366, height: 768 });
-  await page.goto(`${BASE}/?lab=01`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-  await waitReady();
-  await layoutCheck('course-01-1366', 1366, 768);
-  await context.setViewportSize({ width: 1600, height: 1000 });
-} catch (err) {
-  recordFailure('layout', 'course-01-1366', '1366×768 布局检查抛错', String(err));
+// 视口矩阵补充：1366×768 五课各跑一次 layoutCheck（只做布局断言，不重拍芯片全流程；smoke 主体在 1600×1000）
+// 注意：Playwright 的 BrowserContext 没有 setViewportSize，视口必须走 page.setViewportSize；
+// 每轮 try/finally 复位 1600×1000，单课失败只记 layout failure，不污染/关闭主上下文，后续 smoke/uce/chipFlow 继续。
+for (const id of COURSES) {
+  try {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(`${BASE}/?lab=${id}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await waitReady();
+    await freezeRender();
+    await layoutCheck(`course-${id}-1366`, 1366, 768);
+  } catch (err) {
+    recordFailure('layout', `course-${id}-1366`, '1366×768 布局检查抛错', String(err));
+  } finally {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+  }
 }
 
 // ---- 02 静态工作点 UCE 真值判定（读数必须暴露，否则 fail） ----
 try {
   await page.goto(`${BASE}/?lab=02`, { waitUntil: 'domcontentloaded', timeout: 15000 });
   await waitReady();
+  await freezeRender();
 
   // 轮询 simOutput / hudReadings 非空（进入课程后默认应已求解上电；读数未就绪则等待若干秒）
   const uceDeadline = Date.now() + 15000;
@@ -571,6 +675,7 @@ try {
   await page.goto(`${BASE}/?lab=08`, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const ready08 = await waitReady();
   if (ready08.timedOut) recordFailure('chipFlow', 'course-08', '08 等待 ready/场景加载超时', ready08);
+  await freezeRender();
   await layoutCheck('chipFlow-start', 1600, 1000);
 
   // CHIP-01 查看 · 抬起放大看丝印/缺口/1 脚圆点（tray → inspect）
@@ -663,6 +768,7 @@ try {
   // 重进 08：持久态应可读取（seated/empty 等由上一步实际状态决定，此处只校验句柄与状态可读）
   await page.goto(`${BASE}/?lab=08`, { waitUntil: 'domcontentloaded', timeout: 15000 });
   await waitReady();
+  await freezeRender();
   const persistent = await readChipState();
   if (!persistent.hasController) {
     recordFailure('chipFlow', 'persist-08', '重进 08 后芯片控制器不可读', persistent);
