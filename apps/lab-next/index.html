@@ -109,7 +109,9 @@
       @media (max-height: 800px) {
         :root { --hud-top: 56px; }
         #shell-topbar { height: 48px; }
-        #shell-hint { top: 196px; }
+        /* 1366×768：读数卡 top=56 高约 151–190（09 多一行振荡频率），底约 207–246；
+           原 196px 与读数卡重叠。取 56+220=276，保证与读数卡底留 ≥30px 间距 */
+        #shell-hint { top: calc(var(--hud-top) + 220px); }
       }
     </style>
   </head>
