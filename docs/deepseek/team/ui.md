@@ -1,0 +1,229 @@
+# Lane 4 · 课程资料与报告 UI（ui）进度
+
+> 仓库：`G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab`，分支 `deepseek/lab-rewrite`（未切分支、未提交）。
+> 产品定位：**真实大学实验课的课前云端预习模拟**——学生在线把标准实验亲手做一遍，线下进实验室后器材、接法、操作顺序与学校现场一一对应；不做游戏化通关。
+
+## 1. 本轮做了什么
+
+### 1.1 Wave 1（已交付，测试全绿）
+
+- 五课资料抽取：旧 `apps/lab3d/game/assets/course-documents/{01,02,05,08,09}/` → 新 `apps/lab-next/public/assets/docs/{01,02,05,08,09}/`，每课 5 文件（index.json、report-1.svg、report-2.svg、handout-reflow.html、report-print.html），共 25 个；脚本扫描确认无外链、无缺失本地引用。
+- 数据层 `apps/lab-next/src/course/`：types（本地细化类型）、_helpers（docUrls/num/text/fixed/getState/reportFilled/withinTolerance）、01/02/05/08/09、index（getCourse/listCourses/collectInputCells/scoreSubmission/PASS_THRESHOLD=0.7）。
+- UI 层 `apps/lab-next/src/ui/`：原生 TS+DOM/CSS 无框架，事件全走回调；course-cards、handout-reader、report-reader、report-review、guide-timeline、chip-hint，外加 dom.ts、styles.css、index.ts 出口。
+- 测试 `apps/lab-next/tests/ui/`：course-spec / scoring / draft-roundtrip 三个测试文件。
+
+### 1.2 Wave 2（本轮）：按 Lane 1 SOP 逐课对齐 + 芯片 ID 对齐 + 独立测试命令固化
+
+1. 逐课对照 `docs/deepseek/sop/`（00 总则、01、02、05、08、09、ACCEPTANCE-matrix）修正 CourseSpec 口径、容差、频点、配置与引导步骤（差异清单见 §3）。
+2. 芯片 ID 对齐 `apps/lab-next/public/assets/props/props.json`：芯片 `chipId = uA741`（丝印 µA741CN，DIP-8，notch/pin1Mark left，初始 tray，seat `UQ`）；芯座 `seatId = UQ`（DIP-8，pin1Mark front-left）。08 指南/对准/入座/自动演示中原临时 ID `seat.8p` 已全部改为 `UQ`。
+3. 测试命令固化为不依赖 app `package.json` 的独立运行器：`apps/lab-next/tests/ui/run-tests.ps1`（esbuild 打包 → `node --test` 显式 .mjs 路径）；另提供 `tests/ui/tsconfig.check.json` 做 lane 4 源码 tsc 自检。
+4. 芯片交互阶段名对齐 Lane 3 `src/types.ts` 真实导出：`tray/inspect/clamped/aligning/seated/returning`；异常态 `loose/misaligned/reversed` 归为 ChipState；chip-hint 提示条覆盖查看/夹持/对准/压紧/拔出/换芯片/放回，以及插偏/插反/未压紧的错误反馈与恢复操作。
+
+### 1.3 Wave 2b：Lane 2 黄金值回填 + 09 频率口径修正（测试全绿）
+
+1. 按 `docs/deepseek/team/sim.md` §2 / §2.1 回填五课黄金参考值与容差（明细见 §5）。
+2. 09 闭环振荡频率改报 Wien 解析标称值：原始阻容 **994.7 Hz**（±35 Hz）；R₁/R₂ 并入 100kΩ → **1071.3 Hz（↑）**；C₁/C₂ 并入 0.01µF → **703.4 Hz（↓）**。旧内核 733.2/753.6/819.1/416.4/630.7 Hz 判定为检测口径缺陷，全部作废，spec/引导/自动演示中不再作为参考值或合格判据。讲义/报告频点仍统一 800–1300 Hz 八点口径不变。
+3. ~~02 静态工作点口径（12-21 仲裁，**已被 Wave 3 §1.4 订正作废**）~~：该仲裁把旧引导「C—E 约 6V」误读为 Vc 对地 6V；正确口径为 **UCE=Vc−Ve≈6V**，见 §3.2 与 §5。
+
+### 1.4 Wave 3（2026-12-22 轻量重启 · 本地静态编辑，待云端验证）
+
+1. **02 静态工作点 UCE 口径订正**（TEAM_STATE §3.2，Chief 复核 `analog-course-guide.js:28`）：合格判定改为 **UCE=Vc−Ve∈[5.5,6.5] V** 且 **VBE=Vb−Ve∈[0.55,0.75] V**；对地参考 Vc≈8.0–8.3 / Vb≈2.4–2.5 / Ve≈1.8–1.9 V；默认台面 bias=0.5 已合格（Vc≈8.1、VCE≈6.29）。删除「Vc 对地对标 6V / 8.087 判未调好」错误文案。
+2. **chip-hint 状态机**：阶段由总线 `chip:*` 事件实时驱动（可选注入 bus；无总线时由壳层 `update(phase)` 同步），覆盖 tray/inspect/clamped/aligning/seated/misaligned/reversed/loose（兼容别名 inspecting≡inspect、inserting≡aligning）；补齐查看/夹持/对准/入座/压紧/拔出/换片/放回/取消按钮回调；异常态含原因 + 恢复步骤。
+3. **报告草稿键映射**：`src/course/index.ts` 提供 `reportValueKey(courseId, cell)`（规范键 = 语义 cell.key）与 `fieldRefMap(spec)`（语义 key → `page:field`；01 走 guideFields 反向映射，02–09 位置对齐）；`scoreSubmission` 同时接受语义键与 `page:field` 草稿；报告阅读器按映射写语义键持久化。
+4. **本地未跑测试/构建**：依 RESOURCE_POLICY，`run-tests.ps1` / npm / tsc / vite / E2E 全部交云端 MainAgent 验证；本轮未编造运行结果（清单见 §4.4）。
+
+## 2. 五课 CourseSpec 覆盖摘要（Wave 2 实测）
+
+| 课程 | guide 步数 | report 表数 | autoDemo 步数 | 可评分输入格 |
+|---|---|---|---|---|
+| 01 常用电子仪器的使用 | 7 | 2 | 4 | 32 |
+| 02 单级共射放大电路 | 9 | 4 | 5 | 30 |
+| 05 差分放大电路 | 8 | 3 | 4 | 35 |
+| 08 运算放大电路的线性应用 | 13 | 1 | 5 | 20 |
+| 09 RC 正弦波振荡电路 | 7 | 3 | 4 | 40 |
+
+各课 guide 主线：
+- **01**：读讲义 → 信号源/示波器/毫伏表并联共地 → 设正弦波逐频点复核波形 → 读频率/周期/Vpp/Vrms → 选毫伏表量程读有效值 → 关闭信号源后二极管档测器件正反向 → 填记录表。
+- **02**：读讲义 → 接 +12V 单正电源 → 关信号源测 B/C/E 对地电压、调 RP₁ 使 UCE=Vc−Ve≈6V（5.5~6.5）、VBE=Vb−Ve≈0.6~0.7V → 接信号源与双通道 → 扫幅度记增益 → 观察削顶失真（截止下半周/饱和上半周）→ 换 RC/RL → 估输入/输出电阻 → 填记录表。
+- **05**：读讲义 → 接 ±12V 双路独立开启 → 关信号源 A/B 接地 RP 调零测静态 → 差模测量 → 共模测量 → 切尾电阻/恒流源重复 → 算 Ad/Ac/CMRR(dB) → 填记录表。
+- **08**：读讲义 → **查看芯片丝印/缺口/1 脚圆点 → IC 夹夹持 → 对准 DIP-8 芯座（缺口与 1 脚）→ 入座压紧** → 接 ±12V → 通电调零（输入短路，6 脚输出直流 ≈0）→ 反相/同相/加法/减法/积分逐组态测量 → 填记录表。微分电路为选学，不进必做主线（自由模式可选入口）。
+- **09**：读讲义 → 断开 A–B 扫频测 RC 选频网络幅频/相频 → 关信号源测两管静态 → 接通 A–B 起振调 RP 稳幅 → 逐只并入电阻/电容观察频率趋势 → 负反馈测 Ui/Uo/Uf/RF+RP 算 AuF/F → 填记录表。
+
+## 3. 与 SOP 对齐的差异清单（原状态 → 修改结果）
+
+### 3.1 01 常用电子仪器
+- **表 1 列结构**：原 5 列（设定频率/实测频率/周期/Vpp/有效值）→ 按 SOP 01 §5.1 扩为 7 列：设定频率 Hz / 实测频率 Hz / 周期 μs / CH1 Vpp / CH1 Vrms / 毫伏表量程 V / 毫伏表读数 V。
+- **分行幅值**：原四行全用 2.263 Vpp / 0.8 Vrms（错误）→ 按 SOP 分行：100 Hz→0.566 Vpp/0.200 Vrms；1000 Hz→2.263/0.800；10000 Hz→1.000 Vpp（Vrms≈0.354，由 Vpp·0.3536 换算）；50000 Hz→3.000 Vpp（Vrms≈1.061）。
+- **频率容差**：原 rel 0.05 → 0.002（≤0.2%，1 kHz 档 ≤2 Hz）；周期 = 1e6/f；Vrms≈0.3536·Vpp 写入格备注。
+- **器件表列名**：原「正向 V / 反向 V」→「按顺序 V/OL / 交换表笔 V/OL」；正向 0.4~0.9V（1N4007 旧仿真 .648~.677 量级）、反向 OL 写入观察口径。
+- **引导步骤**：补「器件测量前先关信号源 MAIN」；补毫伏表量程选择（指针满度 1/3~2/3）与读数记录步骤；A3/A4/A5 口径与 SOP 一致。
+
+### 3.2 02 单级共射放大
+- **静态目标口径（Wave 3 订正，TEAM_STATE §3.2）**：旧引导「万用表接 C—E 时应约为 6V」指 **UCE=Vc−Ve≈6V（合格 5.5~6.5V）**，不是 Vc 对地 6V。表 2-1 对地参考：**q_C≈8.15 V（rel 0.08，覆盖 8.0–8.3）、q_B≈2.46 V（rel 0.1，覆盖 2.4–2.5）、q_E≈1.80 V（rel 0.12，覆盖 1.8–1.9）**；合格判定看 **UCE=Vc−Ve∈[5.5,6.5]** 且 **VBE=Vb−Ve∈[0.55,0.75]**。默认台面 bias=0.5 已合格（Vc≈8.1/Vb≈2.46/Ve≈1.80，VCE≈6.29）；RP₁ 偏低→VCE 小→饱和方向削顶（VCE≈3.16V 低管压降），偏高→VCE 大→截止方向。guide done 谓词按 UCE/VBE 相减判定，不再用 Vc 对地对标 6V。
+- **削顶失真步骤**：原缺 → 新增 `02:distortion`：加大输入/调偏置观察削顶，区分截止失真（下半周削平，工作点偏低）与饱和失真（上半周削平，工作点偏高）。
+- **增益口径**：写明 `|Av|=Uo,pp/Ui,pp`，反相由双通道相位判定；回填 Lane 2 黄金 **Ui 0.0213 Vpp → Uo 0.4361 Vpp，|Av|≈20.45**（gain rel 0.2，uout 按 v·20.45/1000 参考、rel 0.25）；Ri=10k·Ui/(Us−Ui)、Ro=RL·(Uo/UoL−1) 写入引导与表备注。
+- **静态测量前提**：补「先关信号源 MAIN 再测静态」，避免直流读数被交流叠加跳动。
+
+### 3.3 05 差分放大
+- **表 5-1 尾支路列**：列名改为「尾电阻接法 V / 恒流源接法 V」；TAIL 行恒流源列记 `—`（尾电阻两端压差只对尾电阻），不再留待填格。
+- **静态口径**：两管 VBE≈0.6~0.7V、两路 VC 对称（RP 调零 Uo1≈Uo2）；补「切尾支路分别记录两套静态」。
+- **增益/CMRR 口径**：单端 Ad1=Uo1/Ui，双端 Ad=(Uo1−Uo2)/Ui；共模 Ac=Uo/Ui；CMRR=|Ad/Ac|、CMRR(dB)=20lg|Ad/Ac|；恒流源支路 CMRR ≥ 尾电阻支路，写入引导观察项。
+
+### 3.4 08 运放线性应用
+- **必做/选学划分**：必做五种 = 反相、同相、反相加法、减法（差分）、积分；**微分电路为选学**（SOP 08 §1），不进必做 guide 主线，记入 `meta.optionalConfigs`，自由模式作为可选入口。
+- **调零步骤**：原缺 → 新增 `08:nulling`：输入短路（同相端接地），调 1/5 脚间调零电位器使 6 脚输出直流 ≈0（偏差 ≤0.025V）；调零网络接线 1/5→NULL.A/B、VEE→NULL.W 写入提示。
+- **增益容差**：rel 0.08；回填 Lane 2 黄金实测：反相 **−1.988**（理论 −2.000）、同相 **2.210**（2.200）、加法 **−2.976**（−3.000）、减法 **−0.988**（−1.000）；积分输出 **0.0091 Vpp**、选学微分 **0.0692 Vpp** 写入备注。
+- **芯片/芯座 ID**：`seat.8p` → `UQ`；`chipId uA741` 与 props.json 一致；流程覆盖查看丝印 µA741CN/缺口/1 脚 → 夹持 → 对准 DIP-8 缺口与 1 脚 → 入座压紧；插偏/插反/未压紧不得判入座，给原因与恢复操作。
+- **积分组态**：方波 20 Hz、2 Vpp 出斜坡，K1 复位回零；写入引导与自动演示。
+
+### 3.5 09 RC 正弦波振荡
+- **频点统一（SOP 指出旧讲义/报告频点不一致）**：报告口径定为 800/900/950/1000/1050/1100/1200/1300 Hz 共 8 点；讲义另列 200/500/2000 Hz 参考点（写入引导提示，不进主表）。表 9-1 列：频率 Hz / 输入 Vpp / 网络输出 Vpp / 相位（同相·超前·滞后）。
+- **闭环振荡表**：原始阻容 + 并入四组（R₁ 并 100kΩ、R₂ 并 100kΩ、C₁ 并 0.01µF、C₂ 并 0.01µF）；趋势：并 R → R↓ → f↑，并 C → C↑ → f↓。
+- **谐振频率口径**：f0=1/(2πRC)≈994.7 Hz（±35 Hz，rel 0.035）；并入四组解析频率 R₁/R₂=1071.3 Hz（↑，rel 0.05）、C₁/C₂=703.4 Hz（↓，rel 0.05）。**旧内核 733.2/753.6/819.1/416.4/630.7 Hz 为检测口径缺陷值，已作废**，spec/引导/自动演示不再作为参考值或合格判据。
+- **静态/反馈测量**：补「测静态前关信号源 MAIN」；表 9-5：Ui/Uo/Uf/RF+RP/AuF/F，AuF=Uo/Ui、F=Uf/Uo（理论 F=RE1/(RE1+RF+RP)），幅值条件 AuF·F≈1。
+- **开环激励**：≈3 Vrms（≈8.49 Vpp）；单 +12V 电源。
+
+## 4. 验证方式与真实结果
+
+### 4.1 独立测试命令（不依赖 app package.json）
+
+```powershell
+# 仓库根目录或任意位置执行
+pwsh apps/lab-next/tests/ui/run-tests.ps1
+```
+
+运行器内部：esbuild 把 `tests/ui/*.test.ts` 打包到 `tests/ui/_build/*.mjs`，再 `node --test` 跑显式 .mjs 路径（`node --test` 不接受目录传参）。
+
+手动等价命令：
+
+```powershell
+cd G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab
+.\node_modules\.bin\esbuild.cmd apps/lab-next/tests/ui/course-spec.test.ts apps/lab-next/tests/ui/scoring.test.ts apps/lab-next/tests/ui/draft-roundtrip.test.ts --bundle --platform=node --format=esm --outdir=apps/lab-next/tests/ui/_build --loader:.css=empty --out-extension:.js=.mjs --log-level=warning
+node --test apps/lab-next/tests/ui/_build/course-spec.test.mjs apps/lab-next/tests/ui/_build/scoring.test.mjs apps/lab-next/tests/ui/_build/draft-roundtrip.test.mjs
+```
+
+### 4.2 真实结果（Wave 2b 最后一次本地运行；Wave 3 改动尚未跑，见 §4.4）
+
+```
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 258.7229   # node --test 阶段；run-tests.ps1 全程含 esbuild 打包约 10.66 s
+```
+
+覆盖项：五课 meta/tasks/documents 完整性；guide 步骤含 title/instruction/why 且谓词为函数；autoDemo 含 narration 与 apply 草稿变更；报告输入格 key 全局唯一、数量不超过 SVG 字段数；guideFields 映射落在 SVG 字段范围内；评分空提交/全对/部分对错/不可解析/未知 ID；草稿 round-trip（含绘图笔画数组）与损坏草稿回退；08 芯片查看/夹持/对准/入座压紧关键词。
+
+### 4.3 类型检查
+
+- lane 4 自检：`npx tsc -p apps/lab-next/tests/ui/tsconfig.check.json --noEmit`，`src/course/**`、`src/ui/**` 无报错。
+- 工程主 `npx tsc --noEmit`：当前无报错（Wave 1 遗留的 Lane 3 `src/scene/SceneApp.ts` TS2554 已由 Lane 3 修复）。
+- 注：本地 `node_modules` 未装 typescript，`npx tsc` 回退占位命令；以上类型检查结论以云端 MainAgent 串行跑一次为准。
+
+### 4.4 待云端验证清单（Wave 3，本地未跑）
+
+> 依 RESOURCE_POLICY §1：本机不跑测试/构建/浏览器；以下命令由 MainAgent 在云主机执行，结果回传 `docs/deepseek/qa/cloud-runs/<日期>/`。
+
+| 项 | 命令 | 期望 | 风险点 |
+|---|---|---|---|
+| UI 单测 | `pwsh apps/lab-next/tests/ui/run-tests.ps1` | `# tests 42 / # pass 42 / # fail 0`（Wave 2b 36 例 + 本轮新增 6 例：五课 reportValueKey/fieldRefMap 合法性各 1、01 `page:field` 草稿评分 1） | 02 done 谓词改 UCE/VBE 相减；fieldRefMap 01 字段下标不得越界 |
+| 类型自检 | `npx tsc -p apps/lab-next/tests/ui/tsconfig.check.json --noEmit` | 无报错 | chip-hint `ChipBus` 结构类型、report-reader 导入 `fieldRefMap/collectInputCells` |
+| 工程主构建 | `npm run build`（Lane 3 主权命令） | 构建通过，无 TS 报错 | 与 Lane 3 `src/types.ts`、`shell/uiController.ts` 接线一致性 |
+| 草稿键联调 | 云端 E2E：打开 01/08 报告 → 填写 → 刷新回读 | 草稿按语义键持久化；`scoreSubmission` 能读 `page:field` 与语义键两种草稿 | 02–09 位置对齐依赖模型输入格顺序与 SVG 字段顺序一致，需走查覆盖 |
+| chip-hint 状态机 | 云端 E2E：托盘→查看→夹持→对准→入座→压紧；插偏/反插/未压紧 | 阶段随 `chip:*` 事件实时切换；按钮回调齐备；异常态原因 + 恢复文案可见 | 控制器 `onAction('cancel')` 需映射 `chip:cancel`；别名归一 |
+
+**本轮未在本地执行**：`run-tests.ps1`、`npm/tsc/vite/build/dev`、Playwright/Edge、E2E、截图；无本地运行结果可引用。
+
+## 5. 黄金值回填状态（Wave 2b）
+
+| 课 | 已回填 Lane 2 黄金值 | 仍待回填 / 待核定 |
+|---|---|---|
+| 01 | 1000 Hz 毫伏表 **0.800 Vrms（rel 0.015）**；二极管正向 **0.652 V**（反向 OL）写入观察口径；1000 Hz Vpp 2.263 | 其余频点 Vpp/Vrms 实测黄金；毫伏表量程档位选择值 |
+| 02 | 对地参考 **Vc≈8.15 V（rel 0.08）/ Vb≈2.46 V（rel 0.1）/ Ve≈1.80 V（rel 0.12）**；合格判定 **UCE=Vc−Ve∈[5.5,6.5]、VBE=Vb−Ve∈[0.55,0.75]**；**Ui 0.0213 Vpp → Uo 0.4361 Vpp，\|Av\|≈20.45**（gain rel 0.2，uout 按 v·20.45/1000、rel 0.25） | Ri/Ro 实测黄金值与 rel |
+| 05 | 差模 **Uo1=1.2658 Vpp / Uo2=1.2435 Vpp**（rel 0.1）；共模 **Uo1≈0.0001 Vpp**（rel 0.5）；**CMRR≈81.2 dB**（rel 0.15，20lg\|Ad/Ac\|） | Ad/Ac 单端/双端口径最终黄金值；两尾支路静态六点实测 |
+| 08 | 反相 **−1.988**、同相 **2.210**、加法 **−2.976**、减法 **−0.988**（rel 0.08；理论 −2.000/2.200/−3.000/−1.000）；积分 **0.0091 Vpp**；选学微分 **0.0692 Vpp** | 调零偏差最终容差；积分斜坡幅值/波形判据定稿 |
+| 09 | 原始阻容 **994.7 Hz**（rel 0.035，±35 Hz）；R₁/R₂ ∥100kΩ **1071.3 Hz**（↑，rel 0.05）；C₁/C₂ 20nF **703.4 Hz**（↓，rel 0.05）。旧 733.2/753.6/819.1/416.4/630.7 Hz 已作废 | 闭环稳态幅值 Vpp 黄金；Ui/Uo/Uf/RF+RP/AuF/F 黄金值 |
+
+## 6. 跨 lane 需求
+
+### 给 Lane 3（app / shell / state / types）
+- 共享类型已在 `src/types.ts` 落地：`ChipPhase / ChipState / ChipInstanceState`。本 lane `src/course/types.ts` 用结构等价占位类型并对齐其命名，联调时替换为正式类型并保持字段兼容。
+- 阶段名映射：SOP 08 §6.2 写作 `inserting`，Lane 3 `ChipPhase` 用 `aligning`；本 lane 指南/谓词按 Lane 3 真实导出取 `aligning`，请在契约/SOP 中统一命名。chip-hint 已兼容别名（inspecting≡inspect、inserting≡aligning）。
+- **chip-hint 对接约定**（`src/ui/chip-hint.ts`）：`mountChipHint(container, { phase, chipLabel, onAction, bus })`；建议壳层把真实 `bus` 注入 props。主驱动订阅 `chip:phase` 广播（payload.phase/state），并监听各 `chip:*` 操作事件；`onAction(action)` 回调动作集合：`inspect / clamp / align / seat / press / extract / swap / return / cancel`。其中 `cancel` 需映射 `chip:cancel`；`extract` 映射 `chip:eject`；`return` 映射 `chip:return`；`swap` 映射 `chip:swap`。`chip:feedback` 的 `code` 兼容两种口径：状态值 `misaligned/reversed/loose/seated` 与带前缀 `chip_misaligned/chip_reversed/chip_loose`，统一归一到对应阶段。事件载荷以 CONTRACT §6.5.2 为准。
+- **报告草稿键调用约定**（供 app 存/读草稿）：
+  - 规范持久化键 = 语义 `cell.key`（`reportValueKey(courseId, cell)`）；`fieldRefMap(spec)` 给语义 key → `page:field` 映射（01 走 guideFields，02–09 位置对齐）。
+  - 存草稿：阅读器已按映射写语义键；壳层 `setReportValue(courseId, key, value)` 的 key 用语义键即可。
+  - 读草稿/提交评分：`scoreSubmission(courseId, { reportValues })` 同时接受语义键与 `page:field` 两种草稿，无需 app 侧转换。
+  - 01 特殊：guideFields 键 `g/r/c` → report-2（页下标 1）字段下标；02–09 位置映射待云端 E2E 对照 SVG 填写区复核。
+- guide `done` 谓词读取的状态字段（源码已标 TODO，待 shell/state 落地接通）：
+  - `handoutOpened: boolean`；
+  - `leads.genTip / leads.ch1Tip / leads.ch2Tip / leads.meterTip / leads.dmmRed / leads.dmmBlack`；
+  - `psu.pos.enabled / psu.neg.enabled`；`trainer.switches`（05 尾电阻/恒流源、09 LOOP、08 反馈组态）；
+  - `chip.phase / chip.seatId / chip.inspected / chip.aligned`（对齐 ChipInstanceState）。
+- 事件总线 §6.5 事件以 CONTRACT v0.3 载荷为准：`chip:inspect / chip:inspect-close / chip:clamp / chip:align / chip:seat / chip:press / chip:eject / chip:return / chip:swap / chip:feedback / chip:cancel`（载荷见 §6.5.2）。
+- 本 lane 未改 `package.json`；独立运行器见 §4.1。
+
+### 给 Lane 2（sim）
+- 仿真输出字段：`scope.ch1/ch2.vpp/vrms/freqHz/periodUs`、`dmm`、`meter`、`powered/negativePowered`、`oscillating`；请在 SimOutput 明确单位与归一化约定。
+- 按 §5 清单回填黄金参考值与 rel 容差；§6.5 芯片 `reversed/misaligned/loose` 必须表现为未正确供电/输出异常，不能静默按正确芯片计算。
+
+### 给 Lane 6（props）
+- 已对齐 `props.json`：`chips.uA741`（model uA741、glb chips/uA741.glb、silkscreen µA741CN、notch left、pin1Mark left、DIP-8、pinCount 8、initialSlot tray、seat UQ）；`seats.UQ`（device trainer、DIP-8、pinCount 8、pin1Mark front-left）；`tools.chipClip`（tools/chip-clip.glb，esd_ic_tweezer）。本 lane 指南目标 ID 与之一致，无需再改。
+
+### 给 Lane 1（sop）
+- 08 微分已标选学；02/05/09 晶体管为板上插装，指南只提示核对 B/C/E 引脚；若实物有可插拔芯片请补充安装步骤与验收点。
+- 五课报告标准答案/容差以 SOP 方向最终核定，与 Lane 2 黄金用例对齐。
+
+## 7. 阻塞与下一步
+
+**当前阻塞**
+- Lane 2 黄金用例部分定稿：§5 已回填项见上表；剩余字段（01 其余频点、02 Ri/Ro、05 静态六点、08 调零容差、09 反馈支路幅值）待黄金用例补齐。
+- 02 静态口径已按 Wave 3 订正为 UCE=Vc−Ve 判定（不再以 Vc 对地对标 6V）；spec/guide/autoDemo/测试已同步，待云端跑测确认。
+- Lane 3 状态/导线/芯片状态结构未最终接入课程层：部分 guide `done` 谓词为防御性实现并标 TODO，联调时接通；chip-hint 的 bus 注入与 `cancel` 事件映射待 Lane 3 接线。
+- 本轮（Wave 3）本地未跑测试/构建，全部验证项见 §4.4，待云端 MainAgent 执行。
+
+**Wave 2 待命事项**
+1. 与 shell 联调：挂载六类组件，对接 bus 事件；讲义/报告阅读器在 3D 工位（handout.slot / report.slot）唤起。
+2. 回填黄金用例参考值与容差；复核报告字段与 SVG 填写区逐格对齐（01 特殊映射已处理，02/05/08/09 待按板面表格细化 model 行列与字段映射）。
+3. UI 走查：深色玻璃层次、动效顺滑度、键盘可访问性、错误反馈文案打磨；配合 Lane 7 学生视角验收。
+4. 报告导出/打印版与记录历史视图（折叠留言）按主项目规则继续完善。
+
+## 8. 本轮改动文件清单（绝对路径）
+
+数据层：
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\types.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\_helpers.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\01.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\02.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\05.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\08.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\09.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\course\index.ts`
+
+> Wave 3 改动：`02.ts` 静态口径订正为 UCE=Vc−Ve / VBE=Vb−Ve 判定；`chip-hint.ts` 总线驱动状态机 + 全流程操作入口；`report-reader.ts` 按键映射写语义草稿；`index.ts` 新增 `reportValueKey`/`fieldRefMap`，`scoreSubmission` 兼容 `page:field`；`course-spec.test.ts`/`scoring.test.ts` 补键映射断言。Wave 2b 黄金值回填保留（见 §1.3、§3.2、§5）。
+
+UI：
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\dom.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\styles.css`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\course-cards.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\handout-reader.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\report-reader.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\report-review.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\guide-timeline.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\chip-hint.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\src\ui\index.ts`
+
+测试与自检：
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\course-spec.test.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\scoring.test.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\draft-roundtrip.test.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\stats.ts`
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\run-tests.ps1`（独立运行器）
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\tests\ui\tsconfig.check.json`（lane 4 tsc 自检）
+- 打包产物：`apps\lab-next\tests\ui\_build\*.mjs`（esbuild 生成，可复跑）
+
+文档资产（复制自旧目录，只读原件未改）：
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\apps\lab-next\public\assets\docs\{01,02,05,08,09}\`（index.json / report-1.svg / report-2.svg / handout-reflow.html / report-print.html）

@@ -1,0 +1,107 @@
+# 团队状态看板（TEAM_STATE.md）
+
+> 维护者：Chief（总组织者 `o_000oiwQChBT`）· 最后更新：2026-12-22（轻量重启 · Wave 3）
+> 仓库：`G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab` · 分支：`deepseek/lab-rewrite`（工作树，未提交）
+> **运行模式：轻量本地 + 云端验证**（见 `docs/deepseek/team/RESOURCE_POLICY.md`，强制）。
+
+## 0. 当前运行模式（2026-12-22 轻量重启 · v2：本地显卡解禁，受控重启 Blender）
+
+> **以 `docs/deepseek/team/RESOURCE_POLICY.md` §6 v2 为准**（MainAgent 2026-12-22 00:15 落盘）。摘要：
+> - 用户已停掉其他本地大任务，整机 16G + RTX 2080S 8GB 专供本项目；**本地显卡解禁，Blender 受控重启**；云端继续承担轻量验证（单测/构建/E2E，MainAgent 统一单并发）。
+> - **资源看门狗已上线**：`tools/resource-guard.ps1 -Watch -KillOnBreach -IntervalSec 10` 每 10 秒写 `docs/deepseek/team/resource-log.csv`；当前基线（00:14 日志）：**可用内存 ≈8.5 GB、CPU 11–48%、Blender 0 个、GPU 显存 ≈567 MB / 8 GB、温度 41°C、preflight PASS**。
+> - **Blender 纪律（Lane 5/6）**：启动前必须先 `pwsh -NoProfile -ExecutionPolicy Bypass -File tools/resource-guard.ps1 -Preflight`（可用内存 ≥4GB 且无 blender.exe 才放行）；统一 `-t 4`；**同一时刻只允许 1 个 Blender 进程**（Lane 5 优先，Lane 6 串行排队）；先 1280×720 预览再一次一个 1920×1080 机位（主视角 2560×1440 单独最后跑），禁止一次进程连渲多机位；禁止逐实例 join 合并与渲染同跑；内存 <1.2GB 或 Blender 工作集 >7GB 看门狗强制结束 blender.exe；日志出现 `STOPPED-blender-guard` 停止重试并立即报告。
+> - **其他 lane**：本地只做轻量编辑/文档；**严禁** 本地 Playwright/Edge 自动化、全量构建、并行 npm；Lane 1/2/3/4 继续 Wave 3 修复（chipFlow、02 口径、worker 容错等），Lane 7 只写云端验证包与测试代码。
+
+### 0.1 Lane 激活状态
+
+| Lane | 状态 | 本轮允许 |
+|---|---|---|
+| Chief | ✅ 激活 | 调度、契约/看板维护、集成评审；不在本机跑构建/浏览器 |
+| 1 `sop` | ✅ 完成（Wave 3） | 02 UCE 口径、阶段枚举、失真相位已订正（sop.md） |
+| 2 `sim` | ✅ 完成（Wave 3，待云端复验） | 02 bias 扫描表、UCE 断言、Worker `{type:'module'}` + onerror/超时回退、ChipInstance 对齐（sim.md） |
+| 3 `app` | ✅ 完成（Wave 3，含 Chief 复核后 D9 递归修复，待云端复验） | D1–D8 + `emitOwn` 重入守卫（chip.ts 总线命令订阅自触发递归 P0）、uiController `cancel` 分支（app.md / CONTRACT v0.4.1） |
+| 4 `ui` | ✅ 完成（Wave 3，待云端复验） | 02 新口径、chip-hint 总线状态机+全流程入口、reportValueKey 映射、反馈码双口径兼容（ui.md） |
+| 5 `scene` | ✅ **Wave 2 收尾完成，Blender 已释放** | 重渲 4 张：bench_closeup / scope_closeup / fp_main_1080 / fp_main（2560×1440）均 1080p+/模电板书；峰值 Blender 工作集≈2.5GB、GPU 1.67GB、无 WARN/STOPPED；`public/assets/lab` 与 `art/lab` 已同步（lab.glb 30,135,844 字节、textures 13 张、anchors 12） |
+| 6 `props` | ✅ **Wave 3 A/B/C 完成，Blender 已释放** | A 芯片夹精修（chip-clip.glb 47,840 字节，ESD 暗红握把+防滑筋条+弹簧铰链，预览 1280×720）；B DMM 补 RANGE/Hz 按钮（controls 5、terminals 2）；C 香蕉线蓝/灰/黄（克隆红/黑改护套色，3 GLB 各 32 节点）；校验 missing=0/extra=0，leads 12→15、glb.files 33→36；峰值 Blender 工作集≈166MB、GPU≈588MB、42–44°C；D/E 待排期 |
+| 7 `qa` | ✅ 完成（Wave 3） | `CLOUD_VERIFY.md`、`run-tests.mjs`、`run-e2e.mjs`、CHIP-01…12 规格、ISSUES 27 条（L7-027 新增，L7-019…023 fixing，L7-024/017/026 pending-cloud） |
+
+## 1. 团队清单（子代理 agent_id）
+
+| Lane | 角色 | agent_id | 写权限 | 进度文件 |
+|---|---|---|---|---|
+| Chief | 总组织者/总工程师 | `o_000oiwQChBT` | `docs/deepseek/team/TEAM_STATE.md`、`RESOURCE_POLICY.md`；CONTRACT 共管（仅 Lane 3 写） | 本文件 |
+| 1 | 流程标准总控 `sop` | `s_000oiw2GBhX` | `docs/deepseek/sop/**`、`docs/deepseek/team/sop.md` | `sop.md` |
+| 2 | 仿真内核 `sim` | `s_000oiw2Gz87` | `apps/lab-next/src/sim/**`、`apps/lab-next/tests/sim/**`、`docs/deepseek/team/sim.md` | `sim.md` |
+| 3 | 应用骨架与 3D 交互 `app` | `s_000oiw2GDY7` | `apps/lab-next/package.json`、配置、`index.html`、`src/main.ts`、`src/types.ts`、`src/core/**`、`src/scene/**`、`src/interaction/**`、`src/state/**`、`src/shell/**`、`public/assets/manifest.json`、`CONTRACT.md`、`app.md` | `app.md` |
+| 4 | 课程资料与报告 UI `ui` | `s_000oiw2G26j` | `apps/lab-next/src/course/**`、`src/ui/**`、`public/assets/docs/**`、`tests/ui/**`、`docs/deepseek/team/ui.md` | `ui.md` |
+| 5 | 真实实验室场景 `scene` | `s_000oiw2Gq5F` | （暂停）`lab-blender/**`、`art/lab/**`、`public/assets/lab/**` | `scene.md` |
+| 6 | 器材资产接入 `props` | `s_000oiw2Gfoc` | （仅文档/清单）`art/props/**`、`public/assets/props/**` 文档、`props.md` | `props.md` |
+| 7 | 独立验收 / RSI `qa` | `s_000oiw2GUnJ` | `docs/deepseek/qa/**`、`docs/deepseek/RSI/**`、`tools/**`、`scripts/**`、`apps/lab-next/tests/e2e/**`、`qa.md` | `qa.md` |
+
+## 2. 硬规则（全员适用）
+
+- 只写自己 lane 目录；旧目录 `apps/lab3d/`、`apps/lab2d/`、`model-source/`、`docs/` 原文件只读，不改不删不移动；不碰 `main`。
+- 不执行 `git add/commit/push`、不切分支、不 `git reset/clean/checkout`；不派生子代理。
+- **不编造验证结果**：本地只做静态核对；运行结果以云端真实日志为准，未跑的写「待云端验证」。
+- 每完成一个小里程碑更新 `docs/deepseek/team/<lane>.md`（做了什么、改了哪些文件、怎么验证/待云端验证清单、阻塞、跨 lane 需求）；Chief 更新本文件。
+- 产品定位不变：真实大学实验课**课前云端预习模拟**，非游戏化通关；画质/交互不因性能砍功能；芯片取放/查看/夹持/入座硬需求见 `CONTRACT.md` §6.5。
+
+## 3. Wave 3 任务（2026-12-22 轻量重启，按优先级）
+
+### 3.1 已知阻塞与根因（来自 QA `ISSUES.md` L7-019…L7-026 与 Lane 3 报告）
+
+| 编号 | 问题 | 根因定位 | 归属 |
+|---|---|---|---|
+| D1 | L7-019 构建阻断：`TS2564`（`SceneApp.ts:43` `props` 未初始化）+ `TS2345`（`SceneApp.ts:233` `chips` 缺 `state`/`rotationDeg`，`types.ts:187-194` vs `sim/types.ts:65-77` vs `simClient.ts:93-112` 三处漂移） | 类型未收口 | Lane 3 + Lane 2 |
+| D2 | L7-020 Worker 在 dev 下以经典脚本加载报 `SyntaxError: Cannot use import statement outside a module`；求解挂起且不回退同步（`src/sim/client.ts:30-62` 未带 `{type:'module'}`、无失败回退） | sim client + app 接入 | Lane 2 + Lane 3 |
+| D3 | L7-021 `trainer.glb` 为 meshopt 压缩但未 `setMeshoptDecoder`，加载失败回退占位板；`afg.glb` 间歇 `Failed to fetch` | app 加载器缺解码器/容错 | Lane 3（Lane 6 文档注明压缩格式） |
+| D4 | L7-022 芯片控制器未装配：`app.chips` 9s 后 undefined；`loadProps()` 串行 `await mountTrainer()`（失败提前 return）→ 串行 5 个仪器 → `assembleChips()` 永不到达（`SceneApp.ts:165-181,255-296`） | 装载编排不独立 | Lane 3 |
+| D5 | L7-023 chip-hint 只读持久态 `getChipState(UQ)`，`inspect/clamp/aligning` 内存阶段不同步；缺夹持/入座/压紧按钮（`ui/chip-hint.ts:22-45,97-106`、`shell/uiController.ts:294-319`） | 状态未走总线/入口缺失 | Lane 4 + Lane 3 |
+| D6 | L7-017/L7-026 无 ready 事件/课程直达句柄（`?lab=08` 固定延时不可靠）；29.9MB lab.glb 加载慢、偶发 `Failed to fetch` | 需要 ready 标志 + 重试 | Lane 3（Lane 5 体积优化待放行） |
+| D7 | 实验 02 静态工作点口径冲突 | **根因已查明**：旧引导 `analog-course-guide.js:28` 写「万用表接 C—E 时应约为 6 V」，即 **UCE = Vc − Ve ≈ 6 V**（5.5–6.5V），不是 Vc 对地 6V；SOP 误写为「Vc=6.0±0.5V」；sim 默认 bias=0.5 实测 Vc=8.096/Vb=2.464/Ve=1.803 → **Vce=6.293 V 符合 ≈6V 标准**，bias≈0.24 时 Vce=3.16V 属低管压降（饱和方向，摆幅小） | Lane 1 + Lane 2 + Lane 4 统一订正（见 §3.2） |
+| D8 | Lane 3 待办：CONTRACT v0.4 合并（去重 §6.5/别名/故障码/单位约定）、`leads/*.glb` 接入替换 TubeGeometry、02/05/09 芯座位号对齐 `props.json seats`、报告草稿键与评分 cell.key 映射、sim 改静态 import 让 Vite 分包 worker | 联调收尾 | Lane 3（键映射与 Lane 4 对齐） |
+| D9 | L7-024 `render_fp_main.png` 黑板仍是数电内容（旧渲染图残留；新工程/新机位成片已是模电「单级共射放大电路」） | 旧图未重渲 | Lane 5（暂停中，待 Blender 放行后重渲/替换；暂归档旧图） |
+
+### 3.2 实验 02 静态工作点统一口径（Chief 订正 12-21 的错误仲裁）
+
+- **标准操作目标**：调 RP₁ 使 **UCE = V_C − V_E ≈ 6.0 V（合格区间 5.5–6.5 V）**；对应实测对地电压参考 **Vc ≈ 8.0–8.3 V、Vb ≈ 2.4–2.5 V、Ve ≈ 1.8–1.9 V、VBE ≈ 0.6–0.7 V**。
+- 默认台面 bias=0.5：Vc=8.096 V、Vb≈2.464 V、Ve≈1.803 V、VCE≈6.293 V → **落在标准区间内**（不是「未调好」，12-21 仲裁作废）。
+- 调 RP₁ 偏低（bias≈0.24）：Vc≈5.956 V、Ve≈2.792 V → VCE≈3.16 V，管压降过小、易饱和/削顶；调 RP₁ 过高 → VCE 增大、易截止削顶。学生需观察 B/C/E 对地电压自行判断 VCE=Vc−Ve 是否在 6.0±0.5 V。
+- 记录表 2-1 仍记 B/C/E 对地电压；合格判定由 **VCE = q_C − q_E ∈ [5.5, 6.5] V** 且 `q_B − q_E ∈ [0.55, 0.75] V`；不要用 Vc 对地直接对标 6V。
+
+### 3.3 各 lane 本轮任务
+
+- **Lane 1 `sop`**：订正 `02-单级共射放大.md` 与 `ACCEPTANCE-matrix.md` 的 02 静态工作点目标/区间/观察要点（UCE 口径），在 `AUDIT-codex-flows.md` 记录「12-21 误读 C—E 为 Vc 对地」的修正说明；核对 08 SOP 芯片阶段命名统一为 Lane 3 规范（`tray|inspect|clamped|aligning|seated|misaligned|reversed|loose`）。纯文档。
+- **Lane 2 `sim`**：① 02 偏置：从网络模型给出 bias 扫描（0.2/0.24/0.3/0.4/0.5/0.6/0.7/0.8）的 Vb/Vc/Ve/VCE 与状态（正常/饱和/截止）静态推导表（读代码推导，不跑重命令；必要时只允许单文件轻量 node 计算并在 sim.md 记命令与输出），确认默认 bias=0.5 对应 VCE≈6.29V 为标准；在 `tests/sim` 增加 02 UCE 断言（待云端跑）。② L7-020：`client.ts` Worker 加 `{type:'module'}`、`onerror`/超时回退同步 `solveCourse`。③ L7-019：`sim/types.ts` 的 ChipInstance 类型与 app `types.ts` 对齐（`state/rotationDeg` 兼容），提供 `adaptInput` 归一（`inspecting≡inspect`、`inserting≡aligning`）。④ 更新 sim.md「待云端验证清单」。
+- **Lane 3 `app`**：修 D1–D6、D8（见 §3.1 表）。具体：`SceneApp.ts` 修 `props!` 初始化与 chips 类型；`loadProps` 改为各资源 `Promise.allSettled` + 单项超时/重试，任何一项失败/超时都不阻塞 `assembleChips()`；注册 `MeshoptDecoder`（`three/examples/jsm/libs/meshopt_decoder.module.js`）并在加载失败时保留占位+console 提示；`mountInstruments` 并行/独立超时；暴露 `window.__lab.ready`（含 `app.chips` 可用标志）与 `lab:ready` 事件，`?lab=08` 直达后 ready 可被 QA 零延时等待；`uiController.ts` 为 chip-hint 增加夹持/对准/入座/压紧/拔出/换片/放回入口并经 bus 同步内存阶段；`leads/*.glb` 接入；02/05/09 芯座位号用 `props.json seats`（UQ/V1/V2…）；报告草稿键与 Lane 4 对齐；sim 静态 import + `new Worker(new URL('./sim/worker.ts', import.meta.url), {type:'module'})` 或 sim 侧内联；合并 CONTRACT v0.4（删重复 §6.5、登记别名/故障码/单位、`chips`/`chipStatus`、ready 标志）并追加变更记录。**不跑 npm/tsc/vite**，改完写「待云端验证清单」到 app.md。
+- **Lane 4 `ui`**：① 02.ts 按 §3.2 新口径改：guide「调静态工作点」done 判定 = `(q_C − q_E) ∈ [5.5,6.5]` 且 `(q_B − q_E) ∈ [0.55,0.75]`；表 2-1 的参考/提示改为 VCE≈6V（Vc≈8.1V, Vb≈2.46V, Ve≈1.80V，Vc 容差 ±0.5 合理区间如 7.9–8.4）；删除「Vc 6.0±0.5 目标 / 8.087 判未调好」错误文案。② chip-hint.ts：阶段从 bus `chip:phase`（或 read controller state）实时同步（tray/inspect/clamped/aligning/seated/misaligned/reversed/loose）；补夹持/对准/入座/压紧/拔出/换片按钮（与 Lane 3 uiController 对接）；插偏/插反/未压紧原因+恢复文案齐全。③ 报告草稿键与 `scoreSubmission` cell.key 映射：提供 `reportValueKey(courseId, cell)` → `page:field` 映射并写进 course/index.ts 供 app 用。④ 更新 ui.md 待云端验证清单（`pwsh tests/ui/run-tests.ps1` 需在云端跑，本地不跑）。
+- **Lane 5 `scene`**：⏸ 保持暂停，不派任务；`art/lab/` 中旧 `render_fp_main*.png`（数电板书）待放行后重渲替换（见 D9）。
+- **Lane 6 `props`**：仅文档/清单：在 `docs/deepseek/team/props.md` 增加「资产加载说明」——逐个列出 `props/*.glb` 是否使用 meshopt/Draco 压缩扩展（读 GLB JSON chunk 即可，纯静态）、加载器需要注册的解码器、坐标帧/单位约定；并列出 Wave 3 待办（不开 Blender、不跑导出脚本）。
+- **Lane 7 `qa`**：① 写 `docs/deepseek/qa/CLOUD_VERIFY.md`：云主机验证包（需要哪些文件/目录、打包命令 zip/tar、`npm ci` / `npm run build` / sim 测试 / ui 测试 / E2E 命令、输出日志与截图回传清单 `docs/deepseek/qa/cloud-runs/<date>/`、失败判定）。② 新增问题单并更新状态：02 静态工作点口径（L7-027）、CONTRACT/阶段命名不一致（合入 L7-019 或新单）；将 L7-019…L7-023 标「修复中（Lane 3/2/4）」，L7-024 标「待 Blender 放行后重渲」，L7-017/026 标「Lane 3 加 ready 标志/重试后云端复验」。③ 新增芯片交互验收项（CHIP-01…CHIP-12）与 02 UCE 校验写入 ISSUES/E2E 规格。④ 写「Wave 1 已知结果与待验清单交接给 MainAgent」小节（放 `CLOUD_VERIFY.md` 顶部），**不在本机跑浏览器/测试**。
+
+## 4. 已落盘基线（截至 2026-12-22 凌晨，全部保留）
+
+- **SOP**：`docs/deepseek/sop/{00,01,02,05,08,09}-*.md`、`AUDIT-codex-flows.md`（27 条）、`ACCEPTANCE-matrix.md`。
+- **sim**：`apps/lab-next/src/sim/{kernel,kit-data,network,solve,client,worker,types,index}.ts`；`tests/sim/**`（golden 21、golden-values 10、chip 12、client 2 共 45 例，上次本地真实结果 45/45；ID 校验 props.trainer.ports=354 缺失 0）。
+- **app**：`apps/lab-next` 脚手架、`src/{main,types}.ts`、`src/core|scene|interaction|state|shell/**`；上次本地 `npm run build` 通过（44 modules，737.31 kB / gzip 201.87 kB）——但 QA 随后实测 tsc 又报 L7-019 两错，需本轮修复并经云端复验。
+- **ui**：`apps/lab-next/src/course/**`（五课 CourseSpec：guide 7/9/8/13/7；tables 2/4/3/1/3；autoDemo 4/5/4/5/4）、`src/ui/**`（course-cards、handout-reader、report-reader、report-review、guide-timeline、chip-hint）；上次本地 `run-tests.ps1` 36/36。
+- **props**：`apps/lab-next/public/assets/props/**`（33 GLB 全存在；props.json 含 trainer 354 端口、seats 13、kits、leads 12、boards 5、chips.uA741、tools.chip-clip；校验 missing=0/extra=0）；`art/props/{README.md,PORT-DIFF.md,previews/,tools/}`。
+- **scene**：`apps/lab-next/public/assets/lab/{lab.glb（30,135,844 字节，28.7MiB 哈希与 lab-blender 一致）,anchors.json（12 锚点，2,510 字节，含 coordinateSystem/threeConversion）,textures/（13 张 PNG 含 blackboards/ 五课变体）}`；`art/lab/renders` 8 张：bench_closeup/scope_closeup/fp_main_1080/fp_main（12-22 00:18–00:25 重渲，1280×720 预览通过后单机位 1080p/1440p）与 aisle_forward（23:56 重渲）、teaching_wall/overview/window_side（Wave 1 成片，内容沿用）；未达标：降对象数（10014 objects、1,588,918 三角）待自定义 bmesh 合并，3s 首帧未实测。
+- **docs**：`docs/deepseek/team/{TEAM,CONTRACT,TEAM_STATE,RESOURCE_POLICY,sop,sim,app,ui,scene,props,qa}.md`；`docs/deepseek/qa/{ISSUES.md,baseline/,walkthrough/}`；`docs/deepseek/RSI/{PLAYBOOK,STATE.json,QUEUE,LOG}.md`。
+- **QA 问题单**：ISSUES 共 27 条（L7-001…L7-027；L7-027 为 02 口径错误，fixing；L7-019…023 fixing；L7-024/017/026 pending-cloud；verified 4 条）。
+
+## 5. 关键环境事实
+
+- 本地：Windows / PowerShell 7.6.4 / Node v22.23.2 / npm 10.9.8；Blender 5.3 在 `E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe`（**v2 起受控解禁：Preflight → `-t 4` → 单 Blender 进程**）；根 `node_modules` 有 three@0.187.0、esbuild@0.28.2；`apps/lab-next/node_modules` 已装 vite 5.4.21 / typescript 5.6 → 本地不跑 build/浏览器，交云端。
+- 云主机：2 核 4G Linux，Node 22、Python 3.12、Playwright 1.66、chromium；无 Blender、无独显；**由 MainAgent 统一打包验证**。
+- 提交：所有 lane 不提交；Chief 汇总后由 MainAgent 统一提交（禁止碰 main）。
+
+## 6. 时间线
+
+- 2026-12-21：建队 7 lane；Wave 1/2 产出落盘（SOP、sim 45 例、app 构建可用、ui 36 例、props 33 GLB、scene lab.glb + 渲染、QA 26 条问题单）；22:00 后因用户电脑重启全队暂停。
+- 2026-12-21 23:59–00:00：QA 无头走查发现 L7-019…L7-026（构建 tsc 两错、worker 经典脚本、trainer meshopt 解码、chips 未装配、chip-hint 不同步、旧渲染图数电残留）。
+- 2026-12-22：用户决定轻量重启；Chief 落盘 `RESOURCE_POLICY.md` 与本看板；Lane 1/2/3/4 激活轻量，Lane 7 只写云端验证包，Lane 5/6 Blender 部分继续暂停；派发 Wave 3 任务 D1–D9。
+- 2026-12-22：查明 02 静态工作点冲突根因（`analog-course-guide.js:28` 的「C—E 约 6V」指 UCE，非 Vc 对地），Chief 订正 §3.2 口径。
+- 2026-12-22 00:15：用户 v2 指令——本地显卡解禁（16G + RTX 2080S 8GB 专供），看门狗每 10s 写 `resource-log.csv`；Chief 同步 §0 与 Lane 5/6 状态，派 Lane 5 串行重渲、Lane 6 排队。
+- 2026-12-22 00:30（Wave 3 收口）：Lane 1/2/3/4/7 全部完成代码/文档修复（本地未跑构建/测试，**全部待云端复验**）；Chief 集成复核发现 chip.ts 总线命令自触发递归 P0（`inspect()` 会被自身 `chip:inspect` 处理器立刻关闭、`seat/eject/return/cancel` 同步自递归、`clamp` 异步递归）并派 Lane 3 加 `emitOwn` 重入守卫 + uiController `cancel` 分支；Lane 4 chip-hint 反馈码双口径兼容。Lane 5 完成 4 张重渲并释放 Blender（资源峰值：Blender 工作集≈2.5GB、GPU 1.67GB、60°C，日志 0 WARN / 0 STOPPED / 9 次 preflight PASS），随后放行 Lane 6 串行执行 A/B/C。
+- 2026-12-22 00:42（v2 里程碑）：本地受控 Blender 两段串行全部完成并释放——Lane 5 重渲 4 张成片（bench/scope 近景、fp_main_1080、fp_main 2560×1440）并同步 `public/assets/lab`；Lane 6 完成芯片夹精修、DMM 按钮、香蕉线蓝/灰/黄三色（leads 15、GLB 36）。`resource-log.csv` 累计 165 行：**0 WARN、0 STOPPED、19 次 preflight PASS**，当前 blender 进程 0、可用内存 ≈7.9GB、GPU ≈576MB、43°C。其余 lane 待命，**下一步：MainAgent 云端按 `docs/deepseek/qa/CLOUD_VERIFY.md` 验证回传 `cloud-runs/<date>/`，再按结果派修复/复验**；本地待排期：Lane 6 D 批量材质精修与 E 散件包、`render_teaching_wall/overview/window_side` 是否随新工程重渲、Lane 5 自定义 bmesh 降对象数。

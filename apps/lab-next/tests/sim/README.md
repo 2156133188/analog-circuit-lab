@@ -1,0 +1,43 @@
+# sim 黄金测试
+
+## 运行命令（仓库根目录）
+
+```powershell
+# 1. 用仓库根 node_modules 的 esbuild 把 TS 测试打包到 dist/
+node apps/lab-next/tests/sim/build.mjs
+
+# 2. Node 22 自带 runner 执行（三条测试：golden / chip / client）
+node --test apps/lab-next/tests/sim/dist/*.test.js
+```
+
+要求：Node v22.23.2、npm 10.9.8；esbuild@0.28.2 位于仓库根 `node_modules`。
+
+## 用例分组
+
+- `golden.test.ts` — 复刻旧版 `apps/lab3d/game/check-analog-v2.mjs` 的五实验黄金用例与容差：
+  01 毫伏表/二极管档、02 共射 Q 点与增益、05 差模/共模、08 六种运放组态、09 起振与阻容替换。
+- `golden-values.test.ts` — Wave 2b 回填黄金值：02 RP1 扫描/三档增益/Ri/Ro、01 四频点、05 两尾支路静态与 CMRR、08 调零/积分、09 闭环与开环反馈。
+- `chip.test.ts` — §6.5 芯片入座状态：seated / reversed / misaligned / loose / missing，含历史别名 inspecting/inserting 兼容与 Lane3 `state` 字段优先（08 µA741、02 V₁）。
+- `client.test.ts` — `createSimClient` 同步回退、dispose 拒绝、Worker `onerror`/`onmessageerror`/挂起超时三类回退。
+
+非 runner 脚本（不参与 `node --test`）：
+
+```powershell
+node apps/lab-next/tests/sim/debug-old.mjs      # 旧 lab3d 内核基线对照
+node apps/lab-next/tests/sim/build-validate.mjs  # sim 查表 ↔ props.json ID 集合校验
+node apps/lab-next/tests/sim/build-debug.mjs     # 09/08/02/05 物理复核数值
+node apps/lab-next/tests/sim/build-golden.mjs    # 黄金值回填实测（debug-golden.ts）
+```
+
+## 最近一次真实运行结果
+
+12-21 本地基线：`# tests 45 / # pass 45 / # fail 0`（golden 21、golden-values 10、chip 12、client 2）。
+12-22 按资源策略本地不跑构建/测试；本轮新增 02 VCE 断言与 Worker 回退用例，真实结果以云端日志为准（见 `docs/deepseek/team/sim.md` §2.3）。
+
+测试运行时在控制台打印 `sim 黄金用例数值对比表`（期望/实际/通过），完整数值表与
+物理复核偏差见 `docs/deepseek/team/sim.md` 的 §2.1 / §2.2。
+
+## 频率字段约定（09）
+
+- `oscFreqHz`：对外展示的 Wien 解析标称频率（教学读数 / SOP / QA 断言用本字段）。
+- `oscDetectedHz`：瞬态零交叉原始检测值，仅供调试研发，不进 UI/SOP/QA。

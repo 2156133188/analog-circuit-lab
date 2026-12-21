@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>模电实验室 · lab-next</title>
+    <style>
+      :root {
+        --shell-bg: #0e1116;
+        --panel-bg: rgba(20, 25, 32, 0.86);
+        --panel-line: rgba(255, 255, 255, 0.12);
+        --text: #e8edf2;
+        --text-dim: #9aa7b2;
+        --accent: #3aa0ff;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; }
+      body {
+        background: var(--shell-bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+          "Microsoft YaHei", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      /* 3D 画布挂载点 */
+      #lab-canvas { position: absolute; inset: 0; }
+      #lab-canvas canvas { display: block; }
+
+      /* 各 lane 挂载点容器；Lane 4 的组件直接挂载到这些容器内 */
+      .shell-mount { position: absolute; inset: 0; pointer-events: none; }
+      .shell-mount > * { pointer-events: auto; }
+
+      #shell-cover { z-index: 30; }
+      #shell-hud { z-index: 20; }
+      #shell-timeline { z-index: 21; }
+      #shell-hint { z-index: 22; }
+      #shell-doc { z-index: 40; }
+
+      /* 引导时间线：左侧栏 */
+      #shell-timeline { left: 16px; top: 64px; bottom: 16px; width: 300px; overflow-y: auto; }
+      /* 芯片提示条：左下 */
+      #shell-hint { left: 16px; bottom: 16px; width: 330px; }
+
+      /* 顶部工具条（壳层自带，Lane 4 可在 HUD 内覆盖） */
+      #shell-topbar {
+        position: absolute; top: 0; left: 0; right: 0; z-index: 25;
+        display: flex; align-items: center; gap: 12px;
+        padding: 12px 16px;
+        background: linear-gradient(180deg, rgba(8, 10, 13, 0.72), transparent);
+        pointer-events: none;
+      }
+      #shell-topbar > * { pointer-events: auto; }
+      .shell-btn {
+        border: 1px solid var(--panel-line);
+        background: var(--panel-bg);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 14px;
+        cursor: pointer;
+        backdrop-filter: blur(10px);
+      }
+      .shell-btn:hover { border-color: var(--accent); }
+      #shell-course-label { color: var(--text-dim); font-size: 14px; }
+
+      /* 加载/降级提示 */
+      #shell-status {
+        position: absolute; left: 16px; bottom: 16px; z-index: 26;
+        color: var(--text-dim); font-size: 12px; line-height: 1.6;
+        max-width: 60%;
+      }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D 场景挂载点（Lane 3 scene 层） -->
+      <div id="lab-canvas"></div>
+
+      <!-- 壳层顶栏：返回封面 / 当前课程 / 退出实验 -->
+      <div id="shell-topbar" class="hidden">
+        <button id="btn-back" class="shell-btn" type="button">← 返回封面</button>
+        <span id="shell-course-label"></span>
+      </div>
+
+      <!-- Lane 4 挂载点：封面 / 选课 UI -->
+      <div id="shell-cover" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：实验台 HUD（仪器读数、面板操作入口） -->
+      <div id="shell-hud" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：引导时间线 -->
+      <div id="shell-timeline" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：芯片操作提示条 -->
+      <div id="shell-hint" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：讲义 / 报告 / 弹层 -->
+      <div id="shell-doc" class="shell-mount"></div>
+
+      <div id="shell-status"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

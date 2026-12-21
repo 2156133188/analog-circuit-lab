@@ -1,0 +1,471 @@
+/**
+ * 应用 3D 主控：渲染器 / 场景 / 机位 / 交互装配 / 仿真回写。
+ * 资源缺失时全部走占位几何与 Mock 读数，保证壳层可打开、可操作。
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { CourseId, DeviceId, Endpoint, Lead, Patch } from '../types';
+import type { Manifest } from '../core/manifest';
+import { bus } from '../core/bus';
+import { logger } from '../core/logger';
+import { loadAnchors, resolveSeat, resolveSlot, type AnchorMap } from './anchors';
+import { CameraRig } from './cameraRig';
+import { buildPlaceholderLab, type PlaceholderLab } from './placeholderLab';
+import type { ChipSpec } from '../types';
+import { Picking } from '../interaction/picking';
+import { LeadManager } from '../interaction/leads';
+import { ControlsController } from '../interaction/controls';
+import { ChipController } from '../interaction/chip';
+import { createSimClient, type SimClient, type SimOutput } from '../core/simClient';
+import { getBench, getLeads, getChipStates, getSave } from '../state/save';
+import { loadPropsData, propsUrl, EMPTY_PROPS, type PropsData, type PropTerminal } from './propsStage';
+import type { Shell } from '../shell/shell';
+
+const CHIP_FAULT_MESSAGE: Record<string, string> = {
+  chip_reversed: '芯片反插：缺口 / 1 脚方向与芯座标记不一致，请取出旋转 180° 重新对准。',
+  chip_misaligned: '插偏：引脚未全部入孔，电路未正确导通，请抬起重新对齐两排引脚。',
+  chip_loose: '未压紧：芯片翘起、接触不良，请向下轻压使其贴平座面。',
+  chip_missing: '芯片未入座：器件不接入电路，请从托盘取芯片入座。',
+};
+
+export class SceneApp {
+  private container: HTMLElement;
+  private shell: Shell;
+  private manifest: Manifest;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private rig: CameraRig;
+  private anchors: AnchorMap = {};
+  private lab: PlaceholderLab;
+  private picking: Picking;
+  private leads: LeadManager;
+  private controls: ControlsController;
+  private chips: ChipController | null = null;
+  private sim: SimClient | null = null;
+  private simTimer: ReturnType<typeof setTimeout> | null = null;
+  private courseId: CourseId | null = null;
+  private clock = new THREE.Clock();
+  private hudReadings: HTMLElement;
+  private props: PropsData = EMPTY_PROPS;
+  private propsGroup = new THREE.Group();
+  private gltfLoader = new GLTFLoader();
+  private failedAssets: string[] = [];
+  private ready = false;
+
+  constructor(container: HTMLElement, manifest: Manifest, shell: Shell) {
+    this.container = container;
+    this.manifest = manifest;
+    this.shell = shell;
+
+    // 渲染器
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    container.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x10141a);
+    this.scene.fog = new THREE.Fog(0x10141a, 4, 12);
+
+    // 环境反射（PBR 占位接口；后期画质档位在此切换）
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // 机位（anchors 缺失走兜底）
+    const seat = resolveSeat({});
+    this.rig = new CameraRig(container.clientWidth / container.clientHeight, seat);
+
+    this.setupLights();
+
+    // 占位实验台（真实模型到位后由 loadLab 替换）
+    this.lab = buildPlaceholderLab();
+    this.scene.add(this.lab.group);
+    this.scene.add(this.propsGroup);
+
+    // HUD 读数占位容器（右上角）
+    this.hudReadings = document.createElement('div');
+    this.hudReadings.style.cssText =
+      'position:absolute;right:16px;top:64px;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid rgba(255,255,255,0.12);background:rgba(20,25,32,0.86);border-radius:14px;backdrop-filter:blur(10px);min-width:200px;';
+    shell.getMount('hud').appendChild(this.hudReadings);
+
+    // 交互装配
+    this.picking = new Picking(this.renderer.domElement, this.rig.camera);
+    this.leads = new LeadManager(
+      this.scene, this.lab.terminals, '01', this.renderer.domElement, this.rig.camera,
+    );
+    this.controls = new ControlsController(
+      this.scene, this.lab.devices, '01', this.renderer.domElement,
+    );
+    // ChipController 在 loadProps 拿到真实 props（seats/tools）后装配。
+
+    this.bindPicking();
+    this.bindBus();
+    this.loadLab();
+    this.bindResize();
+
+    this.renderer.setAnimationLoop(this.loop);
+  }
+
+  private setupLights(): void {
+    const hemi = new THREE.HemisphereLight(0xbcd4e8, 0x3a332c, 0.7);
+    this.scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.6);
+    key.position.set(2.5, 4, 2.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    this.scene.add(key);
+    const fill = new THREE.DirectionalLight(0x88aaff, 0.4);
+    fill.position.set(-2, 2, -2);
+    this.scene.add(fill);
+  }
+
+  private bindPicking(): void {
+    this.picking.onTerminal = (ep) => this.leads.handleTerminal(ep);
+    this.picking.onDevice = (device, obj) => {
+      const pos = obj.getWorldPosition(new THREE.Vector3());
+      this.rig.focus(pos, 0.6, 38);
+    };
+    this.picking.onChip = (chipId) => this.chips?.onChip(chipId);
+    this.picking.onControl = (control, obj) => this.controls.handleControl(control, obj);
+  }
+
+  private bindBus(): void {
+    bus.on('course:enter', ({ courseId }) => this.enterCourse(courseId));
+    bus.on('course:exit', () => {
+      this.courseId = null;
+      this.rig.returnSeat();
+    });
+    bus.on('state:changed', () => this.scheduleSolve());
+  }
+
+  private async loadLab(): Promise<void> {
+    const anchors = await loadAnchors(this.manifest);
+    this.anchors = anchors.anchors;
+    const seat = resolveSeat(this.anchors);
+    this.rig.setSeat(seat);
+    this.rig.returnSeat();
+
+    if (this.manifest.lab.glbPresent) {
+      this.shell.setStatus('正在加载实验室场景模型（lab.glb，约 29.9 MiB）…');
+      try {
+        const gltf = await this.gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${this.manifest.lab.glb}`);
+        this.scene.add(gltf.scene);
+        logger.info('lab.glb 已加载');
+      } catch (err) {
+        logger.error('lab.glb 加载失败，保留占位场景', err);
+      }
+    } else {
+      logger.warn('lab.glb 缺失，使用占位实验台');
+    }
+    await this.loadProps();
+  }
+
+  /** 取工位锚点（已做 Z-up → Y-up 换算）；缺失返回 null。 */
+  private slotPose(anchorId: string): { pos: THREE.Vector3; rotY: number } | null {
+    const slot = resolveSlot(this.anchors, anchorId);
+    if (!slot) return null;
+    return { pos: new THREE.Vector3(...slot.pos), rotY: slot.rot?.[1] ?? 0 };
+  }
+
+  /** 器材资产挂载：真实 trainer/仪器/套件 GLB + props.json 端口节点；缺失回退占位几何。
+   *  各装配步骤相互独立（allSettled + 单项超时/重试），任一器材失败都不阻塞后续流程与芯片装配。 */
+  private async loadProps(): Promise<void> {
+    this.props = await loadPropsData();
+    await Promise.allSettled([
+      this.mountTrainer(),
+      this.mountInstruments(),
+      this.mountLeads(),
+    ]);
+    this.assembleChips();
+    this.signalReady();
+  }
+
+  /** 单个 GLB 加载：超时（默认 9s）后重试 1 次；仍失败记入 failedAssets，返回 null 由调用方降级。 */
+  private async loadGltf(url: string, label: string, timeoutMs = 9000): Promise<THREE.GLTF | null> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const gltf = await Promise.race([
+          this.gltfLoader.loadAsync(url),
+          new Promise<never>((_, reject) => {
+            window.setTimeout(() => reject(new Error(`${label} 加载超时 ${timeoutMs}ms`)), timeoutMs);
+          }),
+        ]);
+        return gltf;
+      } catch (err) {
+        logger.warn(`${label} 第 ${attempt + 1} 次加载失败`, err);
+        if (attempt === 1) this.failedAssets.push(label);
+      }
+    }
+    return null;
+  }
+
+  /** 引线装配：端子节点随 trainer/仪器注册进共享 map 后，按当前课程重建导线渲染。 */
+  private async mountLeads(): Promise<void> {
+    this.leads.refresh();
+  }
+
+  /** 场景/器材/芯片装配完成：置 __lab.ready 标志并派发 `lab:ready`（含 chips 可用性与失败资源列表）。 */
+  private signalReady(): void {
+    this.ready = true;
+    const chipsAvailable = this.chips !== null;
+    const detail = { chips: chipsAvailable, failed: [...this.failedAssets] };
+    const handle = window as unknown as Record<string, unknown>;
+    const prev = (handle.__lab ?? {}) as Record<string, unknown>;
+    handle.__lab = { ...prev, ready: true, chips: chipsAvailable, failed: detail.failed };
+    window.dispatchEvent(new CustomEvent('lab:ready', { detail }));
+  }
+
+  /** 装配芯片控制器（真实芯座 / 工具 GLB 就位后）。 */
+  private assembleChips(): void {
+    const chipSpecs = this.manifest.props.chips
+      ? Object.values(this.manifest.props.chips)
+      : [];
+    this.chips = new ChipController(this.scene, this.rig, this.shell.getMount('hud'), chipSpecs, this.props, this.anchors);
+    this.chips.attachPointer(this.renderer.domElement);
+    // 验收 / 截图调试：?chip=inspect | clamp
+    const chipAction = new URLSearchParams(location.search).get('chip');
+    if (chipAction === 'inspect' || chipAction === 'clamp') {
+      void this.chips.debugAction(chipAction);
+    }
+  }
+
+  /** 真实实训板：归一化到台面 footprint，按 props.json ports 建端子节点。 */
+  private async mountTrainer(): Promise<void> {
+    // 清掉占位实训板端子，避免临时终端 ID 残留
+    for (const ep of [...this.lab.terminals.keys()]) {
+      if (ep.device === 'trainer') this.lab.terminals.delete(ep);
+    }
+
+    const trainerHost = this.lab.devices.get('trainer');
+    const trainerGroup = new THREE.Group();
+    const trainerSlot = this.slotPose('trainer.slot');
+    if (trainerSlot) {
+      trainerGroup.position.copy(trainerSlot.pos);
+      trainerGroup.rotation.y = trainerSlot.rotY;
+    } else {
+      trainerGroup.position.set(0, 0.8, 0.05);
+    }
+    this.propsGroup.add(trainerGroup);
+
+    if (!this.props.present) {
+      logger.warn('props.json 不可用，实训板保留占位几何');
+      return;
+    }
+
+    const gltf = await this.loadGltf(propsUrl(this.props.trainer.glb), 'trainer.glb');
+    if (!gltf) {
+      logger.error('trainer.glb 加载失败，保留占位实训板');
+      return;
+    }
+    const inner = new THREE.Group();
+    inner.add(gltf.scene);
+
+    // 端口节点（props.json 局部坐标，随 inner 一起缩放）
+    const portMat = new THREE.MeshStandardMaterial({ color: 0xcc3333, roughness: 0.4 });
+    for (const [id, port] of Object.entries(this.props.trainer.ports)) {
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 12), portMat);
+      dot.position.fromArray(port.pos);
+      dot.userData = { kind: 'terminal', endpoint: { device: 'trainer', terminal: port.label } satisfies Endpoint };
+      inner.add(dot);
+      this.lab.terminals.set({ device: 'trainer', terminal: port.label }, dot);
+    }
+
+    trainerGroup.add(inner);
+
+    // 归一化到目标台面 footprint
+    const box = new THREE.Box3().setFromObject(inner);
+    const size = box.getSize(new THREE.Vector3());
+    const targetW = 0.56;
+    const targetD = 0.4;
+    const s = Math.min(targetW / (size.x || 1), targetD / (size.z || 1));
+    inner.scale.setScalar(s);
+    const box2 = new THREE.Box3().setFromObject(inner);
+    const center = box2.getCenter(new THREE.Vector3());
+    inner.position.sub(center);
+
+    if (trainerHost) trainerHost.visible = false;
+  }
+
+  /** 后排仪器：真实 GLB 落到占位设备位，按 props terminals 建端子；各仪器独立失败降级。 */
+  private async mountInstruments(): Promise<void> {
+    const SLOT_ANCHOR: Record<string, string> = {
+      psu: 'psu.slot',
+      afg: 'afg.slot',
+      scope: 'scope.slot',
+      millivolt: 'millivolt.slot',
+      dmm: 'dmm.slot',
+    };
+    const tasks = Object.entries(this.props.instruments).map(async ([id, def]) => {
+      const devId = id as unknown as DeviceId;
+      const dev = this.lab.devices.get(devId);
+      if (!dev) return;
+      const gltf = await this.loadGltf(propsUrl(def.glb), `${devId}.glb`);
+      if (!gltf) {
+        logger.error(`仪器 ${id} 加载失败，保留占位块`);
+        return;
+      }
+      dev.parent?.add(gltf.scene);
+      const slot = this.slotPose(SLOT_ANCHOR[id] ?? '');
+      if (slot) {
+        gltf.scene.position.copy(slot.pos);
+        gltf.scene.rotation.y = slot.rotY;
+      } else {
+        gltf.scene.position.copy(dev.position);
+      }
+      dev.visible = false;
+
+      // 仪器端子（局部坐标）
+      for (const [term, termDef] of Object.entries(def.terminals ?? {})) {
+        const dot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.007, 0.007, 0.005, 12),
+          new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.4 }),
+        );
+        dot.position.fromArray(termDef.pos);
+        dot.userData = { kind: 'terminal', endpoint: { device: devId, terminal: term } satisfies Endpoint };
+        gltf.scene.add(dot);
+        this.lab.terminals.set({ device: devId, terminal: term }, dot);
+      }
+    });
+    await Promise.allSettled(tasks);
+  }
+
+  /** 按课程挂载套件 GLB（kits/01|02|05|08|09.glb）。 */
+  private async mountKit(courseId: CourseId): Promise<void> {
+    const kit = this.props.kits[courseId];
+    if (!kit) return;
+    // 清掉旧套件
+    const old = this.propsGroup.getObjectByName('active-kit');
+    if (old) this.propsGroup.remove(old);
+    const gltf = await this.loadGltf(propsUrl(kit.glb), `kit-${courseId}.glb`);
+    if (gltf) {
+      const group = new THREE.Group();
+      group.name = 'active-kit';
+      group.position.set(0, 0.82, 0.18);
+      group.add(gltf.scene);
+      this.propsGroup.add(group);
+    } else {
+      logger.error(`套件 ${courseId} 加载失败`);
+    }
+  }
+
+  private enterCourse(courseId: CourseId): void {
+    this.courseId = courseId;
+    this.leads.setCourse(courseId);
+    this.controls.setCourse(courseId);
+    void this.mountKit(courseId);
+    this.scheduleSolve();
+  }
+
+  private buildInput() {
+    if (!this.courseId) return null;
+    const bench = getBench(this.courseId);
+    const leads = getLeads(this.courseId);
+    const patches: Patch[] = leads.map((l, i) => ({
+      id: `patch-${i}`,
+      from: l.a,
+      to: l.b,
+      kind: 'lead' as const,
+    }));
+    const chips = Object.values(getChipStates());
+    return {
+      courseId: this.courseId,
+      state: bench,
+      caseSettings: { courseId: this.courseId },
+      patches,
+      leads,
+      kit: { courseId: this.courseId, installed: {} },
+      chips,
+    };
+  }
+
+  private scheduleSolve(): void {
+    if (this.simTimer) clearTimeout(this.simTimer);
+    this.simTimer = setTimeout(() => void this.solve(), 220);
+  }
+
+  private async solve(): Promise<void> {
+    if (!this.sim) this.sim = await createSimClient();
+    const input = this.buildInput();
+    if (!input) return;
+    try {
+      const output = await this.sim.solve(input);
+      bus.emit('sim:updated', { output });
+      this.applyChipStatus(output);
+      this.renderReadings(output);
+    } catch (err) {
+      logger.error('仿真求解失败', err);
+    }
+  }
+
+  /** 仿真芯片状态回显：异常码转 chip:feedback（插反/插偏/未压紧/缺片）。 */
+  private applyChipStatus(output: SimOutput): void {
+    const status = output.chipStatus;
+    if (!status) return;
+    for (const [seatId, entry] of Object.entries(status)) {
+      if (entry.ok || !entry.code) continue;
+      const code = entry.code;
+      const severity: 'info' | 'warn' | 'error' =
+        code === 'chip_reversed' || code === 'chip_missing' ? 'error' : 'warn';
+      const message = CHIP_FAULT_MESSAGE[code] ?? `芯片状态异常（${code}）`;
+      bus.emit('chip:feedback', { seatId, code, message, severity });
+    }
+  }
+
+  private renderReadings(output: SimOutput): void {
+    const fmt = (m: { display: string; unit: string }) => `${m.display} ${m.unit}`;
+    this.hudReadings.innerHTML = '';
+    const rows: [string, string][] = [
+      ['万用表', fmt(output.dmm)],
+      ['毫伏表', fmt(output.meter)],
+      ['正电源', output.powered ? '已上电' : '未上电'],
+      ['负电源', output.negativePowered ? '已上电' : '未上电'],
+      ['起振', output.oscillating ? '是' : '否'],
+    ];
+    if (typeof output.oscFreqHz === 'number') {
+      rows.push(['振荡频率', `${output.oscFreqHz.toFixed(1)} Hz`]);
+    }
+    for (const [k, v] of rows) {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;gap:16px;font-size:13px;';
+      row.innerHTML = `<span style="color:#9aa7b2;">${k}</span><span>${v}</span>`;
+      this.hudReadings.appendChild(row);
+    }
+    if (output.fault) {
+      const f = document.createElement('div');
+      f.style.cssText = 'font-size:12px;color:#ff9f9f;';
+      f.textContent = output.fault.message;
+      this.hudReadings.appendChild(f);
+    }
+  }
+
+  private bindResize(): void {
+    window.addEventListener('resize', () => {
+      const w = this.container.clientWidth;
+      const h = this.container.clientHeight;
+      this.renderer.setSize(w, h);
+      this.rig.resize(w / h);
+    });
+  }
+
+  private loop = (): void => {
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.rig.update(dt);
+    this.renderer.render(this.scene, this.rig.camera);
+  };
+
+  dispose(): void {
+    this.renderer.setAnimationLoop(null);
+    this.picking.dispose();
+    this.leads.dispose();
+    this.chips?.dispose();
+    this.sim?.dispose();
+    this.renderer.dispose();
+  }
+}

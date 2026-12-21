@@ -1,4 +1,6 @@
 node_modules/
+apps/lab-next/dist/
+apps/lab-next/.vite/
 __pycache__/
 *.py[cod]
 *.blend[0-9]

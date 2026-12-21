@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "lane": "qa",
+  "role": "Lane 7 独立验收 / RSI",
+  "updatedAt": "2026-12-22T00:13:00+08:00",
+  "phase": "Wave 3 · 轻量重启：云端验证包收口（本地不跑浏览器/构建；结论以 MainAgent 云端真实日志为准）",
+  "productPositioning": "真实大学实验课课前云端预习模拟；非游戏化通关；以学生能否独立照标准流程完成、操作是否与线下实验室一致为核心验收口径。",
+  "resourcePolicy": "本地 Windows 只写文档/脚本；禁用 Blender/渲染、Playwright/Edge/Chrome 自动化、E2E、截图、全量构建、dev/preview；重验证在云主机由 MainAgent 统一打包执行（见 RESOURCE_POLICY.md）。",
+  "lanes": {
+    "sop":   { "status": "in-progress", "note": "02 静态工作点 UCE 口径订正（D7）；矩阵 §5.1 芯片 C1–C8、§6.1 09 口径已与 qa e2e 规格对齐" },
+    "sim":   { "status": "in-progress", "note": "修复中：Worker 模块加载/同步回退（D2）、ChipInstance 类型对齐（D1）、02 UCE 断言（D7）；Wave 2 本地 sim 35/35（用例口径待云端复跑对齐，README 记 45 例）" },
+    "app":   { "status": "blocked", "note": "修复中：D1 tsc 两错、D2 worker 挂起、D3 解码器/器材容错、D4 chips 装配编排、D5 chip-hint 状态机与入口、D6 ready 标志/重试；待云端复验" },
+    "ui":    { "status": "in-progress", "note": "修复中：02 口径同步、chip-hint 阶段同步与操作入口、报告草稿键映射；Wave 2 本地 ui 36/36，待云端复跑" },
+    "scene": { "status": "paused", "note": "Blender 全面禁用；lab.glb+anchors.json 已落盘（L7-016 verified）；旧 render_fp_main 数电板书待放行重渲（D9/L7-024）；大模型体积优化待放行" },
+    "props": { "status": "doc-only", "note": "纯文档/清单；trainer/afg GLB 压缩格式与解码器要求待 Lane 6 文档核对（D3/L7-021）" },
+    "qa":    { "status": "in-progress", "note": "ISSUES 27 条：P0×2 open / P1×7 open / P1×6 修复中 / P1×1 待复验 / P2×5 open / P2×2 待复验 / verified×4；云端验证包 CLOUD_VERIFY.md、跨平台 ui runner、e2e runner 与规格已落盘；本地不跑测试" }
+  },
+  "lastValidation": {
+    "note": "Wave 3 本地不执行构建/浏览器；以下为 Wave 2 本地归档基线，需云端复跑对齐，未复跑不得判通过。",
+    "checks": [
+      {
+        "id": "sim-tests",
+        "command": "node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js",
+        "result": "archived-pass",
+        "evidence": "Wave 2 本地 35/35（README 口径 45 例：golden 21 + golden-values 10 + chip 12 + client 2，待云端对齐）；芯片故障码 seated/reversed/misaligned/loose/missing 带电气后果；09 报解析标称 994.7/1071.3/703.4 Hz。云端命令见 CLOUD_VERIFY §4.3"
+      },
+      {
+        "id": "ui-tests",
+        "command": "node apps/lab-next/tests/ui/run-tests.mjs（跨平台，等价原 ps1）",
+        "result": "archived-pass",
+        "evidence": "Wave 2 本地 36/36；待云端复跑。日志：docs/deepseek/qa/walkthrough/ui-tests.log"
+      },
+      {
+        "id": "lab-next-build",
+        "command": "npm run build（apps/lab-next）",
+        "result": "archived-fail",
+        "evidence": "Wave 2 本地 tsc 2 错误：TS2564 props 未初始化；TS2345 chips 缺 state/rotationDeg（D1/L7-019）。修复中，待云端复验。日志：walkthrough/lab-next-build.log"
+      },
+      {
+        "id": "dev-probe",
+        "command": "node tools/qa/e2e-driver/probe.mjs（Wave 2 本地，已停用）",
+        "result": "archived-partial",
+        "evidence": "直达成功、lab.glb 200；app.chips 未装配（D4）、Worker SyntaxError（D2）、trainer/afg 降级（D3）。云端复验改跑 apps/lab-next/tests/e2e/run-e2e.mjs"
+      },
+      {
+        "id": "old-baseline",
+        "command": "npm run check:analog + node tools/qa/check-old-untouched.mjs",
+        "result": "archived-pass",
+        "evidence": "旧版回归全绿；旧目录零改动。日志：baseline/check-analog.log、check-old-untouched.log"
+      }
+    ],
+    "cloudPending": [
+      "V1 应用构建：tsc 0 错误 + dist 产出（L7-019）",
+      "V2 sim 测试 Linux 复跑 + 02 UCE 断言（L7-001、L7-027）",
+      "V3 ui 测试 Linux 复跑（L7-007、L7-008）",
+      "V4 芯片 CHIP-01…12 E2E（L7-001）",
+      "V5 五课直达 + ready 标志（L7-017、L7-026）",
+      "V6 加载容错：Worker 回退、解码器、chips 不被阻塞（L7-020/021/022）",
+      "V7 截图与 console/pageErrors 汇总"
+    ]
+  },
+  "openIssuesSummary": {
+    "P0": 2,
+    "P1-open": 7,
+    "P1-fixing": 6,
+    "P1-pending-cloud": 1,
+    "P2-open": 5,
+    "P2-pending-cloud": 2,
+    "verified": 4,
+    "total": 27
+  },
+  "verified": ["L7-003", "L7-004", "L7-016", "L7-018"],
+  "fixing": ["L7-019", "L7-020", "L7-021", "L7-022", "L7-023", "L7-027"],
+  "pendingCloud": ["L7-017", "L7-024", "L7-026"],
+  "blockers": [
+    "D1/L7-019：build 被 tsc 阻断，dist 无法产出，云端打包与真机走查受阻（修复中）。",
+    "D4/L7-022：芯片控制器工位未装配，芯片查看/夹持/入座/拔出流程不可达，L7-001 无法复验关闭（修复中）。",
+    "D2/L7-020：Worker 经典脚本加载报错，求解挂起且不回退同步，HUD 读数占位（修复中）。"
+  ],
+  "resolved": [
+    "L7-003：新版 09 报告频点统一 800/900/950/1000/1050/1100/1200/1300 Hz，与矩阵 §6.1 一致。",
+    "L7-004：新版按 Wien 解析标称报 994.7/1071.3/703.4 Hz；旧 733.x 瞬态检测口径归档，仅历史对照。",
+    "L7-016：lab.glb（29,928,404 B，与源文件字节一致）+ anchors.json（13 锚点）落盘核验通过。",
+    "L7-018：原 TS2554 构造签名问题已修复。"
+  ],
+  "knownGaps": [
+    "L7-001：芯片全流程骨架已落，电气后果联动/丝印可读性/换片往复待 D4 打通后云端复验。",
+    "L7-002：新版 save.ts 版本化存档，导线/档位/开关/芯片/电位器持久化覆盖范围待云端复验。",
+    "L7-024：旧 render_fp_main 数电板书待 Lane 5 Blender 放行后重渲替换；新工程成片已为模电主题。",
+    "L7-025：sim 全闭环极限环≈648 Hz 为简化 BJT 模型已知局限，对外不报，跟踪。"
+  ],
+  "nextActions": [
+    "MainAgent 按 CLOUD_VERIFY.md 打包并执行 V1–V7，回传日志/截图到 docs/deepseek/qa/cloud-runs/<日期>/。",
+    "云端结果回来后：fail 项回写 ISSUES 证据；pending 项注明阻塞依赖；verified 项核对云端日志。",
+    "Lane 5 放行后重渲 L7-024 数电板书；Lane 2 跟踪 L7-025 模型局限。"
+  ]
+}

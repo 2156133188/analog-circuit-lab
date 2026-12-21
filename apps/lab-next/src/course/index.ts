@@ -1,0 +1,172 @@
+import type {
+  CourseId,
+  CourseProgress,
+  CourseSpec,
+  ReportCell,
+  ScoreItem,
+  ScoreResult,
+} from './types';
+import { withinTolerance } from './_helpers';
+import spec01 from './01';
+import spec02 from './02';
+import spec05 from './05';
+import spec08 from './08';
+import spec09 from './09';
+
+const COURSES: Record<CourseId, CourseSpec> = {
+  '01': spec01,
+  '02': spec02,
+  '05': spec05,
+  '08': spec08,
+  '09': spec09,
+};
+
+/** 通过课程 ID 获取 CourseSpec；未知 ID 抛错（不静默回退）。 */
+export function getCourse(id: CourseId): CourseSpec {
+  const spec = COURSES[id];
+  if (!spec) throw new Error(`未知课程 ID：${String(id)}`);
+  return spec;
+}
+
+/** 全部课程（封面选课用） */
+export function listCourses(): CourseSpec[] {
+  return [spec01, spec02, spec05, spec08, spec09];
+}
+
+export interface ScoredCell {
+  key: string;
+  label: string;
+  cell: Extract<ReportCell, { input: string }>;
+}
+
+/** 收集报告模型中所有可填输入格（含表格/行列标签） */
+export function collectInputCells(spec: CourseSpec): ScoredCell[] {
+  const cells: ScoredCell[] = [];
+  for (const table of spec.report.tables) {
+    for (const row of table.rows) {
+      row.cells.forEach((cell, colIndex) => {
+        if ('input' in cell) {
+          const column = table.columns[colIndex] ?? `列 ${colIndex + 1}`;
+          cells.push({
+            key: cell.key,
+            label: `${table.title} · ${row.label} · ${column}`,
+            cell,
+          });
+        }
+      });
+    }
+  }
+  return cells;
+}
+
+/**
+ * 报告草稿持久化键（规范键 = 语义 cell.key）。
+ * - 01 特殊：另有 guideFields 反向映射（语义 key → report-2 的 `page:field`），见 fieldRefMap；
+ * - 02–09：模型输入格按表格/行/列顺序与 SVG 字段顺序位置对齐，阅读器据此写语义键。
+ */
+export function reportValueKey(_courseId: CourseId, cell: ReportCell): string {
+  return 'input' in cell ? cell.key : '';
+}
+
+/** 语义 key → 报告页字段引用（`{ page, field }`；page 为报告页下标，field 为该页 SVG 字段下标） */
+export function fieldRefMap(spec: CourseSpec): Map<string, { page: number; field: number }> {
+  const map = new Map<string, { page: number; field: number }>();
+  const guideFields = spec.report.guideFields ?? {};
+
+  // 01：guideFields 条目 `g/r/c` → 表 g、行 r、列 c；字段下标在 report-2（页下标 1）
+  for (const [key, fieldIndex] of Object.entries(guideFields)) {
+    const parts = key.split('/').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) continue;
+    const [g, r, c] = parts;
+    const cell = spec.report.tables[g]?.rows[r]?.cells[c];
+    if (cell && 'input' in cell && typeof cell.key === 'string') {
+      map.set(cell.key, { page: 1, field: fieldIndex });
+    }
+  }
+
+  // 02–09：位置映射（页 0 起，字段序号按模型输入格顺序；阅读器/报告清单对齐）
+  if (map.size === 0) {
+    let field = 0;
+    for (const table of spec.report.tables) {
+      for (const row of table.rows) {
+        for (const cell of row.cells) {
+          if ('input' in cell) {
+            map.set(cell.key, { page: 0, field });
+            field += 1;
+          }
+        }
+      }
+    }
+  }
+  return map;
+}
+
+/** 判定单个输入格是否通过 */
+function judgeCell(cell: ScoredCell['cell'], raw: string | number | null | undefined): {
+  ok: boolean;
+  detail?: string;
+} {
+  if (raw === null || raw === undefined || String(raw).trim() === '') {
+    return { ok: false, detail: '未填写' };
+  }
+  if (cell.input === 'text') {
+    return { ok: true };
+  }
+  const value = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(value)) return { ok: false, detail: '不是有效数值' };
+  if (!cell.tolerance) return { ok: true };
+  if (withinTolerance(value, cell.tolerance.ref, cell.tolerance.rel)) {
+    return { ok: true, detail: `参考 ${cell.tolerance.ref}，容差 ±${Math.round(cell.tolerance.rel * 100)}%` };
+  }
+  return {
+    ok: false,
+    detail: `数值 ${value} 超出参考 ${cell.tolerance.ref} 的容差范围`,
+  };
+}
+
+/** 提交达标比例阈值：≥70% 判为通过 */
+export const PASS_THRESHOLD = 0.7;
+
+/** 草稿取值：先按语义 cell.key 取；缺失时回退 01 的 `page:field` 反向映射键。 */
+function lookupValue(
+  reportValues: Record<string, string | number | null> | undefined,
+  scored: ScoredCell,
+  refs: Map<string, { page: number; field: number }>,
+): string | number | null | undefined {
+  if (!reportValues) return undefined;
+  const direct = reportValues[scored.key];
+  if (direct !== undefined) return direct;
+  const ref = refs.get(scored.key);
+  if (ref) return reportValues[`${ref.page}:${ref.field}`];
+  return undefined;
+}
+
+/**
+ * 按课程报告提交评分。
+ * - 数值格：按 tolerance 容差比对；
+ * - 文本格：仅要求非空；
+ * - 空提交：全部项不通过，passed=false；
+ * - 草稿键同时接受语义 cell.key 与 `page:field`（01 guideFields 映射）。
+ */
+export function scoreSubmission(courseId: CourseId, progress: CourseProgress): ScoreResult {
+  const spec = getCourse(courseId);
+  const cells = collectInputCells(spec);
+  const refs = fieldRefMap(spec);
+  const items: ScoreItem[] = cells.map((scored) => {
+    const raw = lookupValue(progress.reportValues, scored, refs);
+    const { ok, detail } = judgeCell(scored.cell, raw);
+    return {
+      id: scored.key,
+      label: scored.label,
+      ok,
+      score: ok ? 1 : 0,
+      detail,
+    };
+  });
+  const max = items.length;
+  const total = items.filter((i) => i.ok).length;
+  const passed = max > 0 && total / max >= PASS_THRESHOLD;
+  return { total, max, passed, items };
+}
+
+export * from './types';

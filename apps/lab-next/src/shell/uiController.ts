@@ -1,0 +1,412 @@
+/**
+ * 壳层 UI 控制器（Lane 3 装配层，对接 Lane 4 课程 / UI 组件）。
+ * - 封面：listCourses + mountCourseCards；
+ * - 实验中：引导时间线（guide.done 驱动高亮/推进）、芯片提示条、讲义/报告阅读器、提交复核；
+ * - autoDemo：单步 / 自动播放，逐步 apply(draft) 写回 BenchState 并触发仿真；
+ * - 课程/UI 模块经静态 import 接入；加载失败时回退壳层占位卡片，不阻塞 3D 工位。
+ */
+import { bus } from '../core/bus';
+import { logger } from '../core/logger';
+import type { CourseId, CourseReportValues } from '../types';
+import {
+  getBench,
+  getReportValues,
+  getChipState,
+  setReportValue,
+  updateBench,
+} from '../state/save';
+import {
+  getCourse,
+  listCourses,
+  scoreSubmission,
+} from '../course/index';
+import {
+  mountCourseCards,
+  mountHandoutReader,
+  mountReportReader,
+  mountReportReview,
+  mountGuideTimeline,
+  mountChipHint,
+} from '../ui/index';
+
+// ---- 结构等价类型（Lane 4 主权类型在 src/course、src/ui；此处仅做装配映射） ----
+
+interface GuideTargetLike {
+  kind: string;
+  device?: string;
+  id?: string;
+  label?: string;
+}
+
+interface GuideStepLike {
+  id: string;
+  title: string;
+  instruction: string;
+  why: string;
+  observe?: string;
+  target?: GuideTargetLike;
+  done: (ctx: GuideCtxLike) => boolean;
+  hint?: string;
+}
+
+interface AutoDemoStepLike {
+  id: string;
+  title: string;
+  narration: string;
+  apply: (draft: Record<string, unknown>) => void;
+  waitMs?: number;
+}
+
+export interface CourseSpecLike {
+  meta: {
+    id: CourseId;
+    title: string;
+    titleShort: string;
+    subtitle: string;
+    objectives: string[];
+    instruments: string[];
+    accent?: string;
+  };
+  tasks: { id: string; text: string; measure?: string }[];
+  report: { tables: unknown[] };
+  guide: GuideStepLike[];
+  autoDemo: AutoDemoStepLike[];
+  documents: { indexUrl: string; handoutUrl: string; reportPrintUrl: string; reportPages: string[] };
+}
+
+interface ScoreItemLike {
+  id: string;
+  label: string;
+  ok: boolean;
+  score: number;
+  detail?: string;
+}
+interface ScoreResultLike {
+  total: number;
+  max: number;
+  passed: boolean;
+  items: ScoreItemLike[];
+}
+
+interface GuideCtxLike {
+  state: Record<string, unknown>;
+  sim: Record<string, unknown> | null;
+  report: Record<string, unknown>;
+}
+
+interface MountHandle {
+  dispose: () => void;
+}
+
+const PLACEHOLDER_COURSES: { id: CourseId; title: string; subtitle: string }[] = [
+  { id: '01', title: '常用电子仪器的使用', subtitle: '信号源 / 示波器 / 毫伏表 / 万用表' },
+  { id: '02', title: '单级共射放大电路', subtitle: '静态工作点、放大倍数、输入输出电阻' },
+  { id: '05', title: '差分放大电路', subtitle: '差模 / 共模、尾电阻与恒流源、CMRR' },
+  { id: '08', title: '运算放大电路的线性应用', subtitle: '反相 / 同相 / 加法 / 减法 / 积分' },
+  { id: '09', title: 'RC 正弦波振荡电路', subtitle: '选频网络、闭环起振、阻容变化' },
+];
+
+const CHIP_SEAT = 'UQ';
+
+export class UiController {
+  private mounts: Record<'cover' | 'hud' | 'timeline' | 'hint' | 'doc', HTMLElement>;
+  private courseId: CourseId | null = null;
+  private spec: CourseSpecLike | null = null;
+
+  private timelineHandle: (MountHandle & { update: (p: { activeStepId?: string; doneIds?: string[] }) => void }) | null = null;
+  private hintHandle: (MountHandle & { update: (phase: string) => void }) | null = null;
+  private docHandle: MountHandle | null = null;
+
+  private doneIds = new Set<string>();
+  private activeStepId: string | undefined;
+  private lastSim: Record<string, unknown> | null = null;
+  /** 芯片内存阶段（chip:phase 实时广播）；缺省回退持久化状态。 */
+  private livePhase: string | undefined;
+
+  private demoTimer: ReturnType<typeof setTimeout> | null = null;
+  private demoIndex = 0;
+  private demoAuto = false;
+
+  constructor(mounts: UiController['mounts']) {
+    this.mounts = mounts;
+    this.bindBus();
+    this.renderCover();
+  }
+
+  // ---- 封面 ----
+
+  private renderCover(): void {
+    const cover = this.mounts.cover;
+    cover.replaceChildren();
+    try {
+      const courses = listCourses() as unknown as CourseSpecLike[];
+      mountCourseCards(cover, {
+        courses: courses as never,
+        onEnter: (id: CourseId) => bus.emit('course:enter', { courseId: id }),
+      });
+    } catch (err) {
+      logger.warn('Lane 4 课程卡片加载失败，回退占位封面', err);
+      this.renderPlaceholderCover();
+    }
+  }
+
+  private renderPlaceholderCover(): void {
+    const cover = this.mounts.cover;
+    cover.replaceChildren();
+    const wrap = document.createElement('div');
+    wrap.style.cssText =
+      'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px;overflow:auto;background:radial-gradient(1200px 700px at 50% 20%,#1b2330 0%,#0e1116 60%);';
+    const title = document.createElement('h1');
+    title.textContent = '模拟电子技术实验室';
+    title.style.cssText = 'font-size:30px;font-weight:600;letter-spacing:2px;color:#e8edf2;';
+    const sub = document.createElement('p');
+    sub.textContent = '课前云端预习模拟 · 五个标准实验';
+    sub.style.cssText = 'color:#9aa7b2;font-size:15px;';
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,260px));gap:16px;max-width:1100px;';
+    for (const meta of PLACEHOLDER_COURSES) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.style.cssText =
+        'text-align:left;border:1px solid rgba(255,255,255,0.12);background:rgba(20,25,32,0.86);border-radius:16px;padding:18px;cursor:pointer;color:#e8edf2;';
+      card.innerHTML = `
+        <div style="font-size:12px;color:#3aa0ff;letter-spacing:1px;">实验 ${meta.id}</div>
+        <div style="font-size:17px;font-weight:600;margin:8px 0 6px;">${meta.title}</div>
+        <div style="font-size:13px;color:#9aa7b2;line-height:1.5;">${meta.subtitle}</div>
+        <div style="margin-top:12px;font-size:13px;color:#9aa7b2;">进入实验 →</div>`;
+      card.addEventListener('click', () => bus.emit('course:enter', { courseId: meta.id }));
+      grid.appendChild(card);
+    }
+    wrap.append(title, sub, grid);
+    cover.appendChild(wrap);
+  }
+
+  // ---- 事件总线 ----
+
+  private bindBus(): void {
+    bus.on('course:enter', ({ courseId }) => this.enterCourse(courseId));
+    bus.on('course:exit', () => this.exitCourse());
+    bus.on('doc:open', ({ kind, courseId }) => this.openDoc(kind, courseId));
+    bus.on('report:submit', ({ courseId, values }) => this.submitReport(courseId, values));
+    bus.on('sim:updated', ({ output }) => {
+      this.lastSim = (output as Record<string, unknown>) ?? null;
+      this.refreshGuide();
+    });
+    bus.on('state:changed', () => this.refreshGuide());
+    bus.on('chip:phase', ({ phase }) => {
+      this.livePhase = phase;
+      this.refreshHint();
+    });
+    // 芯片提示刷新：芯片阶段 / 反馈事件都触发重算
+    for (const evt of ['chip:inspect', 'chip:clamp', 'chip:align', 'chip:seat', 'chip:press', 'chip:eject', 'chip:return', 'chip:swap', 'chip:cancel', 'chip:feedback']) {
+      bus.on(evt as never, () => this.refreshHint());
+    }
+  }
+
+  private enterCourse(courseId: CourseId): void {
+    this.courseId = courseId;
+    this.doneIds = new Set();
+    this.activeStepId = undefined;
+    this.teardownDoc();
+    try {
+      this.spec = getCourse(courseId) as unknown as CourseSpecLike;
+    } catch (err) {
+      logger.warn(`课程 ${courseId} 规格加载失败，仅进入 3D 工位`, err);
+      this.spec = null;
+    }
+    this.mountTimeline();
+    this.mountHint();
+    this.refreshGuide();
+  }
+
+  private exitCourse(): void {
+    this.stopDemo();
+    this.courseId = null;
+    this.spec = null;
+    this.livePhase = undefined;
+    this.timelineHandle?.dispose();
+    this.hintHandle?.dispose();
+    this.teardownDoc();
+    this.timelineHandle = null;
+    this.hintHandle = null;
+    this.renderCover();
+  }
+
+  // ---- 引导时间线 ----
+
+  private mountTimeline(): void {
+    this.mounts.timeline.replaceChildren();
+    this.timelineHandle?.dispose();
+    if (!this.spec) return;
+    const handle = mountGuideTimeline(this.mounts.timeline, {
+      course: this.spec as never,
+      activeStepId: this.activeStepId,
+      doneIds: [...this.doneIds],
+      onSelect: (step: GuideStepLike) => this.selectStep(step),
+    });
+    this.timelineHandle = handle as typeof this.timelineHandle;
+  }
+
+  private selectStep(step: GuideStepLike): void {
+    this.activeStepId = step.id;
+    this.timelineHandle?.update({ activeStepId: step.id, doneIds: [...this.doneIds] });
+    bus.emit('guide:step', { stepId: step.id });
+    const target = step.target;
+    if (!target) return;
+    if (target.kind === 'document') {
+      bus.emit('doc:open', { kind: target.id === 'report' ? 'report' : 'handout', courseId: this.courseId ?? undefined });
+    }
+  }
+
+  private buildCtx(): GuideCtxLike {
+    const bench = this.courseId ? getBench(this.courseId) : ({} as never);
+    const report = this.courseId ? getReportValues(this.courseId) : {};
+    return {
+      state: bench as unknown as Record<string, unknown>,
+      sim: this.lastSim,
+      report: report as Record<string, unknown>,
+    };
+  }
+
+  private refreshGuide(): void {
+    if (!this.spec || !this.courseId) return;
+    const ctx = this.buildCtx();
+    const done = new Set<string>();
+    for (const step of this.spec.guide) {
+      try {
+        if (step.done(ctx)) done.add(step.id);
+      } catch (err) {
+        logger.warn(`引导步骤 ${step.id} 判定失败`, err);
+      }
+    }
+    this.doneIds = done;
+    const next = this.spec.guide.find((s) => !done.has(s.id));
+    this.activeStepId = next?.id ?? this.spec.guide[this.spec.guide.length - 1]?.id;
+    this.timelineHandle?.update({ activeStepId: this.activeStepId, doneIds: [...done] });
+  }
+
+  // ---- 芯片提示条 ----
+
+  private mountHint(): void {
+    this.mounts.hint.replaceChildren();
+    this.hintHandle?.dispose();
+    const handle = mountChipHint(this.mounts.hint, {
+      phase: this.hintPhase() as never,
+      chipLabel: 'µA741CN',
+      onAction: (action: string) => this.handleChipAction(action),
+    });
+    this.hintHandle = handle as typeof this.hintHandle;
+  }
+
+  private hintPhase(): string {
+    const normalize = (p: string): string =>
+      p === 'inspecting' ? 'inspect' : p === 'inserting' ? 'aligning' : p;
+    if (this.livePhase) return normalize(this.livePhase);
+    const state = getChipState(CHIP_SEAT);
+    if (!state) return 'tray';
+    if (state.state !== 'seated' && state.state !== 'empty') return state.state;
+    if (state.state === 'seated') return 'seated';
+    return normalize(state.phase);
+  }
+
+  private refreshHint(): void {
+    this.hintHandle?.update(this.hintPhase());
+  }
+
+  private handleChipAction(action: string): void {
+    switch (action) {
+      case 'inspect': bus.emit('chip:inspect', { chipId: 'uA741' }); break;
+      case 'clamp': bus.emit('chip:clamp', { chipId: 'uA741', seatId: CHIP_SEAT }); break;
+      case 'align': bus.emit('chip:align', { seatId: CHIP_SEAT, rotationDeg: 0 }); break;
+      case 'seat': bus.emit('chip:seat', { seatId: CHIP_SEAT, chipId: 'uA741', state: 'seated', rotationDeg: 0 }); break;
+      case 'press': bus.emit('chip:press', { seatId: CHIP_SEAT, chipId: 'uA741' }); break;
+      case 'extract': bus.emit('chip:eject', { seatId: CHIP_SEAT }); break;
+      case 'return': bus.emit('chip:return', { seatId: CHIP_SEAT }); break;
+      case 'swap': bus.emit('chip:swap', { seatId: CHIP_SEAT }); break;
+      case 'cancel': bus.emit('chip:cancel', { seatId: CHIP_SEAT, fromPhase: this.hintPhase() as never }); break;
+      default: break;
+    }
+  }
+
+  // ---- 文档 / 报告阅读器 ----
+
+  private openDoc(kind: 'handout' | 'report' | 'reportPrint', courseId?: CourseId): void {
+    const id = courseId ?? this.courseId;
+    if (!id || !this.spec) return;
+    this.teardownDoc();
+    if (kind === 'reportPrint') {
+      window.open(this.spec.documents.reportPrintUrl, '_blank', 'noopener');
+      return;
+    }
+    if (kind === 'handout') {
+      this.docHandle = mountHandoutReader(this.mounts.doc, {
+        course: this.spec as never,
+        onClose: () => this.teardownDoc(),
+      });
+      return;
+    }
+    const values = getReportValues(id);
+    this.docHandle = mountReportReader(this.mounts.doc, {
+      course: this.spec as never,
+      initialValues: { ...values },
+      onSave: (draft: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(draft)) {
+          setReportValue(id, k, (v as string | number | null) ?? null);
+        }
+      },
+      onClose: () => this.teardownDoc(),
+    });
+  }
+
+  private teardownDoc(): void {
+    this.docHandle?.dispose();
+    this.docHandle = null;
+    this.mounts.doc.replaceChildren();
+  }
+
+  private submitReport(courseId: CourseId, values: CourseReportValues): void {
+    if (!this.spec) return;
+    const result = scoreSubmission(courseId, { reportValues: values }) as unknown as ScoreResultLike;
+    this.teardownDoc();
+    this.docHandle = mountReportReview(this.mounts.doc, {
+      course: this.spec as never,
+      result,
+      values: values as Record<string, unknown>,
+      onRedo: () => this.openDoc('report', courseId),
+      onSubmit: () => bus.emit('state:changed', { scope: 'report', courseId }),
+    });
+  }
+
+  // ---- autoDemo 单步 / 自动播放 ----
+
+  /** 由 SceneApp 或顶栏按钮调用：单步演示。 */
+  demoStep(): void {
+    if (!this.spec || !this.courseId) return;
+    const steps = this.spec.autoDemo;
+    if (this.demoIndex >= steps.length) return;
+    const step = steps[this.demoIndex];
+    updateBench(this.courseId, (bench) => step.apply(bench as unknown as Record<string, unknown>));
+    bus.emit('state:changed', { scope: 'bench', courseId: this.courseId });
+    this.demoIndex += 1;
+  }
+
+  demoPlay(): void {
+    if (!this.spec || !this.courseId) return;
+    this.demoAuto = true;
+    const tick = () => {
+      if (!this.demoAuto) return;
+      if (this.demoIndex >= this.spec!.autoDemo.length) { this.stopDemo(); return; }
+      this.demoStep();
+      const wait = this.spec!.autoDemo[this.demoIndex - 1]?.waitMs ?? 1200;
+      this.demoTimer = setTimeout(tick, wait);
+    };
+    tick();
+  }
+
+  stopDemo(): void {
+    this.demoAuto = false;
+    if (this.demoTimer) clearTimeout(this.demoTimer);
+    this.demoTimer = null;
+    this.demoIndex = 0;
+  }
+}

@@ -1,0 +1,794 @@
+{
+  "scripts": [
+    {
+      "name": "/@vite/client",
+      "type": "script"
+    },
+    {
+      "name": "/src/main.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/shell/shell.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/core/manifest.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/core/bus.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/scene/SceneApp.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/core/logger.ts",
+      "type": "script"
+    },
+    {
+      "name": "/node_modules/vite/dist/client/env.mjs",
+      "type": "script"
+    },
+    {
+      "name": "/src/shell/uiController.ts",
+      "type": "script"
+    },
+    {
+      "name": "/node_modules/.vite/deps/three.js?v=0a1561a9",
+      "type": "script"
+    },
+    {
+      "name": "/node_modules/.vite/deps/three_examples_jsm_loaders_GLTFLoader__js.js?v=0a1561a9",
+      "type": "script"
+    },
+    {
+      "name": "/node_modules/.vite/deps/three_examples_jsm_environments_RoomEnvironment__js.js?v=0a1561a9",
+      "type": "script"
+    },
+    {
+      "name": "/src/scene/anchors.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/scene/cameraRig.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/scene/placeholderLab.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/interaction/picking.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/interaction/leads.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/interaction/controls.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/interaction/chip.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/core/simClient.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/state/save.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/scene/propsStage.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/index.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/index.ts",
+      "type": "script"
+    },
+    {
+      "name": "/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9",
+      "type": "script"
+    },
+    {
+      "name": "/src/state/bench.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/course-cards.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/handout-reader.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/report-reader.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/report-review.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/guide-timeline.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/chip-hint.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/_helpers.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/01.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/02.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/05.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/09.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/08.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/course/types.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/dom.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/ui/styles.css",
+      "type": "script"
+    },
+    {
+      "name": "/assets/manifest.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/lab/lab.glb",
+      "type": "fetch"
+    },
+    {
+      "name": "/favicon.ico",
+      "type": "other"
+    },
+    {
+      "name": "/assets/lab/anchors.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/props/props.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/props/trainer.glb",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/docs/01/index.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/docs/02/index.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/docs/05/index.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/docs/08/index.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/docs/09/index.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/lab/anchors.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/src/sim/index.ts",
+      "type": "script"
+    },
+    {
+      "name": "/assets/lab/lab.glb",
+      "type": "fetch"
+    },
+    {
+      "name": "/src/sim/solve.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/client.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/network.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/types.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/kernel.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/kit-data.ts",
+      "type": "script"
+    },
+    {
+      "name": "/src/sim/worker.ts",
+      "type": "other"
+    },
+    {
+      "name": "/assets/props/props.json",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/props/trainer.glb",
+      "type": "fetch"
+    },
+    {
+      "name": "/assets/props/instruments/scope.glb",
+      "type": "fetch"
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/main.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/shell/shell.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/manifest.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/bus.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/SceneApp.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/logger.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/shell/uiController.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/vite/dist/client/env.mjs"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three_examples_jsm_environments_RoomEnvironment__js.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/anchors.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/cameraRig.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/placeholderLab.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/picking.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/leads.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/controls.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/simClient.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/state/save.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/chip.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/propsStage.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three_examples_jsm_loaders_GLTFLoader__js.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/index.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/index.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/course-cards.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/state/bench.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/types.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/handout-reader.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/report-reader.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/report-review.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/guide-timeline.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/_helpers.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/01.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/02.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/chip-hint.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/05.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/09.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/08.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/dom.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/styles.css"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "application/json",
+      "url": "/assets/manifest.json"
+    },
+    {
+      "status": 206,
+      "ct": "model/gltf-binary",
+      "url": "/assets/lab/lab.glb"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/lab/anchors.json"
+    },
+    {
+      "status": 200,
+      "ct": "application/json",
+      "url": "/assets/props/props.json"
+    },
+    {
+      "status": 206,
+      "ct": "model/gltf-binary",
+      "url": "/assets/props/trainer.glb"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/docs/01/index.json"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/docs/02/index.json"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/docs/05/index.json"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/docs/08/index.json"
+    },
+    {
+      "status": 206,
+      "ct": "application/json",
+      "url": "/assets/docs/09/index.json"
+    },
+    {
+      "status": 200,
+      "ct": "application/json",
+      "url": "/assets/lab/anchors.json"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/index.ts"
+    },
+    {
+      "status": 200,
+      "ct": "model/gltf-binary",
+      "url": "/assets/lab/lab.glb"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/client.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/types.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/solve.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/network.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/kernel.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/kit-data.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/sim/worker.ts"
+    },
+    {
+      "status": 200,
+      "ct": "application/json",
+      "url": "/assets/props/props.json"
+    },
+    {
+      "status": 200,
+      "ct": "model/gltf-binary",
+      "url": "/assets/props/trainer.glb"
+    },
+    {
+      "status": 200,
+      "ct": "model/gltf-binary",
+      "url": "/assets/props/instruments/scope.glb"
+    },
+    {
+      "status": 200,
+      "ct": "model/gltf-binary",
+      "url": "/assets/props/instruments/afg.glb"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/main.ts?t=1797866531285"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/shell/shell.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/bus.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/manifest.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/SceneApp.ts?t=1797866531285"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/logger.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/vite/dist/client/env.mjs"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three_examples_jsm_loaders_GLTFLoader__js.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/three_examples_jsm_environments_RoomEnvironment__js.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/anchors.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/cameraRig.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/shell/uiController.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/placeholderLab.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/picking.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/leads.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/core/simClient.ts?t=1797866531285"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/controls.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/state/save.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/scene/propsStage.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/interaction/chip.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/index.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/ui/index.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/state/bench.ts"
+    },
+    {
+      "status": 304,
+      "url": "/src/course/08.ts"
+    },
+    {
+      "status": 200,
+      "ct": "text/javascript",
+      "url": "/src/course/types.ts"
+    }
+  ],
+  "lab": {
+    "hasLab": true,
+    "labKeys": [
+      "app",
+      "shell",
+      "manifest"
+    ],
+    "appKeys": [
+      "container",
+      "shell",
+      "manifest",
+      "renderer",
+      "scene",
+      "rig",
+      "anchors",
+      "lab",
+      "picking",
+      "leads",
+      "controls",
+      "chips",
+      "sim",
+      "simTimer",
+      "courseId",
+      "clock",
+      "hudReadings",
+      "props",
+      "propsGroup",
+      "loop"
+    ],
+    "hasChips": false,
+    "held": null,
+    "chipState": null
+  },
+  "pageErrors": [
+    "SyntaxError: Cannot use import statement outside a module"
+  ],
+  "console": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0xf9400137000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0xf9400137000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0xf9400137000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0xf9400137000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    },
+    {
+      "type": "error",
+      "text": "[lab-next] trainer.glb 加载失败，保留占位实训板 Error: THREE.GLTFLoader: setMeshoptDecoder must be called before loading compressed files\n    at GLTFMeshoptCompression.loadBufferView (http://127.0.0.1:4185/node_modules/.vite/deps/three_examples_jsm_loaders_GLTFLoader__js.js?v=0a1561a9:949:17)\n    at http://127."
+    },
+    {
+      "type": "error",
+      "text": "[lab-next] 仪器 afg 加载失败，保留占位块 TypeError: Failed to fetch\n    at http://127.0.0.1:4185/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9:24052:28"
+    }
+  ]
+}

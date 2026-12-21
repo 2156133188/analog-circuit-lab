@@ -1,0 +1,303 @@
+[
+  {
+    "id": "adapter-bnc-t",
+    "type": "bnc_adapter",
+    "color": "black",
+    "glb": "leads/ADAPTER_BNC_T.glb",
+    "anchors": [
+      "adapter_bnc_t.root",
+      "adapter_bnc_t.end.A",
+      "adapter_bnc_t.anchor.socket",
+      "adapter_bnc_t.end.B",
+      "adapter_bnc_t.anchor.socket.001",
+      "adapter_bnc_t.end.stem",
+      "adapter_bnc_t.anchor.plug_tip"
+    ],
+    "lengthHintMm": null,
+    "objects": 25
+  },
+  {
+    "id": "banana-black",
+    "type": "banana_lead",
+    "color": "black",
+    "glb": "leads/LEAD_BANANA_BLACK.glb",
+    "anchors": [
+      "lead_banana_black.root",
+      "lead_banana_black.end.A",
+      "lead_banana_black.end.B",
+      "lead_banana_black.anchor.plug_tip",
+      "lead_banana_black.anchor.grip",
+      "lead_banana_black.anchor.cable_exit",
+      "lead_banana_black.anchor.plug_tip.001",
+      "lead_banana_black.anchor.grip.001",
+      "lead_banana_black.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 244,
+    "objects": 32
+  },
+  {
+    "id": "banana-red",
+    "type": "banana_lead",
+    "color": "red",
+    "glb": "leads/LEAD_BANANA_RED.glb",
+    "anchors": [
+      "lead_banana_red.root",
+      "lead_banana_red.end.A",
+      "lead_banana_red.end.B",
+      "lead_banana_red.anchor.plug_tip",
+      "lead_banana_red.anchor.grip",
+      "lead_banana_red.anchor.cable_exit",
+      "lead_banana_red.anchor.plug_tip.001",
+      "lead_banana_red.anchor.grip.001",
+      "lead_banana_red.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 235,
+    "objects": 32
+  },
+  {
+    "id": "banana-blue",
+    "type": "banana_lead",
+    "color": "blue",
+    "glb": "leads/LEAD_BANANA_BLUE.glb",
+    "anchors": [
+      "lead_banana_blue.root",
+      "lead_banana_blue.end.A",
+      "lead_banana_blue.end.B",
+      "lead_banana_blue.anchor.plug_tip",
+      "lead_banana_blue.anchor.grip",
+      "lead_banana_blue.anchor.cable_exit",
+      "lead_banana_blue.anchor.plug_tip.001",
+      "lead_banana_blue.anchor.grip.001",
+      "lead_banana_blue.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 235,
+    "objects": 32
+  },
+  {
+    "id": "banana-yellow",
+    "type": "banana_lead",
+    "color": "yellow",
+    "glb": "leads/LEAD_BANANA_YELLOW.glb",
+    "anchors": [
+      "lead_banana_yellow.root",
+      "lead_banana_yellow.end.A",
+      "lead_banana_yellow.end.B",
+      "lead_banana_yellow.anchor.plug_tip",
+      "lead_banana_yellow.anchor.grip",
+      "lead_banana_yellow.anchor.cable_exit",
+      "lead_banana_yellow.anchor.plug_tip.001",
+      "lead_banana_yellow.anchor.grip.001",
+      "lead_banana_yellow.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 235,
+    "objects": 32
+  },
+  {
+    "id": "banana-gray",
+    "type": "banana_lead",
+    "color": "gray",
+    "glb": "leads/LEAD_BANANA_GRAY.glb",
+    "anchors": [
+      "lead_banana_gray.root",
+      "lead_banana_gray.end.A",
+      "lead_banana_gray.end.B",
+      "lead_banana_gray.anchor.plug_tip",
+      "lead_banana_gray.anchor.grip",
+      "lead_banana_gray.anchor.cable_exit",
+      "lead_banana_gray.anchor.plug_tip.001",
+      "lead_banana_gray.anchor.grip.001",
+      "lead_banana_gray.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 244,
+    "objects": 32
+  },
+  {
+    "id": "bnc-breakout",
+    "type": "bnc_breakout",
+    "color": "black",
+    "glb": "leads/LEAD_BNC_BREAKOUT.glb",
+    "anchors": [
+      "lead_bnc_breakout.root",
+      "lead_bnc_breakout.end.A",
+      "lead_bnc_breakout.end.B",
+      "lead_bnc_breakout.anchor.plug_tip",
+      "lead_bnc_breakout.anchor.grip",
+      "lead_bnc_breakout.anchor.cable_exit",
+      "lead_bnc_breakout.end.signal",
+      "lead_bnc_breakout.hinge.upper_jaw",
+      "lead_bnc_breakout.anchor.jaw_contact",
+      "lead_bnc_breakout.anchor.grip.001",
+      "lead_bnc_breakout.anchor.cable_exit.001",
+      "lead_bnc_breakout.end.reference",
+      "lead_bnc_breakout.hinge.upper_jaw.001",
+      "lead_bnc_breakout.anchor.jaw_contact.001",
+      "lead_bnc_breakout.anchor.grip.002",
+      "lead_bnc_breakout.anchor.cable_exit.002"
+    ],
+    "lengthHintMm": 245,
+    "objects": 47
+  },
+  {
+    "id": "bnc-patch",
+    "type": "bnc_patch",
+    "color": "black",
+    "glb": "leads/LEAD_BNC_PATCH.glb",
+    "anchors": [
+      "lead_bnc_patch.root",
+      "lead_bnc_patch.end.A",
+      "lead_bnc_patch.end.B",
+      "lead_bnc_patch.anchor.plug_tip",
+      "lead_bnc_patch.anchor.grip",
+      "lead_bnc_patch.anchor.cable_exit",
+      "lead_bnc_patch.anchor.plug_tip.001",
+      "lead_bnc_patch.anchor.grip.001",
+      "lead_bnc_patch.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 236,
+    "objects": 36
+  },
+  {
+    "id": "clip-black",
+    "type": "alligator_clip",
+    "color": "black",
+    "glb": "leads/LEAD_CLIP_BLACK.glb",
+    "anchors": [
+      "lead_clip_black.root",
+      "lead_clip_black.end.A",
+      "lead_clip_black.end.B",
+      "lead_clip_black.hinge.upper_jaw",
+      "lead_clip_black.anchor.jaw_contact",
+      "lead_clip_black.anchor.grip",
+      "lead_clip_black.anchor.cable_exit",
+      "lead_clip_black.anchor.plug_tip",
+      "lead_clip_black.anchor.grip.001",
+      "lead_clip_black.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 244,
+    "objects": 29
+  },
+  {
+    "id": "clip-red",
+    "type": "alligator_clip",
+    "color": "red",
+    "glb": "leads/LEAD_CLIP_RED.glb",
+    "anchors": [
+      "lead_clip_red.root",
+      "lead_clip_red.end.A",
+      "lead_clip_red.end.B",
+      "lead_clip_red.hinge.upper_jaw",
+      "lead_clip_red.anchor.jaw_contact",
+      "lead_clip_red.anchor.grip",
+      "lead_clip_red.anchor.cable_exit",
+      "lead_clip_red.anchor.plug_tip",
+      "lead_clip_red.anchor.grip.001",
+      "lead_clip_red.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 235,
+    "objects": 29
+  },
+  {
+    "id": "probe-dmm-black",
+    "type": "multimeter_probe",
+    "color": "black",
+    "glb": "leads/LEAD_DMM_BLACK.glb",
+    "anchors": [
+      "lead_dmm_black.root",
+      "lead_dmm_black.end.A",
+      "lead_dmm_black.end.B",
+      "lead_dmm_black.anchor.plug_tip",
+      "lead_dmm_black.anchor.grip",
+      "lead_dmm_black.anchor.cable_exit",
+      "lead_dmm_black.anchor.plug_tip.001",
+      "lead_dmm_black.anchor.grip.001",
+      "lead_dmm_black.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 244,
+    "objects": 37
+  },
+  {
+    "id": "probe-dmm-red",
+    "type": "multimeter_probe",
+    "color": "red",
+    "glb": "leads/LEAD_DMM_RED.glb",
+    "anchors": [
+      "lead_dmm_red.root",
+      "lead_dmm_red.end.A",
+      "lead_dmm_red.end.B",
+      "lead_dmm_red.anchor.plug_tip",
+      "lead_dmm_red.anchor.grip",
+      "lead_dmm_red.anchor.cable_exit",
+      "lead_dmm_red.anchor.plug_tip.001",
+      "lead_dmm_red.anchor.grip.001",
+      "lead_dmm_red.anchor.cable_exit.001"
+    ],
+    "lengthHintMm": 235,
+    "objects": 37
+  },
+  {
+    "id": "probe-ch1",
+    "type": "bnc_probe",
+    "color": "black",
+    "channel": "CH1",
+    "glb": "leads/LEAD_SCOPE_CH1.glb",
+    "anchors": [
+      "lead_scope_ch1.root",
+      "lead_scope_ch1.end.A",
+      "lead_scope_ch1.end.B",
+      "lead_scope_ch1.anchor.plug_tip",
+      "lead_scope_ch1.anchor.ground_contact",
+      "lead_scope_ch1.anchor.grip",
+      "lead_scope_ch1.anchor.cable_exit",
+      "lead_scope_ch1.anchor.plug_tip.001",
+      "lead_scope_ch1.anchor.grip.001",
+      "lead_scope_ch1.anchor.cable_exit.001",
+      "lead_scope_ch1.end.ground",
+      "lead_scope_ch1.hinge.upper_jaw",
+      "lead_scope_ch1.anchor.jaw_contact",
+      "lead_scope_ch1.anchor.grip.002",
+      "lead_scope_ch1.anchor.cable_exit.002"
+    ],
+    "lengthHintMm": 235,
+    "objects": 59
+  },
+  {
+    "id": "probe-ch2",
+    "type": "bnc_probe",
+    "color": "black",
+    "channel": "CH2",
+    "glb": "leads/LEAD_SCOPE_CH2.glb",
+    "anchors": [
+      "lead_scope_ch2.root",
+      "lead_scope_ch2.end.A",
+      "lead_scope_ch2.end.B",
+      "lead_scope_ch2.anchor.plug_tip",
+      "lead_scope_ch2.anchor.ground_contact",
+      "lead_scope_ch2.anchor.grip",
+      "lead_scope_ch2.anchor.cable_exit",
+      "lead_scope_ch2.anchor.plug_tip.001",
+      "lead_scope_ch2.anchor.grip.001",
+      "lead_scope_ch2.anchor.cable_exit.001",
+      "lead_scope_ch2.end.ground",
+      "lead_scope_ch2.hinge.upper_jaw",
+      "lead_scope_ch2.anchor.jaw_contact",
+      "lead_scope_ch2.anchor.grip.002",
+      "lead_scope_ch2.anchor.cable_exit.002"
+    ],
+    "lengthHintMm": 244,
+    "objects": 59
+  },
+  {
+    "id": "probe-rack",
+    "type": "probe_rack",
+    "color": "black",
+    "glb": "leads/RACK_PROBE.glb",
+    "anchors": [
+      "rack_probe.root",
+      "rack_probe.anchor.rest",
+      "rack_probe.anchor.rest.001",
+      "rack_probe.anchor.rest.002"
+    ],
+    "lengthHintMm": null,
+    "objects": 28
+  }
+]
