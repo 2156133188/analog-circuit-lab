@@ -41,17 +41,20 @@ export class CameraRig {
    * 锚点换算（anchors.json：blender Z-up → three Y-up）：`posThree = [x, z, -y]`。
    * - trainer.slot blender [6.20, 4.52, 0.7915] → three `(6.20, 0.7915, -4.52)`；
    * - bench.seat blender y=4.90（学生入座侧）→ three z=-4.90，比 trainer 更负，
-   *   故学生侧是 three 的 **-Z 方向**，相机须置于 trainer 的 -Z 一侧（`ref.z - 1.35`），符号不可反。
+   *   故学生侧是 three 的 **-Z 方向**，相机须置于 trainer 的 -Z 一侧（`ref.z - 1.40`），符号不可反。
    *
    * 首帧机位（按锚点实算，不用房间包围盒对角线——room box 含黑板/墙，会把相机抬到墙上）：
-   * - 目标 `target = (ref.x, ref.y + 0.10, ref.z)`：台面/仪器中心偏上（three y≈0.89m）；
-   * - 相机 `pos = target + (0, +0.85, -1.35)`：y≈1.74m、俯角≈31°、到目标距离≈1.60m，FOV 45；
-   * - 可调范围：高度偏移 0.75–0.95、后距 1.25–1.45；目标是完整工位、台面仪器全见，不是白墙。
+   * - 目标 `target = (ref.x + 0.02, ref.y + 0.08, ref.z)`：台面/仪器中心偏上（three y≈0.87m）；
+   * - 相机 `pos = target + (+0.62, +0.78, -1.40)`：从训练箱正前偏右 0.62m、学生侧 -Z 1.40m
+   *   斜前方俯看；y≈1.65m、水平偏移≈1.53m、到目标距离≈1.70m、俯角≈27°，FOV 45；
+   * - 斜前方位使凳子靠背落到画面左侧边缘，不挡工位；若复核仍被挡，可把 x 偏移加到 0.75。
+   * - 可调范围：高度偏移 0.75–0.95、后距 1.25–1.45、横向偏移 0.62–0.75；目标是完整工位、
+   *   台面仪器全见，不是白墙，也不是凳子背面特写。
    * @param ref 工位参考点（trainer.slot 锚点，已换算到 three 坐标系）
    */
   setOverview(ref: THREE.Vector3): void {
-    this.goalTarget.set(ref.x, ref.y + 0.10, ref.z);
-    this.goalPos.set(ref.x, this.goalTarget.y + 0.85, this.goalTarget.z - 1.35);
+    this.goalTarget.set(ref.x + 0.02, ref.y + 0.08, ref.z);
+    this.goalPos.set(ref.x + 0.62, this.goalTarget.y + 0.78, this.goalTarget.z - 1.40);
     this.goalFov = this.baseFov;
     this.yaw = 0;
     this.pitch = 0;
