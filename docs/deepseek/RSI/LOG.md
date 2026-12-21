@@ -389,3 +389,5 @@ P0×4（L7-001/002/003/004）、P1×7（L7-005…011）、P2×4（L7-012…015�
 - 未 git add/commit/push（Chief 统一提交）；未切分支、未 reset/clean/checkout；未起浏览器/dev/构建/并行 npm。
 - 09 六格对地绝对电压待 B2 实物标定；模型侧 `tn_phase_*` 相位八格在 report-1 SVG 无独立填写框，随 T5-UI-11 云端截图走查确认。
 - 谓词端子对端 device/terminal 绑定、信号源/通道/开关在 BenchState 的确切键名以 Lane 3 装配快照与 Lane 6 props.json 为准；当前缺字段按未满足。
+
+- 2026-12-22 Wave6 诊断 E2E 修复（f2e63e1）：芯片 pressDown 保留 held 置 phase=seated（eject/swap/cancel 恢复）+ 去 pressDown returnSeat 保特写；SceneApp chipEvents 触发 scheduleSolve（排除 chip:feedback）；renderOnce→rig.snap（147c1ba）+ 斜前方机位（7e85ba5）；顶栏三模式 #btn-mode-guide/free/auto + #shell-demo-label + UiController.setMode/demoPlay + bus ui:mode；run-e2e UCE 走自动演示轮询 powered===true，chipStep 轮询补 statusCode/okTrue；.shell-btn 去 blur 补 nowrap。本地 tsc 0 / ui 49/49 / node --check 0 / mock 0；待云端最终 E2E。

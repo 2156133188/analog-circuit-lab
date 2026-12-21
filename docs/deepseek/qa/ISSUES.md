@@ -818,6 +818,22 @@
 
 ---
 
+## Wave 6 诊断 E2E 修复（2026-12-22，commit `f2e63e1`，待云端最终 E2E 复验）
+
+云端诊断轮（`6e7dbe3`+暂停补丁）smoke 5/5、layout 6/6、0 pageError/0 badResponse；UCE fail、chipSteps 15/chipFailed 7（级联自下列前两项）。本轮修复：
+
+| ID | 问题摘要 | 修法 | 状态 |
+| --- | --- | --- | --- |
+| T5-APP-12 | 芯片压紧后永远无法拔出：`chip.ts pressDown()` 末尾 `this.held=null`，eject/returnToTray/swap/cancel 全空转，状态卡死 seated（CHIP-06/07b/08b/09 级联失败） | 保留持片引用并置 `this.held.phase='seated'`；移除 pressDown 的 `returnSeat()`，镜头保持 socket 特写（chip-05-seated 可读） | fixedPendingCloud |
+| T5-APP-13 | 压紧/反插后仿真不重算：`SceneApp.bindBus()` chipEvents 只 `publishProbe()` 未 `scheduleSolve()`，chipStatus 不更新（CHIP-05 ok 恒 false、CHIP-07 读不到 chip_reversed） | chipEvents 订阅内同时 `this.scheduleSolve()`，排除 `chip:feedback` 防求解自激环；runner `chipStep()` 轮询条件补 statusCode/okTrue | fixedPendingCloud |
+| T5-APP-14 | `renderOnce()` 用 `rig.update(0)`，暂停渲染下相机不插值仅转头，芯片截图镜头留远处 | 改 `this.rig.snap()`（`147c1ba`）；初始机位斜前方避凳（`7e85ba5`） | fixedPendingCloud |
+| T5-UI-12 | 顶部栏缺「引导/自由/自动演示」三模式入口；`demoPlay()` 无按钮调用，02 UCE 未上电 | 顶栏新增 `#btn-mode-guide/#btn-mode-free/#btn-mode-auto` 与 `#shell-demo-label`；`UiController.setMode('guide'|'free'|'auto')`（guide 时间线高亮、free 收起时间线、auto `demoPlay()` 逐步 apply 并显示当前步骤文案，再点/切模式停止）；`bus 'ui:mode'` 事件、`__labShell` 探针；runner UCE 段改为点击自动演示→轮询 `hudReadings.powered===true`→断言 VCE∈[5.5,6.5]/VBE∈[0.55,0.75]，并校验三按钮/自由收起/引导恢复/auto 高亮 | fixedPendingCloud |
+| L7-039 | 确认 styles.css 无 backdrop-filter 残留；`index.html .shell-btn` 的 blur(10px) 一并删除改实底，`.shell-btn` 补 nowrap/min-height 34px | 已改 | fixedPendingCloud |
+
+本地验证：tsc exit 0；ui 49/49；sim build-validate exit 0；node --check run-e2e exit 0；`_mock-api-check.mjs` exit 0。
+
+---
+
 ## 附：本轮审计覆盖的旧版入口与文件
 
 - 选课/模式：`apps/lab3d/index.html`、`game/start.js`、`game/courses.js`
