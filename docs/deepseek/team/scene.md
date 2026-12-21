@@ -1,6 +1,6 @@
 # Lane 5 · scene（真实实验室场景）进度
 
-状态：**Wave 2 收尾完成**（受控 Blender 串行重渲近景/主视角成片，GLB/贴图/锚点已同步前端资产与归档）。
+状态：**Wave 4 收尾完成**（bmesh 合并静态重复网格降对象数；三张遗留成片按最新工程重渲；GLB/贴图/锚点已同步前端资产与归档）。
 仓库分支：`deepseek/lab-rewrite`（工作树未切分支、未做 git add/commit/push/reset/clean/checkout）。
 
 ## 1. 做了什么
@@ -20,6 +20,12 @@
 5. **仪器面板丝印补充（P1）**：PSU 标 CH1/CH2/V/A、AFG 标 SINE/OUT、MV 表盘标 mV（曲线文字贴在面板 -Y 侧）。
 6. **桌下线槽（P1）**：每排双侧全长线槽箱体 + 盖板。
 7. **P2 降对象数尝试与回退（如实记录）**：`bpy.ops.object.join()` 逐实例合并在本机后台模式导致构建中止且不落盘（未产生 Traceback 落盘）；已回退为 no-op 空函数并保留说明注释。实例间 mesh datablock 已共享，GPU 几何未重复；复杂合并改走自定义 bmesh 路线，见第 7 节。
+
+### 1.3 Wave 4 改动（2026-12-22，bmesh 合并 + 遗留成片重渲）
+
+1. **静态重复网格 bmesh 合并（严禁 join 算子）**：在 `build_scene.py` 实现 `merge_static_meshes()`，对允许分区 `01_Architecture / 03_Doors_Windows / 04_Ceiling_Lights / 05_Benches / 07_Stools / 08_Props` 内的非交互网格：phase1 按共享 mesh datablock 合并确定性原型重复件，phase2 按材质合并剩余单件；顶点烘焙到世界坐标，保留材质槽、UV/法线。**保护对象**：仪器、训练箱、套件、黑板、讲义、芯片托盘、锚点相关对象，以及相机/灯/曲线/字体（不参与合并）。
+2. **锚点世界坐标复核**：`verify_anchors.py` 对 8 个仪器/托盘/夹实例根节点（`TrainerV2_R / BenchPSU_R / SignalGen_R / Oscilloscope_R / Millivoltmeter_R / Multimeter_R / ChipTray_R / ChipClip_R`）比对 `anchors.json`，偏差 ≤0.001m，`ANCHOR CHECK: PASS`；讲义/报告为世界坐标烘焙的贴面片，按名义槽位核对。
+3. **三张 Wave 1 遗留成片按最新工程重渲**：`render_teaching_wall.png`、`render_overview.png`、`render_window_side.png`，各走 720p 预览 → Read 自检 → 1080p 成片，墙面/台面/窗群/工位完整无缺失。
 
 ## 2. 怎么验证（命令与真实结果）
 
@@ -42,7 +48,20 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 ### 2.1 构建真实结果
 
 - `stations: 40; psu=40 afg=40 scope=40 mv=40 dmm=40 tray=40`；`stools: 35`。
-- `STATS: objects=10014 mesh_objects=9185 evaluated_triangles=1588918`；`exported glb: lab.glb`；`ALL DONE`，无 Traceback/构建错误。
+- 合并日志：`MERGE: phase1 datablock groups=35 single-off phase2 groups=50 leftover singles=836`。
+- `STATS: objects=8010 mesh_objects=7181 evaluated_triangles=1333278`；`exported glb: lab.glb`；`ALL DONE`，无 Traceback/构建错误。
+
+**合并前后对比（Wave3 基线 → Wave4）**
+
+| 指标 | 合并前 | 合并后 | 变化 |
+| --- | --- | --- | --- |
+| objects | 10,014 | 8,010 | -20.0% |
+| mesh_objects | 9,185 | 7,181 | -21.8% |
+| evaluated_triangles | 1,588,918 | 1,333,278 | -16.1% |
+| 评估多边形（depsgraph） | 785,258 | 655,314 | -16.5% |
+| GLB 字节 | 30,135,844（28.7 MiB） | 32,916,628（31.4 MiB） | **+9.2%（包体未降，见 §7）** |
+
+合并后分区对象数：01=12、02=99（保护未动）、03=15、04=18、05=18、06=7720（保护未动）、07=74、08=39、09=15。
 
 ### 2.2 渲染真实结果（本轮重渲）
 
@@ -53,18 +72,21 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 | 主视角 1080p | `render_fp_main_1080.png` | 1920×1080 | 128 | 69.4s（720p 预览 17.3s） | 投影「实验注意事项」模电、黑板「单级共射放大电路」模电；4 排工位连贯，夜景窗外正常 |
 | 主视角 hero | `render_fp_main.png` | 2560×1440 | 160 | 145.0s | 同 1080p 结论，高分辨率主场景；无黑屏 |
 | 过道正视 | `render_aisle_forward.png` | 1920×1080 | 96 | 上一轮 23:56 重渲（本轮沿用） | 黑板/投影/挂图为模电内容 |
+| 教学墙正面 | `render_teaching_wall.png` | 1920×1080 | 96 | 54.1s（720p 预览 16.3s） | 板书共射公式 Au/IC/Q 点、晶体管 b/c/e、vi/vo 反相波形清晰；左侧投影注意事项模电；工位仪器/示波器正常 |
+| 斜向总览 | `render_overview.png` | 1920×1080 | 96 | 55.6s（720p 预览 15.4s） | 4 排工位/仪器/凳子连贯；远处黑板共射 + 投影注意事项；墙挂图/电箱/门正常 |
+| 窗侧视角 | `render_window_side.png` | 1920×1080 | 96 | 47.1s（720p 预览 15.9s） | 夜景窗群与窗外灯火正常；台面仪器/示波器/凳子完整，无缺失 |
 
 ### 2.3 资源日志关键行（`docs/deepseek/team/resource-log.csv`）
 
 - 门禁：多次 `preflight:PASS`（可用内存 ≥4GB、无 blender.exe）。
-- 峰值：Blender 工作集约 2.5 GB；GPU 显存峰值约 1.67 GB / 8 GB，温度 47–60°C；可用内存低谷约 4.83 GB。
-- 全程无 `WARN`、无 `STOPPED-blender-guard`；渲染结束后已确认无残留 blender.exe 进程。
+- 峰值（Wave 4 构建+渲染全程）：**Blender 工作集约 3.21 GB**；**GPU 显存峰值约 1.70 GB / 8 GB**，温度 47–58°C；可用内存低谷约 3.66 GB。
+- 全程无 `WARN`、无 `STOPPED-blender-guard`；每步完成即退出进程，最后已确认无残留 blender.exe。
 
 ## 3. 产物大小
 
 | 产物 | 路径（前端仓库内） | 大小 |
 | --- | --- | --- |
-| 场景 GLB | `apps/lab-next/public/assets/lab/lab.glb` | 30,135,844 字节（约 28.7 MiB） |
+| 场景 GLB | `apps/lab-next/public/assets/lab/lab.glb` | 32,916,628 字节（约 31.4 MiB） |
 | 贴图目录 | `apps/lab-next/public/assets/lab/textures/`（含 `blackboards/` 5 版） | 13 张 PNG，合计 664,734 字节（约 0.63 MiB） |
 | 锚点文件 | `apps/lab-next/public/assets/lab/anchors.json` | 2,510 字节，JSON 解析校验通过 |
 
@@ -102,24 +124,24 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 | `render_bench_closeup.png` | 工位近景 | **本轮重渲**：模电箱丝印/铭牌可读，面板旋钮入镜 |
 | `render_scope_closeup.png` | 示波器近景 | **本轮重渲**：波形/旋钮/端子/万用表读数可读 |
 | `render_aisle_forward.png` | 过道正视教学墙 | 上一轮 23:56 重渲，本轮沿用；模电内容 |
-| `render_teaching_wall.png` | 教学墙正面 | Wave 1 成片，**本轮未重渲**（内容方向已认可） |
-| `render_overview.png` | 斜向总览 | Wave 1 成片，**本轮未重渲** |
-| `render_window_side.png` | 窗侧视角 | Wave 1 成片，**本轮未重渲** |
+| `render_teaching_wall.png` | 教学墙正面 | **Wave 4 重渲**：板书共射公式/晶体管符号/vi-vo 波形清晰，投影模电，工位正常 |
+| `render_overview.png` | 斜向总览 | **Wave 4 重渲**：4 排工位/仪器/凳子连贯，黑板共射 + 投影注意事项，墙挂图/电箱/门正常 |
+| `render_window_side.png` | 窗侧视角 | **Wave 4 重渲**：夜景窗群与窗外灯火正常，台面仪器/示波器/凳子完整 |
 
 ## 6. 归档位置（art/lab）与前端资产同步
 
-- `art/lab/scripts/`：`build_scene.py`、`render_one.py`、`render_final.py`、`make_textures.ps1`、`make_handout.ps1`、`make_blackboards.ps1`
+- `art/lab/scripts/`：`build_scene.py`、`render_one.py`、`render_final.py`、`inspect_scene.py`（对象分布检查）、`verify_anchors.py`（锚点世界坐标核对）、`make_textures.ps1`、`make_handout.ps1`、`make_blackboards.ps1`
 - `art/lab/blend/lab.blend`：工程存档
 - `art/lab/lab.glb`：GLB 副本（与前端资产、工作目录三方 SHA-256 一致）
 - `art/lab/textures/`：13 张贴图（含 `blackboards/`）
-- `art/lab/renders/`：本轮重渲 5 张 + Wave 1 沿用 3 张
+- `art/lab/renders/`：8 张成片（Wave 2 近景/主视角 5 张 + Wave 4 教学墙/总览/窗侧 3 张）
 - `art/lab/anchors.json`：锚点副本
 - 前端资产 `apps/lab-next/public/assets/lab/`：`lab.glb`、`textures/`（含 `blackboards/`）、`anchors.json` 已与工作目录对齐核对（本轮模型有更新，已重新导出同步；未改模型的资产只核对不重导出）。
 
 ## 7. 下一步 / 未完成项
 
-1. **P2 性能（未达标，如实记录）**：objects=10014、评估三角 1,588,918、GLB 28.7 MiB；前端 3s 内首帧目标**尚未实测达标**。`bpy.ops.object.join()` 后台崩溃，禁止再用；后续须用自定义 bmesh 按原型合并重复网格、必要时贴图压缩/减面，且不得因性能砍画质。
-2. **待按需补渲**：`render_teaching_wall.png` / `render_overview.png` / `render_window_side.png` 仍为 Wave 1 成片；如评审要求与最新工程一致，在受控时段单机位补渲。
+1. **P2 性能（部分达标，包体未降，如实记录）**：objects 10,014→8,010、评估三角 1,588,918→1,333,278，但 GLB 30,135,844→32,916,628 字节（28.7→31.4 MiB，**+9.2%**）。原因：bmesh 合并把原本共享 datablock、被多节点引用的实例几何烘焙成显式顶点写入合并图元，消除了实例化复用；合并的环境网格丢失未应用的 bevel 修改器。前端 3s 内首帧目标**尚未实测达标**。剩余主体是 06_Instruments 的 7,720 个程序化占位对象（按契约保护，待 Lane 6 替换）。后续方向：保留仪器实例化复用、用 Lane 6 精简模型替换占位、贴图压缩/减面；不得因性能砍画质。
+2. **三张遗留成片已重渲**：`render_teaching_wall.png` / `render_overview.png` / `render_window_side.png` 已按最新工程 720p→1080p 重渲并 Read 自检通过。
 3. **器材模型替换**：Lane 6 正式 props（trainer/scope/afg/psu/dmm/millivolt/chips/chipClip/trays）到位后替换当前程序化原型，锚点坐标保持不变。
 4. **窗外外景**：当前为程序化夜景楼群，未对接真实校园外景。
 5. **黑板变体接入**：前端按课次切换 `textures/blackboards/board_01/02/05/08/09.png`；当前 GLB 内置为 board_02 共射版。
@@ -133,4 +155,4 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 ## 9. 阻塞
 
 - 无硬阻塞。
-- 待办依赖：Lane 6 正式器材模型与芯片资产；前端 anchors 读取与芯片交互联调；P2 几何合并（bmesh 路线）与前端首帧实测。
+- 待办依赖：Lane 6 正式器材模型与芯片资产；前端 anchors 读取与芯片交互联调；GLB 包体下降与前端 3s 首帧实测（bmesh 合并已落地一版，包体反升，待实例化复用/Lane 6 精简模型进一步优化）。

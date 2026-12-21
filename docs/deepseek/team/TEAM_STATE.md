@@ -21,7 +21,7 @@
 | 2 `sim` | ✅ 完成（Wave 4 / T4-1、T4-1c、T4-4；本地验证过） | 14 个 sim tsc 错全清（kernel `n:1`、Q/OA `a/b` 可选、`physical(x) ?? null`、solve `ChipPhase`/`ArrayLike<number>`）；`nodeVoltages` 增电极键 02 `B/C/E`、05/09 `B1/C1/E1`+`B2/C2/E2` 并修提前返回丢键；`KIT_PORTS['08']` 补 24 别名；`KIT_COMPONENTS`+`KIT_BOARD_PARTS` 定稿。本地实跑：**tsc 0 错、sim 49/49 pass、validate missing=0/08 extra-in-sim=0** |
 | 3 `app` | ✅ 完成（Wave 4 / T4-2、T4-2b） | 修 `TS2694 THREE.GLTF`→`import type { GLTF }`；`ready` 改为 lab.glb settled+allSettled+assembleChips+首帧后置真；`window.__lab` v0.5.1 暴露 `app/chips/hudReadings/simOutput/chip{…,hasController}`；`SceneApp.setRotationDeg` 公有转发+ChipController QA 钩子；`index.html` 内联 favicon 消 404；CONTRACT v0.5.1 |
 | 4 `ui` | ✅ 完成（Wave 4 / T4-5、T4-5b；本地验证过） | 01 器件表 8 格改 `cell:` 直映（32/32 唯一、字段 1–35 不重复），`fieldRefMap` 双键解析；02.ts 失真方向 4 字段订正（饱和→底部/负半周削平、截止→顶部/正半周削平）。本地实跑 **`node tests/ui/run-tests.mjs` 42/42 pass** |
-| 5 `scene` | ◐ **Wave 4（T4-6）进行中：bmesh 合并已建、剩余 3 张已渲，正在核对/同步** | 自定义 bmesh 合并（禁 join）已导出 lab.blend/lab.glb；`render_teaching_wall/overview/window_side` 已 720p 预览→1080p 重渲（01:23–01:27）；完成后同步 `public/assets/lab` 与 `art/lab` 并回报释放 Blender |
+| 5 `scene` | ✅ **Wave 4（T4-6）完成，Blender 已释放** | 自定义 bmesh 合并（禁 join）：objects 10,014→8,010（−20%）、mesh_objects 9,185→7,181（−21.8%）、evaluated_triangles 1,588,918→1,333,278（−16.1%）、GLB 30,135,844→32,916,628（**+9.2% 反升，如实记录**）；锚点复核偏差 ≤0.001m；`render_teaching_wall/overview/window_side` 720p 预览→1080p 重渲；峰值 Blender 3.21GB、GPU 1.70GB、0 WARN/0 STOPPED；`public/assets/lab` 与 `art/lab` 已同步 |
 | 6 `props` | ✅ T4-4/T4-8 备料完成，Blender 排队中 | 新增 `sync-kit-components.mjs`（源自 sim kit-data）+`kits[*].components`（01×2/02×11/05×15/08×1+boardParts 12/09×17）+validate 校验；**props 侧校验 missing=0/extra=0**；D/E 脚本/psu 核对/boards 去留评估已备好；D 范围定为 lab-next 在用 14 件；等 Lane 5 释放后 D→E 串行 |
 | 7 `qa` | ✅ 完成（Wave 4 / T4-3、T4-3b） | `run-e2e.mjs` repoRoot 改四级 + 真实点击/状态断言 12 步重排（严格按钮匹配、`app.setRotationDeg` 缺失即 fail、rotationDeg 轮询）＋02 UCE B/C/E 真值判定；`CLOUD_VERIFY.md` 校正 15 tsc 错 + Playwright-core/系统 chromium 准备；ISSUES 32 条（L7-019…032 状态与证据更新） |
 
@@ -118,3 +118,12 @@
 | T4-5 | Lane 4 `s_000oiw2G26j` | 修 01 `reportValueKey/fieldRefMap` 28≠32 与 `fwd_13` 缺引用：32 格映射补齐、`scoreSubmission` 兼容 page:field 草稿；更新 ui.md | L7-028 |
 
 > 纪律：本地只做轻量源码/文档编辑；严禁本地 build/tsc/浏览器/并行 npm；Blender 本轮不启用。修复完成后由 Chief 统一 `git add`/`commit`/`push` 到 `deepseek/lab-rewrite`（不碰 main），交 MainAgent 云主机 pull 复验。
+
+### 7.1 Wave 4 执行结果（2026-12-22 01:35，已提交并推送）
+
+- **commit `55b44c9`**（`cacd74c..55b44c9` 已推 origin `deepseek/lab-rewrite`；未碰 main）：60 files changed，含 Lane 2/3/4/7/1/6 全部修复与 `apps/lab-next/public/assets/lab/lab.glb`（Lane 5 bmesh 合并后 32,916,628 字节）。
+- **本地轻量实跑（用户授权单次串行）**：`tsc --noEmit` **0 错**（Lane 2 跑过、Chief 在全部改动后再跑一次 exit 0）；sim `node --test` **49/49 pass** + `build-validate` missing=0 / 08 extra-in-sim=0；ui `node tests/ui/run-tests.mjs` **42/42 pass**（Lane 4 两次实跑，T4-5 与 T4-5b 后各一次）；props `validate-props.mjs` missing=0 / extra=0；`node --check run-e2e.mjs` pass。
+- **未在本地执行（交云主机复验）**：`vite build`、dev/preview、Playwright E2E（smoke 5/5、chipFlow 12/12、uceCheck、404=0）。
+- **T4 状态**：T4-1/T4-1c ✅；T4-2/T4-2b ✅；T4-3/T4-3b ✅；T4-4 ✅（kit-data 源自 sim + props kits components/boardParts）；T4-5/T4-5b ✅；T4-6 ✅（Lane 5：objects 10,014→8,010 −20%，三角 1,588,918→1,333,278 −16%，GLB 28.7→31.4MiB **+9.2% 反升**如实记录；锚点复核 ≤0.001m；重渲 teaching_wall/overview/window_side 3 张 1080p；Blender 已释放）；T4-7 ✅（Lane 1 SOP 复核，发现 02.ts 失真方向写反已由 Lane 4 修）；T4-8 ◐（Lane 6 D 14 件 → E 散件包 Blender 串行进行中）。
+- **Lane 5 bmesh 合并结论**：减少对象数目标达成（−20%），但 GLB 包体反升 +9.2%（共享 datablock 实例被烘焙成显式顶点、合并网格丢未应用 bevel）；前端 3s 首帧未实测；后续靠保留实例化 + Lane 6 正式模型替换 7,720 占位件 + 贴图压缩解决（见 scene.md）。
+- **提交后本地仅剩**：`art/lab/`（归档目录，未纳入 git，避免与 public lab.glb 重复占库）、Lane 6 D/E 新产出（待完成后再提交）。
