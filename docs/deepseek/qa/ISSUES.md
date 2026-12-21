@@ -7,19 +7,26 @@
 > 归属 lane：1 sop · 2 sim · 3 app · 4 ui · 5 scene · 6 props。
 > 基线标注：标「旧版基线」的条目针对 `apps/lab3d`/`apps/lab2d`；已在 `lab-next` 复核的，在条目内注明新版状态。
 
-## 统计（Wave 4 收口，云端 2026-12-22 实跑）
+## 统计（Wave 5 收口，云端 2026-12-22 实跑）
 
 | 状态 | 数量 | ID |
 |---|---|---|
 | P0 open | 2 | L7-001、L7-002 |
-| P1 open（旧版基线待复验） | 7 | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011 |
-| P1 修复中（待云端复验） | 9 | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032 |
-| P1 已修（待云端复验） | 2 | L7-030、L7-031 |
+| P0 修复中（待云端复验） | 1 | L7-033 |
+| P0 已修（待云端复验） | 1 | T5-APP-01 |
+| P1 open（旧版基线待复验） | 8 | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011、T5-SIM-04 |
+| P1 修复中（待云端复验） | 14 | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032、L7-034、L7-035、T5-SOP-03、T5-SOP-05、T5-SOP-07 |
+| P1 已修（待云端复验） | 14 | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、T5-APP-03、T5-APP-04、T5-APP-05、T5-APP-07、T5-APP-08、T5-UI-01、T5-UI-02、T5-UI-04、T5-UI-07 |
 | P1 待云端复验（场景重渲/ready） | 1 | L7-024 |
-| P2 open（旧版基线/知悉） | 5 | L7-012、L7-013、L7-014、L7-015、L7-025 |
+| P2 open（旧版基线/知悉） | 11 | L7-012、L7-013、L7-014、L7-015、L7-025、L7-037、T5-APP-11、T5-UI-08、T5-UI-09、T5-UI-11、T5-SOP-04 |
+| P2 修复中（待云端复验） | 6 | T5-SOP-01、T5-SOP-02、T5-SOP-06、T5-SOP-08、T5-SOP-09、T5-SOP-10 |
+| P2 已修（待云端复验） | 5 | T5-APP-06、T5-APP-09、T5-UI-03、T5-UI-05、T5-UI-06 |
 | P2 待云端复验 | 2 | L7-017、L7-026 |
+| P3 open（观察项） | 2 | T5-APP-10、T5-UI-10 |
 | verified | 4 | L7-003、L7-004、L7-016、L7-018 |
-| 合计 | 32 | |
+| 合计 | 71 | |
+
+> T5-SIM-05（report-reader 类型 transient）已由 **T5-UI-07** 修复（`inputmode` 仅在数值格写入），全仓 `tsc --noEmit` exit 0；待云端 build 复验关闭，不再单列 open。
 
 > 注（Wave 4 云端实跑，日志 `/home/user/cloud-ci/repo/docs/deepseek/qa/cloud-runs/2026-12-22/`）：sim **49/49 pass**；ui **40/42**（L7-028 两例 fail）；E2E smoke **5/5** 标题正确、readyMs 3660–4660ms、pageErrors=0、badResponses=0；`npm run build` **exit 2，tsc 15 错误**（L7-019）；芯片 CHIP-01…12 仅快照、停在 lab.glb 加载，未通过（L7-029）。归档基线：Wave 2 本地 sim 35/35、ui 36/36，已被云端结果取代。
 
@@ -455,6 +462,334 @@
 - **证据**：云端 `docs/deepseek/qa/cloud-runs/2026-12-22/validate-props.log`；`tests/sim/validate-props.ts`；`public/assets/props/props.json`。
 - **建议归属**：2 sim（sim 侧节点口径/白名单）· 6 props（props.json components 补齐）。
 - **状态**：修复中（待云端复验 extra-in-sim=0、components 无缺口或有白名单）。
+
+### L7-033 · 实验内 HUD 叠层与可读性：timeline/hint 左侧重叠、面板无底色、按钮区过窄换行（P0，fixing）
+
+- **课程/模式**：新应用 / 五课引导与芯片提示叠层。
+- **严重级**：P0（展示级硬伤：引导步骤与芯片提示互相遮挡，读数不可读）。
+- **证据（云端截图 `docs/deepseek/qa/cloud-runs/2026-12-22/shots/course-01/02/05.png`，1600×1000）**：`index.html` `#shell-timeline` 与 `#shell-hint` 同挂左侧重叠；`.lab-ui-root` 无底色；按钮区过窄换行。
+- **期望**：Lane 4（T5-8）重做 `.lab-ui-root` 深色玻璃面板、排版与 2×2 按钮；Lane 3（T5-9）改挂载布局、读数卡与面板同宽对齐；Lane 7（T5-10）在 `run-e2e.mjs` 加 layout 断言（区域不重叠/视口内/底色 alpha≥0.85 + backdrop blur/WCAG≥4.5/按钮不换行不溢出）。
+- **证据文件**：`apps/lab-next/index.html`、`src/ui/styles.css`、`src/ui/guide.tsx`、`src/ui/chip.tsx`、`tests/e2e/run-e2e.mjs`（layoutCheck）；口径见 `docs/deepseek/qa/E2E_RESULT_RUBRIC.md`。
+- **建议归属**：4 ui（T5-8）· 3 app（T5-9）· 7 qa（T5-10 断言）。
+- **状态**：fixing（待 Lane 3/4 推送后转 fixed-pending-cloud，云端 E2E layout 全过）。
+
+### L7-034 · 3D 初始机位/曝光：大片浅灰墙、仪器被裁到底边（P1，fixing）
+
+- **课程/模式**：新应用 / 工位 3D 场景初始视角。
+- **严重级**：P1。
+- **证据（云端截图 course-01/02/05.png）**：初始机位大片浅灰墙面，仪器被裁到底边；未按 HUD 剩余可视区取景。
+- **期望**：完整工位入画；按 HUD 剩余可视区 `setViewOffset`/`lookAt`；检查过曝；runner 不依赖具体相机数值，断言依赖现有 `__lab.ready` 等待。
+- **证据文件**：`apps/lab-next/src/scene/SceneApp.ts`（相机初始视角）。
+- **建议归属**：3 app（T5-9）。
+- **状态**：fixing（待推送后云端复验机位与曝光）。
+
+### L7-035 · `lab.glb` 包体反升：31.4MiB、swiftshader 首帧 ~60–80s、bmesh 合并后 +9.2%（P1，fixing）
+
+- **课程/模式**：新应用 / 场景资产加载性能。
+- **严重级**：P1。
+- **证据**：云端 E2E 首帧加载 swiftshader ~60–80s；bmesh 合并后包体 +9.2% 反升；Wave 4 readyMs 3660–4660ms 为浏览器内 GLB 就绪，不含首帧渲染。
+- **期望**：保留实例化复用/贴图压缩/精简占位，不降画质；记录真实首帧耗时；包体趋势向下。
+- **证据文件**：`public/assets/lab/lab.glb`；Blender 导出/合并流程（Lane 5）。
+- **建议归属**：5 scene（T5-2）· 3 app（加载/降级）。
+- **状态**：fixing（待云端复验包体与首帧）。
+
+### T5-SIM-01 · `solve.ts` 提前返回致默认无表笔时 `nodeVoltages` 为空、02 UCE 无法直读（P1，fixed-pending-cloud）
+
+- **课程/模式**：新应用 / 02 静态工作点仿真输出。
+- **严重级**：P1。
+- **复现步骤**：旧版 `solve.ts:102` `!anyMeasured` 提前返回；无表笔接线时 `base.nodeVoltages` 为 `{}`，02 UCE 无法直读 B/C/E。
+- **修复**：DC 在无表笔时照常求解；`base.nodeVoltages` 初始化 `{}`；新增 `tests/sim/node-voltages.test.ts` 5 条，本地 54/54 pass。
+- **证据文件**：`apps/lab-next/src/sim/solve.ts`、`tests/sim/node-voltages.test.ts`。
+- **建议归属**：2 sim。
+- **状态**：fixed-pending-cloud（本地已验证，未经云端复验；随 E2E uceCheck 判定）。
+
+### T5-SOP-01…10 · Lane 1 审计：数值判据/谓词校验/黄金文案/局限披露（fixing，已派 Lane 4/Lane 2）
+
+> 证据：`docs/deepseek/sop/AUDIT-codex-flows.md` §10。B2 三项维持「待实测/待器件标定」不得编造（05 实物 RB1/RB2、08 K1/K2 映射、09 反馈节点）。
+
+| ID | 课程/模式 | 问题摘要 | 严重级 | 归属 | 状态 |
+|---|---|---|---|---|---|
+| T5-SOP-01 | 01 fwd/rev | 正向/反向数值判据缺对照 | P2 | 4 ui · 2 sim | fixing |
+| T5-SOP-02 | 01 VT1 浮置 | 浮置局限需在界面披露 | P2 | 4 ui | fixing |
+| T5-SOP-03 | 02 增益/阻抗 | RC/RL/Ri/Ro/|Av| 数值判据未校验 | P1 | 2 sim · 4 ui | fixing |
+| T5-SOP-04 | 02/05/09 静态谓词 | 未校验信号源关闭/接线；当前只读 report/既有 state 并标 TODO，待 Lane 3 暴露 ctx 字段 | P2 | 3 app · 4 ui | open（待 ctx 字段） |
+| T5-SOP-05 | 05 尾电阻/恒流源 | 分档 ref 误判 | P1 | 2 sim · 6 props | fixing |
+| T5-SOP-06 | 05 `_cur` 列 | 列未覆盖 | P2 | 2 sim | fixing |
+| T5-SOP-07 | 08 observe | 旧整数文案未同步黄金值 | P1 | 4 ui · 1 sop | fixing |
+| T5-SOP-08 | 08 积分/调零/微分 | ref 未对齐 | P2 | 2 sim · 4 ui | fixing |
+| T5-SOP-09 | 09 闭环/反馈 | ref 与 648Hz 局限披露 | P2 | 2 sim · 4 ui | fixing |
+| T5-SOP-10 | 09 静态六点 | 待 B2 实测 | P2 | 2 sim · 1 sop | fixing |
+
+### L7-036 · E2E runner：pageErrors / requestFailed / badResponses 仅采集未并入 verdict（qa runner 自修，待云端复验）
+
+- **课程/模式**：新应用 / E2E 验收脚本 `tests/e2e/run-e2e.mjs`。
+- **严重级**：P1。
+- **复现步骤**：旧版 runner 把 `pageErrors`、`requestFailed`（非导航取消）、HTTP 4xx/5xx 收进数组，但 `result.ok`/`failures` 不读它们；一次真实 404 或未捕获异常可能被标「通过」。
+- **期望**：三类采集项任一非空即计入 `result.failures` 并置 `ok=false`；`navigatedAborted`（切课卸载 `ERR_ABORTED`）除外。
+- **实际（Wave 5）**：runner 已改为全局采集兜底，失败条目含 URL/状态/类型；`node --check` 通过。
+- **证据**：`apps/lab-next/tests/e2e/run-e2e.mjs`（采集项、`summary`/`ok` 汇总）；判读口径见 `docs/deepseek/qa/E2E_RESULT_RUBRIC.md` §5。
+- **建议归属**：7 qa（runner 维护）。
+- **状态**：fixed-pending-cloud（待云端 E2E 复跑确认 pageErrors=0、requestFailed=0、badResponses=0）。
+
+### L7-037 · 02 引导文案混用 Vc/Vb/Ve 与探针键 B/C/E 标签（措辞一致性，Lane 4）
+
+- **课程/模式**：新应用 / 02 单级共射放大电路引导步骤。
+- **严重级**：P2。
+- **复现步骤**：打开 02 课「关闭信号源输出，万用表测静态工作点并调 RP₁」步骤；文案用 `Vc−Ve`、`Vb−Ve`、`Vc≈8.0–8.3`，而探针 `nodeVoltages` 电极键为 `B/C/E`，E2E 判据写 `VCE=C−E`、`VBE=B−E`。
+- **期望**：对地电压标签与电极键统一（C/B/E 对地电压），公式可写 `VCE = V_C − V_E`，避免学生把 `Vc` 与 `V_C` 视为两套测点。
+- **证据**：`apps/lab-next/src/course/02.ts:39`（instruction）、`02.ts:41`（observe）；探针键 `src/sim/solve.ts:139–147`。
+- **建议归属**：4 ui（文案）· 1 sop（口径复核）。
+- **状态**：open（措辞打磨，不阻断流程；随 L7-027 一并云端复核）。
+
+### T5-APP-01 · chip.ts clamp 异步双击并发重复挂夹/阶段切换（P0，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 08 芯片夹持交互。
+- **严重级**：P0。
+- **复现步骤**：夹持动作异步执行期间连续双击，旧 Promise 仍可挂夹/切阶段，出现重复夹具或阶段错乱。
+- **修复**：`busy` 重入锁 try/finally；连点在锁内忽略。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`（clamp 异步段、busy 守卫）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（本地已改，待云端 E2E 复验无重复挂夹/阶段错乱）。
+
+### T5-APP-02 · chip.ts 操作中再点托盘芯片致旧模型孤儿化（P1，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 托盘拾取。
+- **严重级**：P1。
+- **复现步骤**：夹持/入座过程中再点托盘芯片，旧模型未回收成为孤儿。
+- **修复**：非 inspect 阶段忽略托盘点击。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`（托盘拾取入口守卫）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（待云端复验无孤儿模型）。
+
+### T5-APP-03 · eject 后芯片孤儿留在芯座（P1，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 拔出芯片。
+- **严重级**：P1。
+- **复现步骤**：拔出后芯片模型未复位托盘原位，留在芯座。
+- **修复**：复位托盘原位。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`（eject/returnSeat 段）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（待云端复验拔出后芯座清空、模型回托盘）。
+
+### T5-APP-04 · cancel 未持久化清空芯座、探针读陈旧（P1，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / Esc 取消。
+- **严重级**：P1。
+- **复现步骤**：取消后芯座状态未清空，探针读到陈旧 chipId/state。
+- **修复**：upsert `chipId:null / state:empty` + 复位模型。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`（cancel 段）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（待云端复验取消后探针 empty、无陈旧态）。
+
+### T5-APP-05 · bus/keydown/pointer/wheel/resize 监听未退订，异步 GLB 完成后仍挂已销毁场景（P1，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 场景生命周期。
+- **严重级**：P1。
+- **复现步骤**：`chip.ts/SceneApp.ts/leads.ts/controls.ts` 监听未退订；异步 GLB 完成回调在场景已销毁后仍执行。
+- **修复**：dispose 统一退订 + `disposed` 守卫；`simTimer` 清理。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`、`src/scene/SceneApp.ts`、`src/interaction/leads.ts`、`src/interaction/controls.ts`（dispose/退订/守卫）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（待云端复验无销毁后回调、无泄漏监听）。
+
+### T5-APP-06 · 入座反馈码未对齐规范（P2，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 芯片故障码。
+- **严重级**：P2。
+- **复现步骤**：入座反馈码与规范双口径不一致。
+- **修复**：`chip_reversed / chip_misaligned / chip_loose` 双口径一致。
+- **证据**：`apps/lab-next/src/interaction/chip.ts`、`src/sim/network.ts`（chipStatus 码）。
+- **建议归属**：3 app · 2 sim。
+- **状态**：fixed-pending-cloud（待云端复验故障码与 sim 一致）。
+
+### T5-APP-07 · 首帧机位贴低/朝背板、工位被裁（P1，fixed-pending-cloud，Lane 3；与 L7-034 合并引用）
+
+- **课程/模式**：新应用 / 初始 3D 机位。
+- **严重级**：P1。
+- **复现步骤**：首帧机位贴低、朝向背板，工位被裁到底边。
+- **修复**：`loadLab` 后 `Box3` 包围盒 + `anchors`（`trainer.slot`）`setOverview` 斜前上方；dist=clamp(对角×1.0, 1.6, 3.2)，俯角 28–30°，FOV 45；HUD 剩余可视区 `setViewOffset` x∈[左宽+16, W−右宽−16]、y∈[56, H−40]；resize/进课/`?lab=08` 重算。
+- **证据**：`apps/lab-next/src/scene/SceneApp.ts`（setOverview/setViewOffset/resize 重算）。
+- **建议归属**：3 app（T5-9）。
+- **状态**：fixed-pending-cloud（待云端复验完整工位入画、无裁切；L7-034 同根因）。
+
+### T5-APP-08 · 灯光/曝光叠加过曝发白（P1，fixed-pending-cloud，Lane 3；与 L7-034 合并引用）
+
+- **课程/模式**：新应用 / 场景灯光与曝光。
+- **严重级**：P1。
+- **复现步骤**：灯光与曝光叠加导致画面过曝发白。
+- **修复**：exposure 1.0、hemi 0.45、key 1.0、fill 0.25。
+- **证据**：`apps/lab-next/src/scene/SceneApp.ts`（灯光/曝光参数）。
+- **建议归属**：3 app（T5-9）。
+- **状态**：fixed-pending-cloud（待云端复验无过曝；L7-034 同根因）。
+
+### T5-APP-09 · manifest.ts 资源探测串行拖慢首帧（P2，fixed-pending-cloud，Lane 3）
+
+- **课程/模式**：新应用 / 资源加载。
+- **严重级**：P2。
+- **复现步骤**：lab glb/anchors/trainer/docs 资源探测串行执行，拖慢首帧。
+- **修复**：`Promise.all` 并行探测。
+- **证据**：`apps/lab-next/src/scene/manifest.ts`（资源探测并行化）。
+- **建议归属**：3 app。
+- **状态**：fixed-pending-cloud（待云端复验首帧/资源就绪耗时）。
+
+### T5-APP-10 · shell.ts/uiController.ts bus 订阅随 app 单例生命周期无 dispose 退订（P3，open/观察，Lane 3）
+
+- **课程/模式**：新应用 / 订阅生命周期。
+- **严重级**：P3（观察项）。
+- **复现步骤**：`shell.ts`/`uiController.ts` 的 bus 订阅随 app 单例生命周期，无 dispose 退订；当前不重复触发。
+- **期望**：跟踪单例生命周期下是否累积订阅；必要时补统一 dispose。
+- **证据**：`apps/lab-next/src/ui/shell.ts`、`src/ui/uiController.ts`。
+- **建议归属**：3 app。
+- **状态**：open/观察（当前无重复触发；不阻断流程）。
+
+### T5-APP-11 · enterCourse 不重置 chips 运行时 held；chipStates 全局共享 UQ，切课保留入座状态（P2，open/待产品确认，Lane 3）
+
+- **课程/模式**：新应用 / 切课持久化。
+- **严重级**：P2（known behavior，待产品确认）。
+- **复现步骤**：`enterCourse` 不重置 chips 运行时 held；`chipStates` 全局共享 UQ，切课保留入座状态。runner 第 12 步依赖 `?lab=08` 重进可读。
+- **口径**：Chief 决定保持现状持久化，不擅改；记为 known behavior/待产品确认。
+- **证据**：`apps/lab-next/src/scene/SceneApp.ts`（enterCourse/chipStates）；E2E runner CHIP-12 / persist-08。
+- **建议归属**：3 app · 7 qa。
+- **状态**：open/待产品确认（持久化现状保留；与 L7-002 持久化覆盖范围一并复核）。
+
+### T5-SIM-04 · 08 积分/微分模型输出与 SOP 归档不符，根因积分 RC 未按板标定（P1，open→Lane 1/Lane 4 口径对齐中）
+
+- **课程/模式**：新应用 / 08 运放线性应用仿真。
+- **严重级**：P1。
+- **复现步骤**：08 积分/微分模型输出 1.7407 / 0.6916 Vpp，与 SOP 归档 0.0091 / 0.0692 Vpp 不符；根因为积分 RC 未按板标定。模型近似非 bug，`sim.md §3.2`、`tests/sim/reference-values.test.ts` 已固化。
+- **处置**：评分改方向门 >0.0005 Vpp；SOP 08 口径由 Lane 1 更新、`08.ts` note 由 Lane 4 更新；09 极限环 648Hz 仅披露不进判分（对外频率 `oscFreqHz` 994.7Hz）。
+- **证据**：`apps/lab-next/src/sim/sim.md §3.2`、`tests/sim/reference-values.test.ts`、`src/course/08.ts`。
+- **建议归属**：1 sop（口径）· 4 ui（note）· 2 sim（方向门）。
+- **状态**：open（口径对齐中；待 Lane 1/Lane 4 落地后云端复核）。
+
+### T5-SIM-05 · report-reader.ts:210 `inputmode: string|undefined` 不满足 `Record<string,string>`（P2，transient/待确认，Lane 3 跟踪）
+
+- **课程/模式**：新应用 / 类型校验。
+- **严重级**：P2（transient，待确认）。
+- **复现步骤**：`src/ui/report-reader.ts:210` `tsc --noEmit` 报 `inputmode: string|undefined` 不满足 `Record<string,string>`；Lane 2 报，可能为 Lane 4 Wave 5 编辑中间态，已通知 Lane 4 修。
+- **口径**：最终以推送前全仓 `tsc 0 错` 为准；本地类型验证以云端 build 为准（Lane 3 本机 `node_modules` 缺 typescript/vite/@types，无法本地跑 `tsc --noEmit`），Cloud 复验清单保留 `npm run build` exit 0 硬检。
+- **证据**：`apps/lab-next/src/ui/report-reader.ts:210`；云端 build.log。
+- **建议归属**：4 ui（修）· 2 sim（报）· 3 app（跟踪）。
+- **状态**：**已由 T5-UI-07 修复**（`inputmode` 仅在数值格写入），全仓 `tsc --noEmit` exit 0；待云端 build 复验关闭，不再单列 open。
+
+### T5-UI-01 · 05 CMRR 未分档会误判尾电阻档（P1，fixed-pending-cloud，Lane 4）
+
+- **课程/模式**：新应用 / 05 差分放大电路共模抑制比判据。
+- **严重级**：P1。
+- **复现步骤**：CMRR 未按尾电阻档/恒流源档分区间，尾电阻档易被误判为合格。
+- **修复**：区间分档——尾电阻 30–40 dB（模型 35.8）、恒流源 75–87 dB（模型 81.4）；Ad/Ac rel 0.15。
+- **证据**：`apps/lab-next/src/course/05.ts`（CMRR 判据/区间）；sim 模型读数。
+- **建议归属**：4 ui · 2 sim。
+- **状态**：fixed-pending-cloud（待云端复验分档判据不误判）。
+
+### T5-UI-02 · 02 gain/Ri/Ro 原纯文本无数值判据（P1，fixed-pending-cloud，Lane 4）
+
+- **课程/模式**：新应用 / 02 单级共射放大电路增益与输入/输出电阻。
+- **严重级**：P1。
+- **复现步骤**：gain/Ri/Ro 原仅纯文本说明，缺数值判据；谓词存在悬空 `in_` 键。
+- **修复**：gain rel 0.15（20.45）；Ri 7.48 kΩ / Ro 2.37 kΩ rel 0.20；移除谓词悬空 `in_` 键。
+- **证据**：`apps/lab-next/src/course/02.ts`（gain/Ri/Ro 判据、谓词键）。
+- **建议归属**：4 ui · 2 sim。
+- **状态**：fixed-pending-cloud（待云端复验数值判据生效、无悬空键）。
+
+### T5-UI-03 · 01 二极管正向原纯文本；VT1 浮置样管局限写入 observe/hint（P2，fixed-pending-cloud，Lane 4）
+
+- **课程/模式**：新应用 / 01 常用电子仪器使用二极管判断。
+- **严重级**：P2。
+- **复现步骤**：二极管正向电压原纯文本无区间；VT1 浮置样管局限未在界面披露。
+- **修复**：band 0.4–0.9 V（黄金 0.652）；VT1 浮置样管局限写入 observe/hint。
+- **证据**：`apps/lab-next/src/course/01.ts`（二极管判据、observe/hint）。
+- **建议归属**：4 ui · 1 sop。
+- **状态**：fixed-pending-cloud（待云端复验区间判据与局限披露）。
+
+### T5-UI-04 · 08 积分/微分未回填绝对参考；积分格退回 text/方向门；调零判据订正（P1，fixed-pending-cloud，Lane 4，关联 T5-SIM-04）
+
+- **课程/模式**：新应用 / 08 运放线性应用积分/微分/调零。
+- **严重级**：P1。
+- **复现步骤**：积分/微分未回填 0.0091/0.0692 绝对参考（按 Lane 2 模型实测 1.7407/0.6916，RC 未标定）；调零判据兜底 0.025 偏松。
+- **修复**：积分格退回 text/方向门 >0.0005 Vpp；调零判据 **<0.05 V**（原兜底 0.025 订正，黄金 0.0111 V 仅 note）；微分标选学不进必做表。
+- **证据**：`apps/lab-next/src/course/08.ts`（积分/微分/调零判据、必做表）；`src/sim/sim.md §3.2`、`tests/sim/reference-values.test.ts`。
+- **建议归属**：4 ui · 2 sim · 1 sop。
+- **状态**：fixed-pending-cloud（待云端复验方向门/调零/选学口径；与 T5-SIM-04 同根因）。
+
+### T5-UI-05 · 09 反馈支路数值回填；F 绝对误差；闭环增益；648Hz 仅披露（P2，fixed-pending-cloud，Lane 4）
+
+- **课程/模式**：新应用 / 09 RC 正弦波振荡电路反馈支路。
+- **严重级**：P2。
+- **复现步骤**：反馈支路数值缺回填；F/闭环 Uo 无数值判据；648Hz 局限需披露不进判分。
+- **修复**：Ui 0.500/Uo 2.745/Uf 0.499/RF+RP 6 kΩ/AuF 5.49 rel 0.15；F 0.167 绝对误差 <0.001；闭环 Uo 8.660 Vpp rel 0.15；648 Hz 仅披露不进判分。
+- **证据**：`apps/lab-next/src/course/09.ts`（反馈支路/F/闭环判据）。
+- **建议归属**：4 ui · 2 sim。
+- **状态**：fixed-pending-cloud（待云端复验数值回填与判据）。
+
+### T5-UI-06 · 数值解析不处理全角/尾随单位/科学计数（P2，fixed-pending-cloud，Lane 4）
+
+- **课程/模式**：新应用 / 报告数值解析。
+- **严重级**：P2。
+- **复现步骤**：数值解析不处理全角数字、尾随单位、科学计数法，导致合法读数判失败。
+- **修复**：`parseNumeric` 宽松归一；`scoring.test.ts` 用例 45 回归。
+- **证据**：`apps/lab-next/src/ui/scoring.ts`（parseNumeric）；`tests/ui/scoring.test.ts`。
+- **建议归属**：4 ui。
+- **状态**：fixed-pending-cloud（待云端复验数值归一回归通过）。
+
+### T5-UI-07 · report-reader.ts:208-209 tsc 索引签名错误已修（P1，fixed-pending-cloud，Lane 4；关闭 T5-SIM-05）
+
+- **课程/模式**：新应用 / 类型校验。
+- **严重级**：P1。
+- **复现步骤**：`report-reader.ts:208-209` `tsc --noEmit` 报索引签名错误（`inputmode` 类型不符）。
+- **修复**：`inputmode` 仅在数值格写入；全仓 `tsc --noEmit` exit 0。
+- **证据**：`apps/lab-next/src/ui/report-reader.ts:208-209`；本地 Lane 4 全仓 tsc exit 0（待云端 build 复验）。
+- **建议归属**：4 ui。
+- **状态**：fixed-pending-cloud（关闭 T5-SIM-05；待云端 build 复验 tsc 0 错）。
+
+### T5-UI-08 · 02 RC/RL 四档逐档输出/增益黄金缺模型值（P2，open，Lane 2）
+
+- **课程/模式**：新应用 / 02 电阻档黄金值。
+- **严重级**：P2。
+- **复现步骤**：02 RC/RL 四档逐档输出/增益黄金缺模型值；`02.ts:175` rc 行保持 text。
+- **期望**：待 Lane 2 回填逐档模型值后再落数值判据；不编造。
+- **证据**：`apps/lab-next/src/course/02.ts:175`（rc 行）。
+- **建议归属**：2 sim。
+- **状态**：open（待 Lane 2 回填黄金值）。
+
+### T5-UI-09 · 09 q-point 谓词引用静态六格但报告模型无对应格（P2，open，Lane 2/4）
+
+- **课程/模式**：新应用 / 09 静态工作点谓词。
+- **严重级**：P2。
+- **复现步骤**：`q-point` 谓词引用 `q_B1/C1/E1/B2/C2/E6` 草稿键，但报告模型当前无对应静态六格（SVG report-2 字段 0–5 存在）。
+- **期望**：静态值待 B2 实物标定，不编造；谓词与报告模型格位对齐后再判分。
+- **证据**：`apps/lab-next/src/course/09.ts`（q-point 谓词/草稿键）；SVG report-2 字段。
+- **建议归属**：2 sim · 4 ui。
+- **状态**：open（待 B2 实物/格位对齐）。
+
+### T5-UI-10 · 08 nulling_vout 草稿键不在报告表，谓词走 state 兜底（P3，open/观察，Lane 4）
+
+- **课程/模式**：新应用 / 08 调零判据。
+- **严重级**：P3（观察项）。
+- **复现步骤**：`nulling_vout` 草稿键不在报告表；谓词走 `state.scope.ch1.dcV` 兜底（<0.05 V）。
+- **期望**：跟踪兜底路径是否稳定；必要时把调零读数纳入报告表。
+- **证据**：`apps/lab-next/src/course/08.ts`（nulling 谓词/兜底）。
+- **建议归属**：4 ui。
+- **状态**：open/观察（当前兜底 <0.05 V，不阻断流程）。
+
+### T5-UI-11 · 02–09 模型输入格与 SVG 填写区框位对位待逐课走查（P2，pending-cloud，Lane 4/7）
+
+- **课程/模式**：新应用 / 报告表框位对位。
+- **严重级**：P2。
+- **复现步骤**：现有测试只校验数量/唯一性/映射齐全；模型输入格与 SVG 填写区框位是否逐课对位，需云端 E2E 截图核对。
+- **期望**：逐课走查框位无错位/无遮挡；截图落档。
+- **证据**：`apps/lab-next/tests/ui/report-map.test.ts`（映射覆盖）；云端 E2E shots。
+- **建议归属**：4 ui · 7 qa。
+- **状态**：pending-cloud（待云端 E2E 截图逐课核对）。
+
+### T5-SOP-04 · 静态/接线 done 谓词需读 sim 状态（P2，open，Lane 3/4）
+
+- **课程/模式**：新应用 / 02/05/09 静态谓词与接线校验。
+- **严重级**：P2。
+- **复现步骤**：静态/接线 done 谓词需读 sim 状态（`afg.output===false`、`leads.*`、`psu.pos/neg.enabled`、`trainer.switches`、`chip.phase`），当前只读 report/既有 state 字段并标 TODO。
+- **期望**：待 Lane 3 在 ctx 暴露所需字段后由 Lane 4 挂谓词；不编造静态值。
+- **证据**：`apps/lab-next/src/course/02.ts`、`05.ts`、`09.ts`（静态谓词/TODO）；ctx 状态暴露。
+- **建议归属**：3 app（ctx 暴露）· 4 ui（谓词挂载）。
+- **状态**：open（待 Lane 3 暴露字段后 Lane 4 挂接；云端复验）。
 
 > 备注（预期行为，不计失败）：`assets/lab/lab.glb net::ERR_ABORTED` ×2 为切课时页面卸载取消 fetch；runner 已按「导航导致的 ERR_ABORTED 不计失败」分类，其它 requestFailed 必须失败。
 

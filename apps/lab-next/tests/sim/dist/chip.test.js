@@ -1280,12 +1280,11 @@ function solveCourse(input) {
     oscillating: false,
     scope: { ch1: emptyTrace(), ch2: emptyTrace() },
     warnings: [],
-    chipStatus: net.chipStatus
+    chipStatus: net.chipStatus,
+    nodeVoltages: {}
   };
   const channels = ["ch1", "ch2", "meter"];
   const ready = (k) => !!l[k + "Tip"] && !!l[k + "Gnd"];
-  const anyMeasured = !!(l.dmmRed && l.dmmBlack) || channels.some(ready);
-  if (!anyMeasured) return base;
   if (net.reading.fault) {
     const fault = clampFault("error", net.reading.fault);
     base.fault = fault;

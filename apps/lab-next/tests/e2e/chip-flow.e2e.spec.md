@@ -77,10 +77,32 @@
 - 参考对地电压（默认 bias=0.5）：B≈2.464、C≈8.096、E≈1.803；对应 VCE≈6.293、VBE≈0.661 落在区间内。
 - runner 断言：轮询 simOutput/hudReadings 非空（15s）；缺电极键或 `powered===false` 记 **fail**（error 列明缺键与现有键），不记 pending；越界记 fail；真实读数写入 `result.json` `uceCheck`（verdict: pass/fail），不编造结果。
 
+## 3.5 布局 / 可读性断言（T5-10，L7-033）
+
+> runner `layoutCheck(page,label,vw,vh)`，结果入 `result.json.layout` 数组；任一断言失败即该用例 fail 并截图 `shots/layout-<label>-<vw>x<vh>.png`。
+
+**稳定选择器**
+
+| 区域 | 选择器 | 容器 |
+|---|---|---|
+| topbar | `[data-hud-region="topbar"]` | `#shell-topbar` |
+| guide | `[data-hud-region="guide"]` | `#shell-timeline` 内 `.lab-ui-root` |
+| chip | `[data-hud-region="chip"]` | `#shell-hint` 内 `.lab-ui-root` |
+| readouts | `#hud-readouts` / `[data-hud-region="readouts"]` | 读数卡 |
+| status | `[data-hud-region="status"]` | `#shell-status`，`display:none` 时跳过重叠 |
+
+**断言明细**
+
+1. **区域不重叠**：topbar×guide、topbar×readouts、guide×chip、guide×readouts、chip×readouts、status×guide、status×chip、status×readouts；矩形相交面积 > 4px² 即 fail。topbar×chip 允许不相交，但 chip 顶部必须在 topbar 底部之下。
+2. **视口内 + 最小尺寸**：五区域 `x≥0、y≥0、right≤vw+1、bottom≤vh+1`；guide/chip 高度 ≥120px、宽度 ≥260px。
+3. **底色 / 对比度**：guide 与 chip 面板根 `backgroundColor` alpha ≥0.85（解析 rgba/rgb），`backdropFilter` 含 `blur`；guide 内 `.guide-step__title`/`.guide-step__why`/`.guide-step__observe` 与 chip 内 `.chip-hint__feedback` 的 computed color，按 WCAG 相对亮度公式、面板底色叠加到近黑 `#0a0f16` 上算对比度，**≥4.5**；失败输出元素文本 + 颜色值。
+4. **按钮不换行/不溢出/不重叠**：guide 与 chip 内所有 `button`：`scrollWidth ≤ clientWidth+1`、`scrollHeight ≤ clientHeight+2`、`rect.height ≥ 32`；两两按钮矩形不重叠；chip 按钮文字完整在 rect 内；`#shell-hint` 不得 `scrollWidth > clientWidth+1`。
+5. **视口矩阵**：smoke 五课各在 1600×1000 跑一次；另在 1366×768 打开 `?lab=01` 跑一次；chipFlow 开始前在 1600×1000 跑一次。相机初始视角由 Lane 3 调整，runner 不依赖具体相机数值；截图断言仍以现有 `__lab.ready` 等待为准。
+
 ## 4. 截图与结果回传
 
 - 每用例结束截图：`docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/shots/`（`course-<id>.png`、`chip-01…12-*.png`、`course-02-uce.png`）。
-- 汇总：`result.json`（smoke 列表、chipFlow 提示与按钮、uceCheck、console/pageErrors/requestFailed/badResponses、就绪耗时）。
+- 汇总：`result.json`（smoke 列表、chipFlow 提示与按钮、uceCheck、`layout` 每轮区域/断言明细、console/pageErrors/requestFailed/badResponses、就绪耗时、`summary`/`ok` 闸门）。
 - 失败用例需在 ISSUES.md 回写：现象、证据（文件:行号 / 截图路径）、归属 lane、状态。
 
 ## 5. 落地备注

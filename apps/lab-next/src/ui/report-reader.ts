@@ -55,6 +55,7 @@ export function mountReportReader(container: HTMLElement, props: ReportReaderPro
   const draft: Record<string, unknown> = { ...readDraft(key), ...(props.initialValues ?? {}) };
   // `page:field` → 语义 cell.key；01 走 guideFields 反向映射，02–09 按报告页字段顺序位置对齐
   const fieldRefByKey = new Map<string, string>();
+  const cellByKey = new Map(collectInputCells(props.course).map((c) => [c.key, c]));
 
   function rebuildFieldMap() {
     fieldRefByKey.clear();
@@ -202,12 +203,17 @@ export function mountReportReader(container: HTMLElement, props: ReportReaderPro
       return;
     }
 
+    const matched = cellByKey.get(id);
+    const unit = matched?.cell.unit;
+    const attrs: Record<string, string> = { type: 'text' };
+    if (matched?.cell.input === 'number') attrs.inputmode = 'decimal';
     const input = el(field.multiline ? 'textarea' : 'input', {
       className: 'reader-field',
-      attrs: field.multiline ? {} : { type: 'text' },
+      attrs: field.multiline ? {} : attrs,
       dataset: { field: String(index) },
       title: field.label ?? `第 ${pageIndex + 1} 页填写区 ${index + 1}`,
     }) as HTMLInputElement | HTMLTextAreaElement;
+    if (unit) input.placeholder = unit;
     input.value = typeof draft[id] === 'string' ? (draft[id] as string) : '';
     input.style.left = pct(x, page.width);
     input.style.top = pct(y, page.height);

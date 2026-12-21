@@ -8,9 +8,10 @@ const RC_ROWS = [
   { id: '1.2/5.1', label: '1.2 / 5.1' },
   { id: '1.2/2.4', label: '1.2 / 2.4' },
 ];
+/** Ri≈7.48 kΩ、Ro≈2.37 kΩ（Lane 2 模型估算，容差 ±20%）；参考/比较幅度为波形读数，无黄金值 */
 const RES_ROWS = [
-  { id: 'rin', label: '输入电阻' },
-  { id: 'rout', label: '输出电阻' },
+  { id: 'rin', label: '输入电阻', resRef: 7.48 },
+  { id: 'rout', label: '输出电阻', resRef: 2.37 },
 ];
 
 const guide: GuideStep[] = [
@@ -72,7 +73,7 @@ const guide: GuideStep[] = [
     why: '在不失真范围内验证电压增益近似恒定；输入过大时输出会削顶。',
     observe: '输出幅度随输入成比例增大；增益 ≈ Uo/Ui，输入与输出反相。',
     target: { kind: 'reportField', id: 't2-input-output' },
-    done: (ctx) => AMP_ROWS.every((v) => [`in_${v}`, `uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))),
+    done: (ctx) => AMP_ROWS.every((v) => [`uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))),
   },
   {
     id: '02:distortion',
@@ -111,7 +112,7 @@ const guide: GuideStep[] = [
     target: { kind: 'reportField', id: 'report' },
     done: (ctx) =>
       ['q_B', 'q_C', 'q_E'].every((k) => reportFilled(ctx, k)) &&
-      AMP_ROWS.every((v) => [`in_${v}`, `uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))) &&
+      AMP_ROWS.every((v) => [`uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))) &&
       RC_ROWS.every((r) => [`rc_in_${r.id}`, `rc_out_${r.id}`, `rc_gain_${r.id}`].every((k) => reportFilled(ctx, k))) &&
       RES_ROWS.every((r) => [`ref_${r.id}`, `cmp_${r.id}`, `res_${r.id}`].every((k) => reportFilled(ctx, k))),
   },
@@ -160,7 +161,7 @@ const spec: CourseSpec = {
             fixed(String(v)),
             num(`uin_${v}`, v, 0.15, 'mVpp', '实测输入应与设定接近'),
             num(`uout_${v}`, (v * 20.45) / 1000, 0.25, 'Vpp', 'Lane 2 黄金：Ui 0.0213 Vpp→Uo 0.4361 Vpp；|Av|≈20.45'),
-            num(`gain_${v}`, 20.45, 0.2, '', '|Av|=Uo,pp/Ui,pp；反相由双通道相位判定；Lane 2 黄金 ≈20.45'),
+            num(`gain_${v}`, 20.45, 0.15, '', '|Av|=Uo,pp/Ui,pp；反相由双通道相位判定；Lane 2 黄金 ≈20.45（rel 0.15）'),
           ],
         })),
       },
@@ -181,7 +182,12 @@ const spec: CourseSpec = {
         rows: RES_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`ref_${r.id}`), text(`cmp_${r.id}`), text(`res_${r.id}`)],
+          cells: [
+            fixed(r.label),
+            text(`ref_${r.id}`),
+            text(`cmp_${r.id}`),
+            num(`res_${r.id}`, r.resRef, 0.2, 'kΩ', r.id === 'rin' ? 'Ri=RS·Ui/(Us−Ui)，RS=10 kΩ；模型参考 ≈7.48 kΩ' : 'Ro=RL·(Uo/UoL−1)；模型参考 ≈2.37 kΩ'),
+          ],
         })),
       },
     ],

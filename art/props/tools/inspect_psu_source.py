@@ -26,7 +26,7 @@ def main():
             "name": o.name,
             "type": o.type,
             "mesh": o.data.name if o.type == "MESH" and o.data else None,
-            "extras": dict(o.extras) if o.extras else {},
+            "extras": {k: o.get(k) for k in o.keys()},
         })
 
     summary = {

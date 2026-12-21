@@ -84,15 +84,15 @@ export async function loadAnchors(manifest: Manifest): Promise<{ anchors: Anchor
   }
 }
 
-/** 取入座机位；anchors 缺失或字段不全时回退兜底。 */
+/** 取入座机位：以实训板（trainer.slot）台面中心为注视点，相机置于斜前上方，
+ *  俯角约 28°、距离约 2.2m，保证首帧看到完整工位（台面 + 后排仪器）。 */
 export function resolveSeat(anchors: AnchorMap): SeatPose {
-  const seat = anchors['bench.seat'];
-  const cam = anchors['bench.camera'];
-  if (seat) {
-    return {
-      pos: seat.pos,
-      target: cam?.pos ?? FALLBACK_SEAT.target,
-    };
+  const trainer = anchors['trainer.slot'];
+  if (trainer) {
+    const [cx, cy, cz] = trainer.pos;
+    const target: [number, number, number] = [cx, cy - 0.02, cz];
+    const pos: [number, number, number] = [cx, cy + 1.05, cz + 1.95];
+    return { pos, target };
   }
   return FALLBACK_SEAT;
 }

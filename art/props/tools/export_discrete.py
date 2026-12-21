@@ -109,7 +109,7 @@ def main():
     manifest = []
     if MANIFEST.exists():
         manifest = json.loads(MANIFEST.read_text(encoding="utf8"))
-    manifest = [m for m in manifest if m.id != entry["id"]]
+    manifest = [m for m in manifest if m["id"] != entry["id"]]
     manifest.append(entry)
     MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 

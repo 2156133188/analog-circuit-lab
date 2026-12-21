@@ -87,7 +87,7 @@ node --test apps/lab-next/tests/sim/dist/*.test.js
 
 | # | 命令（仓库根） | 期望 | 风险点 |
 | --- | --- | --- | --- |
-| 1 | `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js` | 全部通过；用例数 ≈49（golden 21、golden-values 11、chip 12、client 5），无 `fail`/`cancelled` | 02 VCE 断言区间；client 假 Worker 回退链；类型收窄后 chip.test 别名相位 |
+| 1 | `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js` | 全部通过；用例数 65（golden 20、golden-values 11、chip 12、client 6、uce 3、node-voltages 5、reference-values 8），无 `fail`/`cancelled` | 02 VCE 断言区间；client 假 Worker 回退链；类型收窄后 chip.test 别名相位；无表笔接线时电极键不丢；08 积分/微分绝对参考待 RC 标定 |
 | 2 | `node apps/lab-next/tests/sim/build-validate.mjs` | props ID 缺失=0；08 extra-in-sim 归零；无新的 missing-in-props | 08 24 个别名查表对齐 |
 | 3 | `node apps/lab-next/tests/sim/build-golden.mjs` | 黄金值表与 §2.1/§2.1b 记录一致；02 默认 VCE≈6.29V | 积分斜坡幅值、01 样管读数为模型近似（§3.2） |
 | 4 | `tsc --noEmit`（`apps/lab-next`，`npm run build` 前置） | 0 类型错；`BenchInput.chips` 接收 Lane 3 `ChipInstanceState[]` 无 `any` 兜底 | Wave 4 修的 14 个 sim 类型错需复验归零；另 1 个归 Lane 3 |
@@ -187,6 +187,69 @@ ID 校验脚本：`node apps/lab-next/tests/sim/build-validate.mjs`（打包并�
 
 > 01/02/05/09 的 `KIT_BOARD_PARTS` 为空；02 旧套件里的 `RL`（removable_resistor）与 `RC2`、09 的 `Rparallel/Cparallel` 已按旧 `analog-case-data.js` 口径过滤，不在 sim 清单内。
 
+### 2.5 Wave 5（12-22）读数链路审计与补强
+
+#### 2.5.1 审计发现与修法
+
+| ID | 严重度 | 归属 lane | 证据 file:line | 修法 / 说明 |
+| --- | --- | --- | --- | --- |
+| T5-SIM-01 | 高（阻塞 E2E UCE 直读） | Lane 2（已修） | `src/sim/solve.ts:102`（旧 `!anyMeasured` 提前返回） | 默认无测量表笔时，DC 求解被 `!anyMeasured` 门控跳过，`nodeVoltages` 为空，电极键 B/C/E 从未计算。已移除该提前返回：故障/求解器/不收敛分支仍保留；DC 电极电压在无表笔接线时同样求解并随输出带上。`base.nodeVoltages` 初始化为 `{}`，所有提前返回路径不再出现 `undefined` 读出。 |
+| T5-SIM-02 | 中（链路一致性） | Lane 2（已核对） | `src/sim/solve.ts:132–149`；`src/scene/SceneApp.ts:265`；`tests/e2e/run-e2e.mjs:213–221` | 键名全链路一致：表笔键 `ch1Tip/ch1Gnd/ch2Tip/ch2Gnd/meterTip/meterGnd/dmmRed/dmmBlack`；02 `B/C/E`；05/09 `B1/C1/E1/B2/C2/E2`。E2E 侧 `pick` 兜底别名 `KIT.B/KIT.C/KIT.E`、`q_B/q_C/q_E`，sim 主键已满足，无需额外别名。 |
+| T5-SIM-03 | 低（边界容错） | Lane 2（已核对） | `src/sim/kernel.ts:203`；`src/sim/network.ts:230` | 未知节点 `vAt` 返回 0；`add` 守卫 `a===b`；空网络/无电源 DC 不抛错，电压有限；01/08 输出无 NaN/Inf 泄漏。 |
+
+#### 2.5.2 本地复验（Chief 授权单次串行；未跑 vite build / 浏览器 / 并行 npm）
+
+- `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js`：**57/57 pass，fail 0，exit 0**（golden 20、golden-values 11、chip 12、client 6、uce 3、node-voltages 5）。
+- `node apps/lab-next/tests/sim/build-validate.mjs`（执行 `dist/validate-props.mjs`）：**missing=0、extra-in-sim=0**，报告「套件节点 / 芯座 / 芯片 ID 全部对齐」；仅剩 props 侧 `kits[*].components` 待 Lane 6 回填。
+- `tsc --noEmit`：**0 错误（exit 0）**。
+- 02 默认 bias=0.5（无表笔接线）电极实测：`B≈2.464`、`C≈8.096`、`E≈1.803`，**VCE≈6.293 V**、VBE≈0.661 V，落在 [5.8,6.6] / [0.55,0.75] 契约区间。
+
+#### 2.5.3 新增固化用例（`tests/sim/node-voltages.test.ts`）
+
+1. 02 未接测量表笔 → `B/C/E` 存在且有限，VCE/VBE 在契约区间，`chipStatus` 随输出；
+2. 02 接 DMM → `dmmRed/dmmBlack` 写入，电极键仍在；
+3. 05 六电极键 `B1/C1/E1/B2/C2/E2` 存在且有限；
+4. 09 六电极键存在且有限；
+5. 01/08 `nodeVoltages` 对象存在，无 NaN/Inf。
+
+### 2.6 T5-4b SOP 评分参考值核对（12-22）
+
+#### 2.6.1 参考值 ↔ 模型实测对照表
+
+容差口径供 Lane 4 `num` 判据引用；`rel 0.15` 表示相对 ±15%。
+
+| 课 | 指标 | SOP/归档参考 | 当前模型实测 | 建议判据容差 | 口径备注 |
+| --- | --- | --- | --- | --- | --- |
+| 01 | 二极管正向 Vd | 0.652 V | **0.652 V** | 区间 0.4–0.9 V | 二极管档正向 |
+| 02 | 电压增益 \|Av\| | 20.45 | **20.45** | rel 0.15（17.38–23.52） | bias=0.5、1 kHz、默认台面 |
+| 02 | 输入电阻 Ri | 7.48 kΩ | **7.48 kΩ** | rel 0.20（5.98–8.98 kΩ） | 口径 Ri=10k·Ui/(Us−Ui) |
+| 02 | 输出电阻 Ro | 2.37 kΩ | **2.37 kΩ** | rel 0.20（1.90–2.84 kΩ） | 口径 Ro=RL·(Uo/UoL−1)，RL=2.4k |
+| 05 | 尾电阻档 Ad | 25.32 | **25.32** | rel 0.15 | 单端差模增益，Ui=0.05 Vpp |
+| 05 | 尾电阻档 Ac | 0.4099 | **0.4099** | rel 0.15 | 单端共模增益 |
+| 05 | 尾电阻档 CMRR | 35.8 dB | **35.8 dB** | 区间 30–40 dB | 分档判据，不可套用恒流档 81.2 |
+| 05 | 恒流源档 Ad | 26.18 | **26.18** | rel 0.15 | 同上 |
+| 05 | 恒流源档 Ac | 0.0022 | **0.0022** | rel 0.15 | 同上 |
+| 05 | 恒流源档 CMRR | 81.2 dB | **81.4 dB** | 区间 75–87 dB | 模型实测 81.4，与参考 81.2 差 0.2 dB |
+| 08 | 调零直流偏差 | 0.0111 V | **0.0111 V** | 绝对值 <0.05 V | 反相组态、输入 0 |
+| 08 | 积分输出 Vpp | 归档 0.0091 Vpp（**已作废**） | **1.7407 Vpp**（RC 未标定，绝对值随标定变） | 判据方向门 >0.0005 Vpp，暂不用绝对参考 | **模型近似**：积分 RC 未按板上标定；待 RC 标定后回填绝对判据（§3.2） |
+| 08 | 微分输出 Vpp | 归档 0.0692 Vpp（**已作废**） | **0.6916 Vpp**（RC 未标定，绝对值随标定变） | 判据方向门 >0.0005 Vpp，暂不用绝对参考 | **模型近似**：同上；待标定后回填绝对判据 |
+| 09 | 闭环 Uo | 8.660 Vpp | **8.6597 Vpp** | rel 0.15（7.36–9.96） | 闭环稳态、标称阻容 |
+| 09 | 开环 AuF | 5.49 | **5.49** | rel 0.15（4.67–6.31） | Uo/Ui |
+| 09 | 反馈系数 F | 0.167 | **0.1667** | 解析标称，误差 <0.001 | F=RE1/(RE1+RF+RP)=1200/(1200+1000+5000) |
+| 09 | AuF·F | 0.92 | **0.915** | rel 0.15（0.78–1.06） | 幅值条件 ≈1 |
+| 09 | 闭环极限环频率 | ≈648 Hz | 模型局限 | **不进 SOP 判分** | 简化 BJT 模型精度局限；对外报值以 `oscFreqHz` Wien 标称 994.7 Hz 为准，极限环仅调试披露（§3.2） |
+
+#### 2.6.2 05 分档切换读数同步结论
+
+- 每次调用 `solveCourse` 都经 `buildNetwork` 重建网络与求解器，无跨调用缓存；尾电阻/恒流源切换后 `nodeVoltages`、`dmm`、`meter` 读数按新档位重算并同步更新。
+- T5-SIM-01 修复已覆盖 05/09：即使未接测量表笔，DC 电极键 `B1/C1/E1/B2/C2/E2` 仍有有限值；05 两档静态六点对称、有限（见 `reference-values.test.ts` 与 `golden-values.test.ts`）。
+
+#### 2.6.3 本地复验（Chief 授权单次串行；未跑 vite build / 浏览器 / 并行 npm）
+
+- `node apps/lab-next/tests/sim/build.mjs && node --test apps/lab-next/tests/sim/dist/*.test.js`：**65/65 pass，fail 0，exit 0**（golden 20、golden-values 11、chip 12、client 6、uce 3、node-voltages 5、reference-values 8）。
+- `node apps/lab-next/tests/sim/build-validate.mjs`：missing=0、extra-in-sim=0，节点/芯座/芯片 ID 全部对齐。
+- `tsc --noEmit`：**sim 目录 0 错误**；另有 1 个预存类型错在 `src/ui/report-reader.ts:210`（`inputmode: string|undefined` 不满足 `Record<string,string>` 索引签名），不归 Lane 2，转对应 lane 处理。
+
 #### 本轮（12-22 Wave 3）改动文件
 
 | 文件 | 改动 |
@@ -215,8 +278,8 @@ ID 校验脚本：`node apps/lab-next/tests/sim/build-validate.mjs`（打包并�
 | 08 | 同相输出 DC | ≈2.2 ±0.08 | 2.210 V | ✓ |
 | 08 | 加法输出 DC | ≈−3 ±0.08 | −2.976 V | ✓ |
 | 08 | 减法输出 DC | ≈−1 ±0.08 | −0.988 V | ✓ |
-| 08 | 积分输出 Vpp | >0.0005 | 0.0091 Vpp | ✓ |
-| 08 | 微分输出 Vpp | >0.0005 | 0.0692 Vpp | ✓ |
+| 08 | 积分输出 Vpp | 方向门 >0.0005 | 当前模型 **1.7407 Vpp**（RC 未标定，绝对值随标定变；归档旧值 0.0091 已作废） | ✓ |
+| 08 | 微分输出 Vpp | 方向门 >0.0005 | 当前模型 **0.6916 Vpp**（RC 未标定，绝对值随标定变；归档旧值 0.0692 已作废） | ✓ |
 | 09 | 起振标称频率 | Wien 解析 ≈994.7 Hz（±5%） | 994.7 Hz | ✓ |
 | 09 | R₁∥100 kΩ 并入 | ≈1071.3 Hz（↑） | 1071.3 Hz | ✓ |
 | 09 | R₂∥100 kΩ（A–GND） | ≈1071.3 Hz（↑） | 1071.3 Hz | ✓ |

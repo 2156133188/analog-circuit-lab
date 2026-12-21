@@ -65,6 +65,7 @@ export class LeadManager {
   private camera: THREE.PerspectiveCamera;
   private loader = new GLTFLoader();
   private glbCache = new Map<string, Promise<THREE.Group | null>>();
+  private disposed = false;
 
   constructor(
     scene: THREE.Scene,
@@ -163,7 +164,7 @@ export class LeadManager {
 
       const kind = lead.kind ?? LEAD_KIND_BY_COLOR[lead.color];
       void this.loadLeadGlb(kind).then((glb) => {
-        if (!glb) return;
+        if (this.disposed || !glb) return;
         const current = this.tubes.get(lead.id);
         if (current) this.scene.remove(current);
         this.tubes.set(lead.id, this.placeLeadGlb(glb, pa, pb, lead));
@@ -242,6 +243,7 @@ export class LeadManager {
   };
 
   dispose(): void {
+    this.disposed = true;
     this.dom.removeEventListener('pointermove', this.handleMove);
     this.cancelDraft();
     this.clearTubes();

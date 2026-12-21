@@ -129,11 +129,15 @@ EXPORT_KW = dict(
 )
 
 
-def parse_target():
+def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    target = None
+    source = "registry"
     if "--target" in argv:
-        return argv[argv.index("--target") + 1]
-    return None
+        target = argv[argv.index("--target") + 1]
+    if "--source" in argv:
+        source = argv[argv.index("--source") + 1]
+    return target, source
 
 
 def strip_scene_extras():
@@ -143,7 +147,7 @@ def strip_scene_extras():
 
 
 def main():
-    target = parse_target()
+    target, source = parse_args()
     if target is None or target == "--list":
         print("REGISTRY KEYS:")
         for k, e in REGISTRY.items():
@@ -155,7 +159,8 @@ def main():
         raise SystemExit(f"unknown target {target}; keys: {', '.join(REGISTRY)}")
 
     entry = REGISTRY[target]
-    if entry["blend"] and entry["blend"].exists():
+    use_blend = entry["blend"] and entry["blend"].exists() and source != "legacy"
+    if use_blend:
         bpy.ops.wm.open_mainfile(filepath=str(entry["blend"]))
     else:
         # Legacy GLB fallback: fresh empty scene, import, normalize in place.

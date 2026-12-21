@@ -1,5 +1,5 @@
 import type { CourseSpec, GuideStep } from './types';
-import { docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { band, docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
 
 /**
  * 表 1 信号测量（对齐 SOP 01 §5.1 / §7）：
@@ -12,11 +12,12 @@ const FREQ_ROWS = [
   { f: 10000, periodUs: 100, vpp: 1.0, vrms: 0.354, vrmsRel: 0.15 },
   { f: 50000, periodUs: 20, vpp: 3.0, vrms: 1.061, vrmsRel: 0.15 },
 ];
+/** 二极管正向导通区间 0.4–0.9 V（黄金 0.652 V）；三极管各格仅定性记录 */
 const DEVICE_ROWS = [
-  { id: 'ab', label: 'A / B' },
-  { id: '12', label: '1 / 2' },
-  { id: '13', label: '1 / 3' },
-  { id: '23', label: '2 / 3' },
+  { id: 'ab', label: 'A / B', isDiode: true },
+  { id: '12', label: '1 / 2', isDiode: false },
+  { id: '13', label: '1 / 3', isDiode: false },
+  { id: '23', label: '2 / 3', isDiode: false },
 ];
 
 const guide: GuideStep[] = [
@@ -73,9 +74,9 @@ const guide: GuideStep[] = [
     title: '关闭信号源，万用表二极管档测量器件正反向',
     instruction: '先按 OUTPUT 关闭 MAIN 输出；万用表切 DIODE、关闭 HOLD/REL。依次测 A/B 与 1/2、1/3、2/3 组合：红表笔接一端、黑表笔接另一端读数，再交换表笔读数。',
     why: '二极管档以小恒流正向测 PN 结压降；器件测量必须在无外加交流下进行，带电测量会被拦截。',
-    observe: '正向导通读数约 0.4~0.9 V（Lane 2 黄金：二极管正向 0.652 V），反向截止显示 OL；两次都 OL 或都导通需复查接触。',
+    observe: '二极管正向导通读数约 0.4~0.9 V（Lane 2 黄金：1N4007 正向 0.652 V），反向截止显示 OL；两次都 OL 或都导通需复查接触。三极管 VT1 为浮置样管、无基极偏置网络，二极管档读数仅作管脚极性演示，不据以推增益/β；sim 参考 2 脚为基极：2→1 0.678 V、2→3 0.668 V，反向 OL。',
     target: { kind: 'device', device: 'dmm', id: 'dmm' },
-    hint: '据 NPN 规律定位 B/E/C：基极对另外两脚均呈正向 PN 结。',
+    hint: '据 NPN 规律定位 B/E/C：基极对另外两脚均呈正向 PN 结；样管放大特性未建模。',
     done: (ctx) => DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`)),
   },
   {
@@ -138,7 +139,13 @@ const spec: CourseSpec = {
         rows: DEVICE_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`fwd_${r.id}`), text(`rev_${r.id}`)],
+          cells: [
+            fixed(r.label),
+            r.isDiode
+              ? band(`fwd_${r.id}`, 0.4, 0.9, 'V', '二极管正向导通区间 0.4–0.9 V（黄金 0.652 V）')
+              : text(`fwd_${r.id}`),
+            text(`rev_${r.id}`),
+          ],
         })),
       },
     ],

@@ -63,6 +63,89 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 
 合并后分区对象数：01=12、02=99（保护未动）、03=15、04=18、05=18、06=7720（保护未动）、07=74、08=39、09=15。
 
+### 2.1b Wave 5 非 Blender 二进制诊断（`diagnose_glb.py` / `diag_aggregate.py` / `diag_inst.py` / `diag_share.py`）
+
+方法：解析 GLB 12 字节头 + JSON chunk + BIN chunk，按 mesh/accessor 拆分顶点/索引/属性字节，按 image 拆分贴图字节；与 `lab.glb.bak-wave3`（30,135,844 B）逐 mesh 对比。
+
+**全局指标（当前 lab.glb vs wave3）**
+
+| 指标 | 当前（Wave4） | wave3 基线 | Δ |
+| --- | --- | --- | --- |
+| 文件字节 | 32,916,628（31.4 MiB） | 30,135,844（28.7 MiB） | +2,780,784（+9.2%） |
+| BIN chunk | 28,633 KB | 24,807 KB | +3,826 KB |
+| nodes | 7,971 | 9,975 | -2,004 |
+| meshes（primitives） | 4,958 | 6,622 | -1,664 |
+| accessors / bufferViews | 10,137 / 10,145 | 13,428 / 13,436 | -3,291 / -3,291 |
+| 几何合计（pos+idx+attr） | 32,938 KB | 31,077 KB | +1,905 KB |
+| POSITION 顶点字节 | 11,918 KB | 11,874 KB | +44 KB（基本不变） |
+| INDEX 索引字节 | 6,609 KB | 7,115 KB | -506 KB |
+| 其他属性（UV/法线/颜色） | 14,411 KB | 12,088 KB | **+2,323 KB（合并烘焙重复属性是主因）** |
+| images / materials / animations | 8 / 95 / 0 | 8 / 95 / 0 | 无变化 |
+
+**几何按 bucket 拆分（当前，按字节排序）**
+
+| bucket | meshes | 顶点 | 字节 | 占几何 |
+| --- | --- | --- | --- | --- |
+| 仪器/芯片占位（osc 6.60 + cc 4.12 + mm 3.31 + psu 3.00 + afg 1.79 + mv 1.28 + tray 0.50 + clip 0.28 MB） | 4,738 | 约 80.4 万 | 20,889 KB | 63.4% |
+| 合并环境网格（Merged_Env_* + Merged_st_*） | 51 | 291,612 | 10,690 KB | 32.5% |
+| 板书文字（Chalk_*） | 34 | 24,868 | 936 KB | 2.8% |
+| 其他环境/摆件（桌椅/门窗/灯/Poster/Laptop/纸/瓶等） | 165 | 约 17.0 万 | 约 423 KB | 1.3% |
+
+**贴图字节（8 张内嵌 PNG；textures/ 13 张 + blackboards/ 5 版，当前内嵌与源目录一致）**
+
+| 图片 | 字节 | 像素 |
+| --- | --- | --- |
+| tex_night | 167.9 KB | 1200×1600 |
+| tex_slide | 81.9 KB | 1400×1050 |
+| tex_handout | 76.4 KB | 1050×1485 |
+| tex_poster1 | 56.6 KB | 900×1220 |
+| tex_case_label | 55.1 KB | 1600×960 |
+| tex_poster2 | 25.0 KB | 800×560 |
+| tex_warning | 14.1 KB | 640×640 |
+| tex_exit | 8.1 KB | 1000×360 |
+| 贴图合计 | 约 485 KB（占文件 1.5%） | — |
+
+**实例化复用核对（glTF node→mesh 引用）**
+
+- 当前 7,181 个带网格节点仅引用 4,958 个 mesh；其中只有 **57 个 mesh 被 40 个节点共享**（PSU 标签/LED/数码管/接线柱等），其余约 4,900 个仪器 mesh 各对应 1 个节点——同一原型部件被 40 个工位各复制了一份显式网格。
+- 仪器占位 mesh 在 wave3 与当前完全同构（4,737→4,738，20,879→20,889 KB），说明**主体重复不是 Wave4 合并造成，而是原型实例化阶段就未复用 mesh datablock**；Wave4 合并的增量 +1.9 MB 主要来自环境装饰被烘焙成显式顶点、UV/法线/颜色属性重复写入（+2.32 MB 属性），并丢失未应用的 bevel 修改器（外观风险）。
+- 06_Instruments 在 GLB 中对应 5,240 个节点；保护未合并。
+
+**根因与改进方向（待持 Blender 锁后执行）**
+
+1. **恢复/补齐 datablock 实例化（收益最大、不改外观）**：仪器原型部件在工位复制时显式共享同一 mesh datablock，glTF 导出保持多 node 引用同一 mesh，不把 40 份实例烘成显式顶点；锚点根节点矩阵保持逐节点不变。
+2. **合并前先应用修改器 + 焊接去重**：bevel/weighted-normal 先应用再 bmesh；焊接重合顶点、去孤立/重复顶点；保留 UV/法线/颜色属性；仅对真正唯一的静态装饰按材质合并，不再烘焙重复件。
+3. **贴图无损优化（收益小，先测占比）**：像素完全一致的 oxipng 级重编码；不肉眼可见降画质，不贸然降分辨率。
+4. **若仍 >30 MB**：精简仪器占位件内部不可见重复细节（背面/隐藏内部），外观件（面板/旋钮/屏幕/端子）保留，不砍画质。
+
+### 2.1c Wave 5 优化落地结果（持锁 Blender，已复核）
+
+| 指标 | Wave4 基线 | Wave5 最终 | 变化 |
+| --- | --- | --- | --- |
+| objects | 8,010 | 8,010 | 0 |
+| mesh_objects | 7,181 | 7,181 | 0 |
+| evaluated_triangles（loop 三角） | 1,333,278 | 1,456,450 | +9.2%（bevel/weighted-normal 修改器重新烘焙进合并与仪器几何，非减画质） |
+| GLB 字节 | 32,916,628（31.4 MiB） | **19,889,424（18.97 MiB）** | **−13,027,204（−39.6%）**；较 wave3 30,135,844 −1.05 MB（−3.5%） |
+| GLB meshes（primitives） | 4,958 | 1,116 | −77.5% |
+| 跨工位共享 mesh（被 40 节点引用） | 57 | 175 | +118 |
+| 仪器/占位几何 | 20,889 KB | 2,072 KB | −90.1% |
+| 合并环境几何（Merged_Env/st） | 10,690 KB | 10,690 KB | 未动（Wave4 烘焙装饰） |
+| 内嵌贴图合计 | 约 485 KB | 约 485 KB | 未动 |
+
+**落地改动**
+
+1. `bake_shared_modifiers()`：按 mesh datablock 把依赖图评估网格（含 bevel/weighted-normal）固化一次；工位实例共享同一 datablock，glTF 导出保持多 node 引用同一 mesh，消除修改器导致的逐实例评估网格扇出。锚点根节点矩阵逐节点不变。
+2. 合并沿用 Wave4 自定义 bmesh 路线（**未使用 `bpy.ops.object.join()`**）；仪器/训练箱/套件/黑板/讲义/芯片托盘/锚点相关对象及相机/灯/曲线/字体仍受保护不合并。
+3. 未降贴图分辨率、未做有损压缩；未砍占位件可见细节（面板/旋钮/屏幕/端子保留）。
+
+**复核结论**
+
+- `verify_anchors.py`：8 个仪器/托盘/夹实例根节点 OK，偏差 ≤0.001 m，`ANCHOR CHECK: PASS`。
+- `inspect_scene.py`：分区 01=12、02=99、03=15、04=18、05=18、06=7,720、07=74、08=39、09=15；distinct mesh datablocks 356，mesh objects 7,181。
+- `Cam_Overview` 1280×720 预览 Read 自检：4 排工位/仪器/凳子、黑板共射公式+BJT 符号+vi/vo 波形、投影、挂图、门、电箱、顶灯完整；无黑屏/缺件，倒角/旋钮/屏幕保留，外观无退化。预览归档：`art/lab/renders/render_overview_w5_preview.png`（1280×720）；1080p `render_overview.png` 沿用现有成片，本轮不重渲。
+- 构建退出码 **0**、`ALL DONE`，无 Traceback；`lab.glb` 工作目录 / `apps/lab-next/public/assets/lab/` / `art/lab/` 三方 SHA-256 一致（前缀 `5BA9CB7705B01FF`，19,889,424 B）。
+- 资源：全程 0 条 `WARN`、0 条 `STOPPED-blender-guard`；Blender 进程已退出（blender_procs=0），`blender.lock` 已 Release（FREE）。
+
 ### 2.2 渲染真实结果（本轮重渲）
 
 | 机位 | 文件 | 分辨率 | spp | 进程耗时 | Read 自检结论 |
@@ -86,7 +169,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 
 | 产物 | 路径（前端仓库内） | 大小 |
 | --- | --- | --- |
-| 场景 GLB | `apps/lab-next/public/assets/lab/lab.glb` | 32,916,628 字节（约 31.4 MiB） |
+| 场景 GLB | `apps/lab-next/public/assets/lab/lab.glb` | 19,889,424 字节（约 18.97 MiB，Wave5；三方 SHA-256 前缀 5BA9CB77） |
 | 贴图目录 | `apps/lab-next/public/assets/lab/textures/`（含 `blackboards/` 5 版） | 13 张 PNG，合计 664,734 字节（约 0.63 MiB） |
 | 锚点文件 | `apps/lab-next/public/assets/lab/anchors.json` | 2,510 字节，JSON 解析校验通过 |
 
@@ -140,7 +223,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 
 ## 7. 下一步 / 未完成项
 
-1. **P2 性能（部分达标，包体未降，如实记录）**：objects 10,014→8,010、评估三角 1,588,918→1,333,278，但 GLB 30,135,844→32,916,628 字节（28.7→31.4 MiB，**+9.2%**）。原因：bmesh 合并把原本共享 datablock、被多节点引用的实例几何烘焙成显式顶点写入合并图元，消除了实例化复用；合并的环境网格丢失未应用的 bevel 修改器。前端 3s 内首帧目标**尚未实测达标**。剩余主体是 06_Instruments 的 7,720 个程序化占位对象（按契约保护，待 Lane 6 替换）。后续方向：保留仪器实例化复用、用 Lane 6 精简模型替换占位、贴图压缩/减面；不得因性能砍画质。
+1. **P2 性能（Wave5 已回落，见 §2.1c）**：GLB 32,916,628→19,889,424 字节（31.4→18.97 MiB，−39.6%，已 ≤30 MB 并进入 20–25 MB 区间偏下）；meshes 4,958→1,116，跨工位共享 mesh 57→175，仪器占位几何 20.89→2.07 MB。手段：按 datablock 固化评估网格（保留 bevel）、工位实例共享 mesh 恢复 glTF 实例化；未降贴图分辨率、未砍可见细节。锚点偏差 ≤0.001 m，overview 720p 外观无退化。前端 3s 首帧目标**尚未在前端实测**。剩余可优化：合并环境几何 10.4 MB（Wave4 烘焙装饰）与 other 5.08 MB；待 Lane 6 正式 props 替换 06 占位后可再评估。
 2. **三张遗留成片已重渲**：`render_teaching_wall.png` / `render_overview.png` / `render_window_side.png` 已按最新工程 720p→1080p 重渲并 Read 自检通过。
 3. **器材模型替换**：Lane 6 正式 props（trainer/scope/afg/psu/dmm/millivolt/chips/chipClip/trays）到位后替换当前程序化原型，锚点坐标保持不变。
 4. **窗外外景**：当前为程序化夜景楼群，未对接真实校园外景。
@@ -155,4 +238,4 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\resource-guard.ps1 -Prefligh
 ## 9. 阻塞
 
 - 无硬阻塞。
-- 待办依赖：Lane 6 正式器材模型与芯片资产；前端 anchors 读取与芯片交互联调；GLB 包体下降与前端 3s 首帧实测（bmesh 合并已落地一版，包体反升，待实例化复用/Lane 6 精简模型进一步优化）。
+- 待办依赖：Lane 6 正式器材模型与芯片资产；前端 anchors 读取与芯片交互联调；前端 3s 首帧实测（Wave5 已把 GLB 压到 18.97 MB，环境烘焙几何与 06 占位待后续随 Lane 6 模型再优化）。

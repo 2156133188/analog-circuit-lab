@@ -181,7 +181,7 @@ export interface ChipHintHandle {
 
 /** 芯片交互提示条：步骤高亮、错误反馈与恢复操作、全流程操作入口（CONTRACT §6.5）。 */
 export function mountChipHint(container: HTMLElement, props: ChipHintProps): ChipHintHandle {
-  const root = el('div', { className: 'lab-ui-root chip-hint' });
+  const root = el('div', { className: 'lab-ui-root chip-hint', dataset: { hudRegion: 'chip' } });
   const stepsBox = el('div', { className: 'chip-hint__steps' });
   const feedback = el('div', { className: 'chip-hint__feedback' });
   const actions = el('div', { className: 'chip-hint__actions' });

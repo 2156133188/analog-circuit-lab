@@ -151,3 +151,50 @@ npm run build      # tsc --noEmit && vite build，期望零错误；仿真 Worke
 2. 探活 + 无头截图四张；核对真实模型落位与芯片查看 / 夹持画面。
 3. 跟 Lane 2 对齐 sim 严格类型清洁；跟 Lane 4 对齐 `reportValueKey` 与草稿键。
 4. 晶体管座号随 Lane 1 SOP / Lane 6 props.json 补齐后接入 `chipStates` 寻址。
+
+## 8. Wave 5（T5-5 芯片边界 / 探针健壮性；T5-9 HUD 布局与机位）
+
+### 8.1 芯片状态 × 动作真值表（对照 `src/ui/chip-hint.ts` PHASE_ACTIONS 与 12 步 E2E）
+
+| 当前态 | 允许动作（按钮） | 总线命令 | 去向 / 结果 |
+|---|---|---|---|
+| tray | 查看芯片 | `chip:inspect` | → inspect |
+| inspect | IC 夹夹持 / 取消 | `chip:clamp` / `chip:cancel` | clamp → clamped（瞬时）→ aligning；cancel 收起回 tray |
+| clamped | 对准芯座 / 取消 | `chip:align` / `chip:cancel` | align → aligning；cancel 回 tray（clamped 为 clamp 内瞬时态，不暴露空档） |
+| aligning | 入座 / 取消 | `chip:seat` / `chip:cancel` | seat → loose / misaligned / reversed；cancel 回 tray 并清空芯座 |
+| seated | 压紧 / 拔出芯片 / 更换芯片 / 放回托盘 | `chip:press` / `chip:eject` / `chip:swap` / `chip:return` | press 仅 loose→seated；eject/return → tray；swap → tray 后待换片 |
+| loose | 重新压紧 / 拔出芯片 | `chip:press` / `chip:eject` | press → seated；eject → tray |
+| misaligned | 重新对准 / 拔出芯片 | `chip:align` / `chip:eject` | align 重设 `rotationDeg`，再次入座重判；eject → tray |
+| reversed | 旋转 180° 重对齐 / 拔出芯片 | `chip:align` / `chip:eject` | 同上；eject → tray |
+| returning | 放回托盘 | `chip:return` | → tray |
+| empty | 从托盘取芯片 | `chip:inspect` | → inspect |
+
+- **Esc** ≡ `chip:cancel`；仅 `held` 非空时生效：inspect 收起，clamped/aligning/异常态回 tray 并持久化清空芯座。
+- **`setRotationDeg(deg)`** 仅 inspect/aligning 生效；入座判定：`|deg−180|≤25` → reversed，其余偏离 0° 超过 25° → misaligned，0°±25° → loose；调用后经 `publishProbe()` 刷新 `rotationDeg` 与 `hasController:true`。反馈码与 Lane 2 双口径：`chip_reversed / chip_misaligned / chip_loose`。
+- **守卫覆盖**：`bindBus` 九个命令处理器开头 `if (this.emittingOwn) return;`；内部命令事件走 `emitOwn()`，`chip:phase / chip:feedback / chip:inspect-close` 直连 `bus.emit`，无回环。
+
+### 8.2 本轮边界加固（已落盘）
+
+- **并发/连点**：`clamp()` 为异步流程，新增 `busy` 重入锁（try/finally），连点重复触发直接忽略，避免重复挂夹、重复阶段切换；`onChip` 在操作中（非 inspect）再点托盘芯片忽略，防止旧芯片模型孤儿化。
+- **拔出/取消复位**：`eject()` 把芯片组复位到托盘原位（位置/姿态/缩放）；`cancel()` 持久化清空芯座（`chipId:null, state:'empty'`）并复位模型，避免探针读到陈旧状态。
+- **监听泄漏 / 异步残留**：`ChipController` / `SceneApp` / `LeadManager` / `ControlsController` dispose 统一退订 bus、keydown、pointerdown/move/up、wheel、resize；异步 GLB（芯片/夹体/套件/场景/引线）就绪后检查 `disposed`，不再往已销毁场景挂模型；`simTimer` 在 dispose 清理，避免销毁后重复求解。
+- **反馈码对齐**：入座异常态经 `FAULT_CODE_BY_STATE` 映射到 Lane 2 规范故障码，与 `applyChipStatus` 回读口径一致。
+- **探针两阶段形状**：ready false/true 均合法——`chip:null`、`chips:null`、`failedAssets:[]`、`hudReadings` 初值、`simOutput:null`；可选器材 404 记入 `failedAssets` 后仍置 ready；核心 `lab.glb` 失败也记入 `failedAssets` 并保留占位场景，不静默崩溃。
+- **console / rejection 走查**：`main.ts`、`solve()`、`simClient` 初始化、uiController 挂载/课程/引导判定、bus 处理器均有 try/catch；`leads` GLB 加载 `.catch(() => null)` 兜底；未发现未捕获 Promise rejection 路径。
+
+### 8.3 T5-9 HUD 布局与相机首帧（已落盘）
+
+- **HUD 变量**（`index.html :root`）：`--hud-left-w: clamp(300px,23vw,380px)`、`--hud-right-w: clamp(280px,21vw,340px)`、`--hud-top: 64px`；`@media (max-width:1500px)` 收紧为 310/290，`@media (max-height:800px)` 顶栏 48px、hint top 196px。
+- **挂载点**：`#shell-timeline` 左栏（挂载层 `pointer-events:none`，滚动交 Lane 4 `.lab-ui-root`，自身不滚、不挡 canvas）；`#shell-hint` 右上读数卡之下，右栏同宽；`#shell-status` 居中于两栏之间、空内容隐藏；顶栏渐变加深、课程名加粗带文字阴影，浅场景下可读。
+- **读数卡**：`hudReadings` 挂 `id=hud-readouts`、`data-hud-region=readouts`，宽度走 `--hud-right-w`、删掉 `min-width:200px`，与 chip 卡对齐。
+- **相机首帧（锚点实算，不用房间包围盒）**：锚点换算 `posThree=[x,z,-y]`；`trainer.slot` blender `[6.20,4.52,0.7915]` → three `(6.20,0.7915,-4.52)`。学生入座侧 bench.seat blender y=4.90 比 trainer 大，three z 更负，故学生侧是 three **-Z**，相机放 trainer 的 -Z 一侧（符号不可反）。`CameraRig.setOverview(ref)`：
+  - 注视点 `target = (ref.x, ref.y + 0.10, ref.z)`（台面/仪器中心偏上，three y≈0.89m，不盯黑板/墙）；
+  - 相机位 `pos = target + (0, +0.85, -1.35)`：y≈1.74m、俯角≈31°、到目标距离≈1.60m，FOV 45；可调范围高度 0.75–0.95、后距 1.25–1.45；
+  - 不用 room box 对角线估距（room 包围盒含黑板/墙，会把相机抬到墙上）；加载完成立即 `snap()` 一次就位，不等 lerp；
+  - `camera.setViewOffset` 可见区：`x=左宽+16`、`y=顶栏H(56)`、`w=W−左宽−右宽−32`、`h=H−顶栏−40`；`resize` / 进课 / `?lab=08` 后重算。
+- **画面质量**：toneMappingExposure 1.0；半球光 0.45、主光 1.0、补光 0.25（压低叠加亮度，避免浅灰墙/白板过曝发白，元件保留层次）；pixelRatio 上限 2、antialias、`powerPreference:'high-performance'` 保持。
+
+### 8.4 本地验证说明
+
+- 本机 `node_modules` 仅有 three/esbuild 等，缺 typescript/vite/@types，`npx tsc` 无法在本地跑通（未执行 `npm install`，避免离线拉包）；本轮改动已做静态类型自查，`tsc --noEmit` 结果以云端构建为准。
+- 未跑 build/dev/浏览器/npm 并行；未 git add/commit/push，未切分支，未改旧目录与他 lane 主权文件。

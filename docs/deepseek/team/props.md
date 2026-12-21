@@ -60,6 +60,42 @@
 
 Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_json.mjs` → `validate-props.mjs`，结论 **missing=0 / extra=0**；glb.files 36，leads 15（149 anchors）。
 
+### 1.2c Wave 5 D 批：旧复制 GLB 材质归一化（2026-12-22，Lane 6）
+
+**路线结论**：源 blend 是整机/整场景未裁剪模型，与 props 包内精选 repack 不一致——开 blend 导出会丢 `gameKey/socketKey/instrumentControl/lcd` 等 extras、节点数暴涨（scope 16→313、trainer 20→842）。D 批统一走「旧 legacy GLB 导入 → `materials.normalize_all()` 材质归一化 → 导出」，几何/节点/extras 契约保持不变。锁：`tools/blender-lock.ps1`（lane6）；每任务 Preflight PASS；单进程单任务；`-t 4`；结束 blender 0；看门狗 0 WARN/0 STOPPED。
+
+| target | 基线（字节/节点/网格/扩展） | 重出（字节/节点/网格/扩展） | 契约核对 |
+| --- | --- | --- | --- |
+| trainer | 6,452,776 / 20 / 12 / meshopt+specular | **跳过，保留基线** | legacy 为 meshopt 重打包；Blender 往返解码后 6.45MB→25.78MB（4× 膨胀、丢 meshopt），不可接受；已还原基线 meshopt GLB，本轮未改材质 |
+| case | 6,431,628 / 90 / 90 / — | 6,559,548 / 90 / 90 / transmission | 节点/网格一致；无 extras（基线即无）；无 meshopt/Draco/WebP |
+| scope | 4,014,192 / 16 / 12 / — | 4,159,260 / 16 / 12 / transmission | extras 全保留（gameKey/socketKey/instrumentControl/lcd/widthCm/…）；无压缩 |
+| afg | 3,194,168 / 27 / 24 / — | 3,310,808 / 27 / 24 / — | extras 全保留（port/socketKey/gameKey/instrumentControl/lcd/…）；无压缩 |
+| psu | 1,200,060 / 166 / 161 / clearcoat | 1,224,584 / 166 / 161 / clearcoat+transmission | extras 全保留（station/gameKey/source_mesh/panel_label/outward_axis/insertion_axis）；**源 blend 未核为同机型**：仅标 voltage/psuOn，缺 negativeVoltage/negOn 与 panel_label，未走 blend 重出，仅 legacy 材质归一化 |
+| millivolt | 1,409,628 / 244 / 238 / — | 1,405,432 / 244 / 238 / — | extras 全保留（angle_at_zero/…/asset_id 等 10 键）；无压缩 |
+| kit-01 | 956,644 / 1 / 1 / — | 967,148 / 1 / 1 / — | 节点/网格一致；无 extras |
+| kit-02 | 1,570,920 / 2 / 2 / — | 1,620,096 / 2 / 2 / — | 节点/网格一致；无 extras |
+| kit-05 | 1,667,604 / 3 / 3 / — | 1,699,740 / 3 / 3 / — | 节点/网格一致；无 extras |
+| kit-08 | 1,908,324 / 3 / 3 / — | 1,940,008 / 3 / 3 / — | 节点/网格一致；无 extras |
+| kit-09 | 2,076,868 / 1 / 1 / — | 2,144,232 / 1 / 1 / — | 节点/网格一致；无 extras |
+| kit-ua741 | 38,120 / 1 / 1 / — | 38,108 / 1 / 1 / — | 归档件，props.json 未引用；节点/网格一致 |
+| tray-sample | 118,004 / 41 / 15 / — | 114,716 / 41 / 15 / — | 节点/网格一致；无 extras |
+| tray-rc | 340,412 / 68 / 47 / — | 329,908 / 68 / 47 / — | 节点/网格一致；无 extras |
+
+压缩清点（D 后复核）：全包仅 `trainer.glb` 用 `EXT_meshopt_compression`（+specular，未改）；其余 13 件均未压缩；**无 Draco、无 WebP**。D 完成后串行跑一次 `build_props_json.mjs` → `validate-props.mjs`（本侧 + sim 侧），**missing=0 / extra=0**；props.json 键/锚点/extras 契约未改。
+
+### 1.2d Wave 5 E 批：散件包 R / C / D / T（2026-12-22，Lane 6）
+
+源 `model-source/实验板/散件/components_assets.blend`；脚本 `art/props/tools/export_discrete.py`，一件一进程；按前缀隔离分组（RES_/CAP_/DIODE_/TRANSISTOR_），材质归一化后导出；`IC_UA741` 已由 `chips/uA741.glb` 覆盖，不重复导出。锁 lane6；Preflight PASS；结束 blender 0；看门狗 0 WARN/0 STOPPED。
+
+| 产物 GLB | 节点/网格 | 对象构成 | 字节 | 压缩 |
+| --- | --- | --- | --- | --- |
+| `discrete/discrete-resistor.glb` | 30 / 30 | RES_2K4（4 色环+本体+两端帽+两脚+丝印=10）、RES_100K_A（10）、RES_100K_B（10） | 582,552 | 无 meshopt/Draco/WebP |
+| `discrete/discrete-capacitor.glb` | 8 / 8 | CAP_0.01uF_A（本体+两脚+丝印=4）、CAP_0.01uF_B（4） | 96,292 | 无压缩 |
+| `discrete/discrete-diode.glb` | 5 / 5 | DIODE_1N4007（本体+阴极环+两脚+丝印） | 75,152 | 无压缩 |
+| `discrete/discrete-transistor.glb` | 5 / 5 | TRANSISTOR_9011（本体+3 脚+丝印） | 95,480 | 无压缩 |
+
+清单：`art/props/tools/discrete-manifest.json`（id/type/glb/anchors/objects）。本轮 **props.json 未接入 discrete 分区**：现有加载器只映射 instruments/kits/chips/seats/tools/trays/leads/boards，散件消费链路尚未在 Lane 2/3 落地；GLB 与 manifest 先行 staged，待对接时再以新增分区方式并入（旧键/锚点/extras 契约不动）。当前 anchors 为空——散件插入定位标记（INSERT_POINT/TIP_INSERT_POINT）未纳入导出，留待对接补充。E 后串行 `build_props_json.mjs` → `validate-props.mjs`（本侧 + sim 侧）**missing=0 / extra=0**。
+
 ### 1.3 props.json 结构（对齐 CONTRACT §1 与 §6.5）
 
 - `trainer`：ports 354、controls 15、sockets 4、indicators 4（对齐 `analog-v2/geometry.json`）。
@@ -171,10 +207,10 @@ Blender 任务全部结束后串行跑一次 Node 轻量校验：`build_props_js
 
 ## 4. 缺口清单（Wave 2 之后）
 
-1. **直流电源无 model-source blend**：psu.glb 沿用旧 `INS_PSU.glb`；`negOn` 控件无对应网格（props.json 标 `missingMesh`）。注：源目录另有 `仪器/台面器械/直流电源.blend`，待核对是否同机型。
+1. **直流电源源 blend 已核对**：`model-source/仪器/台面器械/直流电源.blend` 与旧 `INS_PSU.glb` **未核为同机型**——blend 仅标 voltage/psuOn，缺 negativeVoltage/negOn 控件与 panel_label 标记；D 批未走 blend 重出，psu.glb 仅做 legacy 材质归一化；`negOn` 仍无对应网格（props.json 标 `missingMesh`）。
 2. **万用表**：四个按钮已对位（dmmHold/dmmRange/dmmRel/dmmHz）；机身坐标为厘米 Z-up 源帧，待 Lane 3/5 归一化。
-3. **散件未建包**：套件器件表 `kits[*].components` 已按 sim `KIT_COMPONENTS` 回填（01×2、02×11、05×15、08×1、09×17；08 `boardParts` 12 件板载实物）；其余独立元件件（电阻/电容/二极管/三极管散件包）未建包，待 E 任务排期。
-4. **旧复制 GLB 材质未精修**：trainer / case / scope / afg / psu / millivolt / kits / trays 仍为旧版材质，金属/塑料/玻璃/丝印对比与法线/粗糙度增强待排期。
+3. **散件包已建 staged（E 批）**：电阻 3 / 电容 2 / 二极管 1 / 三极管 1 四组 GLB 落 `props/discrete/`，清单 `discrete-manifest.json`；props.json 暂未接入 discrete 分区（消费链路待 Lane 2/3 落地），anchors 为空待补插入定位标记。
+4. **旧复制 GLB 材质精修（D 批已完成 13 件）**：case/scope/afg/psu/millivolt/kits 01/02/05/08/09/UA741/trays sample/rc 已走 legacy 导入材质归一化；**trainer 保留旧 meshopt repack 基线**（Blender 往返会 4× 膨胀，见 §1.2c），材质未在本轮改动。
 5. **芯片夹已精修一轮**：钳口镶片/防滑筋条/弹簧铰链已补；真实 ESD 取放夹的细节造型待后续参考实物再磨。
 6. **教材五项旧板**：`boards/BOARD_{01,02,05,08,09}.glb` 与 R2 同源，去留待产品评估。
 
@@ -217,8 +253,8 @@ Blender 可执行：`E:\Apps\Blender\blender-5.3.0-windows-x64\blender.exe`。
 | A | **芯片夹实物造型精修**（P0 点名：夹持/入座硬需求） | 程序化建模，单任务脚本 `art/props/tools/export_chip_clip.py` | `props/tools/chip-clip.glb`；预览 `art/props/previews/chip-clip.png` | ✅ 已完成（2026-12-22）；低风险，单进程 |
 | B | **DMM `RANGE` / `Hz` 按钮补全** | `model-source/仪器/台面器械/数字万用表.blend`，单任务脚本 `art/props/tools/export_dmm.py` | `props/instruments/dmm.glb` | ✅ 已完成；dmmRange/dmmHz 已入 props.json，controls 5 |
 | C | **香蕉线蓝 / 灰 / 黄**（Chief 批准克隆红/黑线改色） | `Test_Leads.blend` 红/黑香蕉线；单任务脚本 `art/props/tools/export_banana_colors.py` | `props/leads/LEAD_BANANA_BLUE.glb`、`LEAD_BANANA_GRAY.glb`、`LEAD_BANANA_YELLOW.glb` | ✅ 已完成（2026-12-22）；仅护套/握把/护套尾塑料改色，金属件保留；leads 12→15，校验 missing=0/extra=0 |
-| D | **旧复制 GLB 材质精修（备料完成，待 Blender go；范围 Chief 已定 14 件）** | 单任务脚本 `art/props/tools/export_legacy_materials.py`，`--target <key>` 一件一进程；注册表 14 件：trainer / case / scope / afg / psu / millivolt / kit-01/02/05/08/09 / kit-ua741 / tray-sample / tray-rc；源 blend 优先，无 blend 回退旧 GLB 导入 | `props/` 下对应 14 个旧复制 GLB | 待排期；中风险；**禁 join 合并与渲染同跑**；props.json 节点 ID / extras 不变；psu 先跑 `inspect_psu_source.py` 只读核对同机型——同机型才重出 `psu.glb`，否则跳过并在本文记明原因。小 blend（固纬/kits/毫伏表/托盘）单件 ≈20–40s、工作集 150–300MB；大 blend（case/psu 13MB）单件 ≈45–90s、工作集 300–700MB；看门狗超阈值即停。**教材五项低模 / 数电V2 等 4 件不在 lab-next 引用范围，本轮不纳入，留档即可** |
-| E | **散件包 R / C / D / T（备料完成，待 Blender go）** | 源 `model-source/实验板/散件/components_assets.blend`；单任务脚本 `art/props/tools/export_discrete.py`，`--target resistor|capacitor|diode|transistor`，一件一进程；`IC_UA741` 已由 `chips/uA741.glb` 覆盖，不重复导出 | `props/discrete/discrete-{resistor,capacitor,diode,transistor}.glb` + `discrete-manifest.json`，并入 props.json 索引 | 待排期；中风险；单件 ≈15–30s、工作集 150–250MB；放行后先核对 blend 内对象名前缀（RES_/CAP_/DIODE_/TRANSISTOR_）与 OBJECTS.md 一致 |
+| D | **旧复制 GLB 材质精修（14 件，Wave 5 已完成 13 件）** | 单任务脚本 `art/props/tools/export_legacy_materials.py`，`--target <key> --source legacy` 一件一进程；注册表 14 件：trainer / case / scope / afg / psu / millivolt / kit-01/02/05/08/09 / kit-ua741 / tray-sample / tray-rc | `props/` 下对应 14 个旧复制 GLB | ✅ 2026-12-22：case/scope/afg/psu/millivolt/kits×6/trays×2 走 legacy 导入归一化，节点/网格/extras 契约核对一致（明细 §1.2c）；**trainer 跳过**（meshopt 往返 4× 膨胀，保留基线）；psu 源 blend 未核为同机型，未走 blend 重出。校验 missing=0/extra=0；无 Draco/WebP；教材五项低模 / 数电V2 等 4 件不纳入 |
+| E | **散件包 R / C / D / T（Wave 5 已完成 staged）** | 源 `model-source/实验板/散件/components_assets.blend`；单任务脚本 `art/props/tools/export_discrete.py`，`--target resistor|capacitor|diode|transistor`，一件一进程；`IC_UA741` 已由 `chips/uA741.glb` 覆盖，不重复导出 | `props/discrete/discrete-{resistor,capacitor,diode,transistor}.glb` + `discrete-manifest.json` | ✅ 2026-12-22：4 组 GLB（电阻 30 节点/电容 8/二极管 5/三极管 5）+ manifest；无 meshopt/Draco/WebP；props.json 未接入 discrete 分区（消费链路待对接），anchors 为空待补；校验 missing=0/extra=0 |
 | F | **R2 与旧 boards 去留评估** | 静态文档 `art/props/BOARD_DECOMMISSION.md`，脚本 `compare_boards.js` / `inspect_old_boards.js` | 无 GLB | ✅ 静态核对完成：五对旧 BOARD_*.glb 与 R2 r2-*.glb 节点名集合 0 差异；建议 lab-next 只留 r2-*，旧板留档待产品确认；教材五项低模是否纳入另评 |
 
 各任务 Blender 命令模板（`--noaudio` 在 Blender 5.3 不识别，已去掉；D/E 待建脚本后补）：
@@ -253,6 +289,7 @@ Blender 之后（非 Blender，需 MainAgent 批准串行跑）：`node art/prop
 
 - **Blender 已释放**：A/B/C 全部完成；本轮 Blender 进程单任务串行退出，结束后 blender 进程 0；看门狗日志全程 `ok`，无 WARN / `STOPPED-blender-guard`。
 - 校验：`sync-kit-components.mjs` → `build_props_json.mjs` → `validate-props.mjs` 串行跑一次，**missing=0 / extra=0**，glb.files 36；leads 15（149 anchors）；kits.components 01×2 / 02×11 / 05×15 / 08×1（boardParts 12）/ 09×17；sim 侧 `tests/sim/validate-props.ts` 复核无 components gap、无 extra-in-sim；dmm controls 5、terminals 2。
-- 备料完成，等 Chief 给 Blender go 后按 **D → E** 串行开工（一次一进程，`-t 4`）：D 范围已定 **14 件**（`export_legacy_materials.py --target <key>`；教材五项低模 / 数电V2 等 4 件不纳入、留档），E 散件 4 类（`export_discrete.py --target <type>`）；psu 先跑 `inspect_psu_source.py` 核对同机型，不同机型则跳过 psu 并记明原因。F 去留评估已出静态结论（`BOARD_DECOMMISSION.md`），待产品确认。
-- 待核对：psu 源 blend 是否同机型待 inspect 结果；其余无阻塞项。
+- **D 批已完成（2026-12-22）**：13 件 legacy 材质归一化，节点/网格/extras 契约核对一致；trainer 保留 meshopt 基线（Blender 往返 4× 膨胀，不改）；psu 源 blend 未核为同机型，未走 blend 重出。D 后串行 `build_props_json.mjs` → `validate-props.mjs`（本侧 + sim 侧）**missing=0 / extra=0**；看门狗 0 WARN/0 STOPPED；Blender 已释放（进程 0）。
+- **E 批已完成 staged（2026-12-22）**：R/C/D/T 四组 GLB → `props/discrete/` + `discrete-manifest.json`；props.json 未接入 discrete 分区（消费链路待 Lane 2/3 落地），anchors 为空待补插入定位标记。E 后串行 `build_props_json.mjs` → `validate-props.mjs`（本侧 + sim 侧）**missing=0 / extra=0**；看门狗 0 WARN/0 STOPPED；Blender 已释放（进程 0）。
+- 待核对：其余无阻塞项。
 - 命令备注：Blender 5.3 不识别 `--noaudio`（会被当成文件路径报错），模板命令使用 `--background --factory-startup -t 4 --python <脚本>`，不加 `--noaudio`。

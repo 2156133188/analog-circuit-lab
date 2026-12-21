@@ -107,6 +107,22 @@ export function fieldRefMap(spec: CourseSpec): Map<string, { page: number; field
   return map;
 }
 
+/** 宽松数值解析：去首尾空白、全角数字/小数点/负号归一，提取前导数值（容忍尾随单位）；无法解析返回 null */
+function parseNumeric(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  let s = String(raw).trim();
+  if (!s) return null;
+  s = s
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/．/g, '.')
+    .replace(/－/g, '-');
+  const m = s.match(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** 判定单个输入格是否通过 */
 function judgeCell(cell: ScoredCell['cell'], raw: string | number | null | undefined): {
   ok: boolean;
@@ -118,15 +134,30 @@ function judgeCell(cell: ScoredCell['cell'], raw: string | number | null | undef
   if (cell.input === 'text') {
     return { ok: true };
   }
-  const value = typeof raw === 'number' ? raw : Number(String(raw).trim());
-  if (!Number.isFinite(value)) return { ok: false, detail: '不是有效数值' };
-  if (!cell.tolerance) return { ok: true };
-  if (withinTolerance(value, cell.tolerance.ref, cell.tolerance.rel)) {
-    return { ok: true, detail: `参考 ${cell.tolerance.ref}，容差 ±${Math.round(cell.tolerance.rel * 100)}%` };
+  const value = parseNumeric(raw);
+  if (value === null) return { ok: false, detail: '不是有效数值' };
+  const t = cell.tolerance;
+  if (!t) return { ok: true };
+  if (t.min !== undefined || t.max !== undefined) {
+    const low = t.min ?? -Infinity;
+    const high = t.max ?? Infinity;
+    if (value >= low && value <= high) {
+      return { ok: true, detail: `合格区间 ${low}–${high}` };
+    }
+    return { ok: false, detail: `数值 ${value} 不在合格区间 ${low}–${high}` };
+  }
+  if (t.abs !== undefined) {
+    if (Math.abs(value - t.ref) <= t.abs) {
+      return { ok: true, detail: `参考 ${t.ref}，绝对误差 ±${t.abs}` };
+    }
+    return { ok: false, detail: `数值 ${value} 超出参考 ${t.ref} 的绝对误差 ±${t.abs}` };
+  }
+  if (withinTolerance(value, t.ref, t.rel)) {
+    return { ok: true, detail: `参考 ${t.ref}，容差 ±${Math.round(t.rel * 100)}%` };
   }
   return {
     ok: false,
-    detail: `数值 ${value} 超出参考 ${cell.tolerance.ref} 的容差范围`,
+    detail: `数值 ${value} 超出参考 ${t.ref} 的容差范围`,
   };
 }
 

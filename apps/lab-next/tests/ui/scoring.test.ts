@@ -98,6 +98,26 @@ test('数值格无法解析 / 文本格留空判为不通过', () => {
   assert.equal(garbage.passed, false);
 });
 
+test('数值格宽松解析：全角数字/尾随单位/空格/科学计数可判分，非法值仍不通过', () => {
+  const spec = getCourse('05');
+  const cells = collectInputCells(spec);
+  const cell = cells.find((c) => c.key === 'q_C1')!;
+  const ref = 6.395;
+  const okValues = [
+    ` ${ref} `,
+    `${ref} V`,
+    ref.toExponential(2),
+    '６．４', // 全角数字 + 全角小数点
+  ];
+  for (const v of okValues) {
+    const result = scoreSubmission('05', { reportValues: { [cell.key]: v } });
+    const item = result.items.find((i) => i.id === cell.key)!;
+    assert.ok(item.ok, `应通过：${v}`);
+  }
+  const bad = scoreSubmission('05', { reportValues: { [cell.key]: 'abc' } });
+  assert.equal(bad.items.find((i) => i.id === cell.key)!.ok, false);
+});
+
 test('未知课程 ID 抛错，不静默回退', () => {
   assert.throws(() => scoreSubmission('99' as CourseId, { reportValues: {} }));
 });

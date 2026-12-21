@@ -13,8 +13,11 @@ function docUrls(id) {
     reportPages: [`assets/docs/${id}/report-1.svg`, `assets/docs/${id}/report-2.svg`]
   };
 }
-function num(key, ref, rel, unit, note) {
-  return { input: "number", key, unit, ref, tolerance: { ref, rel }, note };
+function num(key, ref, rel, unit, note, extra) {
+  return { input: "number", key, unit, ref, tolerance: { ref, rel, ...extra ?? {} }, note };
+}
+function band(key, min, max, unit, note) {
+  return { input: "number", key, unit, ref: (min + max) / 2, tolerance: { ref: (min + max) / 2, rel: 0, min, max }, note };
 }
 function text(key) {
   return { input: "text", key, tolerance: null };
@@ -44,10 +47,10 @@ var FREQ_ROWS = [
   { f: 5e4, periodUs: 20, vpp: 3, vrms: 1.061, vrmsRel: 0.15 }
 ];
 var DEVICE_ROWS = [
-  { id: "ab", label: "A / B" },
-  { id: "12", label: "1 / 2" },
-  { id: "13", label: "1 / 3" },
-  { id: "23", label: "2 / 3" }
+  { id: "ab", label: "A / B", isDiode: true },
+  { id: "12", label: "1 / 2", isDiode: false },
+  { id: "13", label: "1 / 3", isDiode: false },
+  { id: "23", label: "2 / 3", isDiode: false }
 ];
 var guide = [
   {
@@ -103,9 +106,9 @@ var guide = [
     title: "\u5173\u95ED\u4FE1\u53F7\u6E90\uFF0C\u4E07\u7528\u8868\u4E8C\u6781\u7BA1\u6863\u6D4B\u91CF\u5668\u4EF6\u6B63\u53CD\u5411",
     instruction: "\u5148\u6309 OUTPUT \u5173\u95ED MAIN \u8F93\u51FA\uFF1B\u4E07\u7528\u8868\u5207 DIODE\u3001\u5173\u95ED HOLD/REL\u3002\u4F9D\u6B21\u6D4B A/B \u4E0E 1/2\u30011/3\u30012/3 \u7EC4\u5408\uFF1A\u7EA2\u8868\u7B14\u63A5\u4E00\u7AEF\u3001\u9ED1\u8868\u7B14\u63A5\u53E6\u4E00\u7AEF\u8BFB\u6570\uFF0C\u518D\u4EA4\u6362\u8868\u7B14\u8BFB\u6570\u3002",
     why: "\u4E8C\u6781\u7BA1\u6863\u4EE5\u5C0F\u6052\u6D41\u6B63\u5411\u6D4B PN \u7ED3\u538B\u964D\uFF1B\u5668\u4EF6\u6D4B\u91CF\u5FC5\u987B\u5728\u65E0\u5916\u52A0\u4EA4\u6D41\u4E0B\u8FDB\u884C\uFF0C\u5E26\u7535\u6D4B\u91CF\u4F1A\u88AB\u62E6\u622A\u3002",
-    observe: "\u6B63\u5411\u5BFC\u901A\u8BFB\u6570\u7EA6 0.4~0.9 V\uFF08Lane 2 \u9EC4\u91D1\uFF1A\u4E8C\u6781\u7BA1\u6B63\u5411 0.652 V\uFF09\uFF0C\u53CD\u5411\u622A\u6B62\u663E\u793A OL\uFF1B\u4E24\u6B21\u90FD OL \u6216\u90FD\u5BFC\u901A\u9700\u590D\u67E5\u63A5\u89E6\u3002",
+    observe: "\u4E8C\u6781\u7BA1\u6B63\u5411\u5BFC\u901A\u8BFB\u6570\u7EA6 0.4~0.9 V\uFF08Lane 2 \u9EC4\u91D1\uFF1A1N4007 \u6B63\u5411 0.652 V\uFF09\uFF0C\u53CD\u5411\u622A\u6B62\u663E\u793A OL\uFF1B\u4E24\u6B21\u90FD OL \u6216\u90FD\u5BFC\u901A\u9700\u590D\u67E5\u63A5\u89E6\u3002\u4E09\u6781\u7BA1 VT1 \u4E3A\u6D6E\u7F6E\u6837\u7BA1\u3001\u65E0\u57FA\u6781\u504F\u7F6E\u7F51\u7EDC\uFF0C\u4E8C\u6781\u7BA1\u6863\u8BFB\u6570\u4EC5\u4F5C\u7BA1\u811A\u6781\u6027\u6F14\u793A\uFF0C\u4E0D\u636E\u4EE5\u63A8\u589E\u76CA/\u03B2\uFF1Bsim \u53C2\u8003 2 \u811A\u4E3A\u57FA\u6781\uFF1A2\u21921 0.678 V\u30012\u21923 0.668 V\uFF0C\u53CD\u5411 OL\u3002",
     target: { kind: "device", device: "dmm", id: "dmm" },
-    hint: "\u636E NPN \u89C4\u5F8B\u5B9A\u4F4D B/E/C\uFF1A\u57FA\u6781\u5BF9\u53E6\u5916\u4E24\u811A\u5747\u5448\u6B63\u5411 PN \u7ED3\u3002",
+    hint: "\u636E NPN \u89C4\u5F8B\u5B9A\u4F4D B/E/C\uFF1A\u57FA\u6781\u5BF9\u53E6\u5916\u4E24\u811A\u5747\u5448\u6B63\u5411 PN \u7ED3\uFF1B\u6837\u7BA1\u653E\u5927\u7279\u6027\u672A\u5EFA\u6A21\u3002",
     done: (ctx) => DEVICE_ROWS.every((r) => reportFilled(ctx, `fwd_${r.id}`) && reportFilled(ctx, `rev_${r.id}`))
   },
   {
@@ -165,7 +168,11 @@ var spec = {
         rows: DEVICE_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`fwd_${r.id}`), text(`rev_${r.id}`)]
+          cells: [
+            fixed(r.label),
+            r.isDiode ? band(`fwd_${r.id}`, 0.4, 0.9, "V", "\u4E8C\u6781\u7BA1\u6B63\u5411\u5BFC\u901A\u533A\u95F4 0.4\u20130.9 V\uFF08\u9EC4\u91D1 0.652 V\uFF09") : text(`fwd_${r.id}`),
+            text(`rev_${r.id}`)
+          ]
         }))
       }
     ],
@@ -258,8 +265,8 @@ var RC_ROWS = [
   { id: "1.2/2.4", label: "1.2 / 2.4" }
 ];
 var RES_ROWS = [
-  { id: "rin", label: "\u8F93\u5165\u7535\u963B" },
-  { id: "rout", label: "\u8F93\u51FA\u7535\u963B" }
+  { id: "rin", label: "\u8F93\u5165\u7535\u963B", resRef: 7.48 },
+  { id: "rout", label: "\u8F93\u51FA\u7535\u963B", resRef: 2.37 }
 ];
 var guide2 = [
   {
@@ -320,7 +327,7 @@ var guide2 = [
     why: "\u5728\u4E0D\u5931\u771F\u8303\u56F4\u5185\u9A8C\u8BC1\u7535\u538B\u589E\u76CA\u8FD1\u4F3C\u6052\u5B9A\uFF1B\u8F93\u5165\u8FC7\u5927\u65F6\u8F93\u51FA\u4F1A\u524A\u9876\u3002",
     observe: "\u8F93\u51FA\u5E45\u5EA6\u968F\u8F93\u5165\u6210\u6BD4\u4F8B\u589E\u5927\uFF1B\u589E\u76CA \u2248 Uo/Ui\uFF0C\u8F93\u5165\u4E0E\u8F93\u51FA\u53CD\u76F8\u3002",
     target: { kind: "reportField", id: "t2-input-output" },
-    done: (ctx) => AMP_ROWS.every((v) => [`in_${v}`, `uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k)))
+    done: (ctx) => AMP_ROWS.every((v) => [`uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k)))
   },
   {
     id: "02:distortion",
@@ -357,7 +364,7 @@ var guide2 = [
     why: "\u5B8C\u6574\u8BB0\u5F55\u4F9B\u8BFE\u540E\u5206\u6790\u5931\u771F\u539F\u56E0\u4E0E\u590D\u6838\u3002",
     observe: "\u56DB\u5F20\u8868\u65E0\u7A7A\u7F3A\uFF0C\u6CE2\u5F62\u56FE\u6807\u6CE8 CH1/CH2 \u4E0E\u5E45\u5EA6\u76F8\u4F4D\u5173\u7CFB\u3002",
     target: { kind: "reportField", id: "report" },
-    done: (ctx) => ["q_B", "q_C", "q_E"].every((k) => reportFilled(ctx, k)) && AMP_ROWS.every((v) => [`in_${v}`, `uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))) && RC_ROWS.every((r) => [`rc_in_${r.id}`, `rc_out_${r.id}`, `rc_gain_${r.id}`].every((k) => reportFilled(ctx, k))) && RES_ROWS.every((r) => [`ref_${r.id}`, `cmp_${r.id}`, `res_${r.id}`].every((k) => reportFilled(ctx, k)))
+    done: (ctx) => ["q_B", "q_C", "q_E"].every((k) => reportFilled(ctx, k)) && AMP_ROWS.every((v) => [`uin_${v}`, `uout_${v}`, `gain_${v}`].every((k) => reportFilled(ctx, k))) && RC_ROWS.every((r) => [`rc_in_${r.id}`, `rc_out_${r.id}`, `rc_gain_${r.id}`].every((k) => reportFilled(ctx, k))) && RES_ROWS.every((r) => [`ref_${r.id}`, `cmp_${r.id}`, `res_${r.id}`].every((k) => reportFilled(ctx, k)))
   }
 ];
 var spec2 = {
@@ -403,7 +410,7 @@ var spec2 = {
             fixed(String(v)),
             num(`uin_${v}`, v, 0.15, "mVpp", "\u5B9E\u6D4B\u8F93\u5165\u5E94\u4E0E\u8BBE\u5B9A\u63A5\u8FD1"),
             num(`uout_${v}`, v * 20.45 / 1e3, 0.25, "Vpp", "Lane 2 \u9EC4\u91D1\uFF1AUi 0.0213 Vpp\u2192Uo 0.4361 Vpp\uFF1B|Av|\u224820.45"),
-            num(`gain_${v}`, 20.45, 0.2, "", "|Av|=Uo,pp/Ui,pp\uFF1B\u53CD\u76F8\u7531\u53CC\u901A\u9053\u76F8\u4F4D\u5224\u5B9A\uFF1BLane 2 \u9EC4\u91D1 \u224820.45")
+            num(`gain_${v}`, 20.45, 0.15, "", "|Av|=Uo,pp/Ui,pp\uFF1B\u53CD\u76F8\u7531\u53CC\u901A\u9053\u76F8\u4F4D\u5224\u5B9A\uFF1BLane 2 \u9EC4\u91D1 \u224820.45\uFF08rel 0.15\uFF09")
           ]
         }))
       },
@@ -424,7 +431,12 @@ var spec2 = {
         rows: RES_ROWS.map((r) => ({
           id: `row-${r.id}`,
           label: r.label,
-          cells: [fixed(r.label), text(`ref_${r.id}`), text(`cmp_${r.id}`), text(`res_${r.id}`)]
+          cells: [
+            fixed(r.label),
+            text(`ref_${r.id}`),
+            text(`cmp_${r.id}`),
+            num(`res_${r.id}`, r.resRef, 0.2, "k\u03A9", r.id === "rin" ? "Ri=RS\xB7Ui/(Us\u2212Ui)\uFF0CRS=10 k\u03A9\uFF1B\u6A21\u578B\u53C2\u8003 \u22487.48 k\u03A9" : "Ro=RL\xB7(Uo/UoL\u22121)\uFF1B\u6A21\u578B\u53C2\u8003 \u22482.37 k\u03A9")
+          ]
         }))
       }
     ],
@@ -489,15 +501,24 @@ var Q_ROWS = [
   { id: "TAIL", label: "\u5C3E\u7535\u963B" }
 ];
 var DIFF_ROWS = [
-  { id: "res-diff", label: "\u5C3E\u7535\u963B / \u5DEE\u6A21" },
-  { id: "res-common", label: "\u5C3E\u7535\u963B / \u5171\u6A21" },
-  { id: "cur-diff", label: "\u6052\u6D41\u6E90 / \u5DEE\u6A21" },
-  { id: "cur-common", label: "\u6052\u6D41\u6E90 / \u5171\u6A21" }
+  { id: "res-diff", label: "\u5C3E\u7535\u963B / \u5DEE\u6A21", o1: 1.2658, o2: 1.2435, rel: 0.15 },
+  { id: "res-common", label: "\u5C3E\u7535\u963B / \u5171\u6A21", o1: 0.0205, o2: 0.0205, rel: 0.15 },
+  { id: "cur-diff", label: "\u6052\u6D41\u6E90 / \u5DEE\u6A21", o1: 1.309, o2: 1.3088, rel: 0.15 },
+  { id: "cur-common", label: "\u6052\u6D41\u6E90 / \u5171\u6A21", o1: 1e-4, o2: 1e-4, rel: 0.15 }
 ];
 var CMRR_ROWS = [
-  { id: "res", label: "\u5C3E\u7535\u963B" },
-  { id: "cur", label: "\u6052\u6D41\u6E90" }
+  { id: "res", label: "\u5C3E\u7535\u963B", dbRef: 35.8, min: 30, max: 40 },
+  { id: "cur", label: "\u6052\u6D41\u6E90", dbRef: 81.4, min: 75, max: 87 }
 ];
+var Q_REFS = {
+  B1: { tail: -0.044, cur: -0.056 },
+  B2: { tail: -0.044, cur: -0.056 },
+  C1: { tail: 6.395, cur: 4.878 },
+  C2: { tail: 6.397, cur: 4.882 },
+  E1: { tail: -0.677, cur: -0.696 },
+  E2: { tail: -0.677, cur: -0.696 },
+  TAIL: { tail: -0.705, cur: null }
+};
 var guide3 = [
   {
     id: "05:handout",
@@ -526,7 +547,9 @@ var guide3 = [
     observe: "\u4E24\u7BA1 VBE\u22480.6~0.7 V\uFF0C\u96C6\u7535\u6781\u7535\u538B\u5BF9\u79F0\uFF1B\u5C3E\u7535\u963B\u4E24\u7AEF\u538B\u5DEE\u53EA\u5728\u5C3E\u7535\u963B\u63A5\u6CD5\u4E0B\u8BB0\u5F55\uFF0C\u6052\u6D41\u6E90\u63A5\u6CD5\u8BE5\u683C\u8BB0 \u2014\u3002",
     target: { kind: "port", device: "dmm", id: "tp.B1", label: "B\u2081 \u6D4B\u70B9" },
     hint: "\u6676\u4F53\u7BA1\u5DF2\u88C5\u5728\u677F\u4E0A\uFF0C\u6D4B\u91CF\u6838\u5BF9\u5F15\u811A\u5BF9\u5E94\uFF0C\u907F\u514D\u77ED\u63A5\u76F8\u90BB\u6D4B\u70B9\u3002",
-    done: (ctx) => Q_ROWS.every((r) => reportFilled(ctx, `q_${r.id}`))
+    done: (ctx) => Q_ROWS.every(
+      (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === "TAIL" || reportFilled(ctx, `q_${r.id}_cur`))
+    )
   },
   {
     id: "05:diff-mode",
@@ -571,7 +594,9 @@ var guide3 = [
     why: "\u5B8C\u6574\u8BB0\u5F55\u4F9B\u8BFE\u540E\u5206\u6790\u5BF9\u79F0\u6027\u4E0E\u5171\u6A21\u6291\u5236\u80FD\u529B\u3002",
     observe: "\u4E09\u5F20\u8868\u65E0\u7A7A\u7F3A\uFF0C\u5DEE\u5206\u8F93\u51FA\u4E0E CMRR \u8BA1\u7B97\u8FC7\u7A0B\u6E05\u695A\u3002",
     target: { kind: "reportField", id: "report" },
-    done: (ctx) => Q_ROWS.every((r) => reportFilled(ctx, `q_${r.id}`)) && DIFF_ROWS.every((r) => [`d_in_${r.id}`, `d_o1_${r.id}`, `d_o2_${r.id}`, `d_gain_${r.id}`].every((k) => reportFilled(ctx, k))) && CMRR_ROWS.every((r) => [`cmrr_ad_${r.id}`, `cmrr_ac_${r.id}`, `cmrr_db_${r.id}`].every((k) => reportFilled(ctx, k)))
+    done: (ctx) => Q_ROWS.every(
+      (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === "TAIL" || reportFilled(ctx, `q_${r.id}_cur`))
+    ) && DIFF_ROWS.every((r) => [`d_in_${r.id}`, `d_o1_${r.id}`, `d_o2_${r.id}`, `d_gain_${r.id}`].every((k) => reportFilled(ctx, k))) && CMRR_ROWS.every((r) => [`cmrr_ad_${r.id}`, `cmrr_ac_${r.id}`, `cmrr_db_${r.id}`].every((k) => reportFilled(ctx, k)))
   }
 ];
 var spec3 = {
@@ -600,34 +625,34 @@ var spec3 = {
         id: "t1-qpoint",
         title: "\u9759\u6001\u5DE5\u4F5C\u70B9",
         columns: ["\u6D4B\u70B9", "\u5C3E\u7535\u963B\u63A5\u6CD5 V", "\u6052\u6D41\u6E90\u63A5\u6CD5 V"],
-        rows: Q_ROWS.map((r) => ({
-          id: `row-${r.id}`,
-          label: r.label,
-          cells: [
-            fixed(r.label),
-            text(`q_${r.id}`),
-            r.id === "TAIL" ? fixed("\u2014") : text(`q_${r.id}_cur`)
-          ]
-        }))
-      },
-      {
-        id: "t2-diff-common",
-        title: "\u5DEE\u6A21\u4E0E\u5171\u6A21",
-        columns: ["\u5C3E\u7535\u8DEF / \u8F93\u5165", "\u8F93\u5165 mVpp", "OUT1 Vpp", "OUT2 Vpp", "\u589E\u76CA"],
-        rows: DIFF_ROWS.map((r) => {
-          const isDiff = r.id.endsWith("diff");
+        rows: Q_ROWS.map((r) => {
+          const ref = Q_REFS[r.id];
           return {
             id: `row-${r.id}`,
             label: r.label,
             cells: [
               fixed(r.label),
-              text(`d_in_${r.id}`),
-              isDiff ? num(`d_o1_${r.id}`, 1.2658, 0.1, "Vpp", "Lane 2 \u9EC4\u91D1\u5DEE\u6A21 Uo1=1.2658 Vpp") : num(`d_o1_${r.id}`, 1e-4, 0.5, "Vpp", "Lane 2 \u9EC4\u91D1\u5171\u6A21 Uo1\u22480.0001 Vpp"),
-              isDiff ? num(`d_o2_${r.id}`, 1.2435, 0.1, "Vpp", "Lane 2 \u9EC4\u91D1\u5DEE\u6A21 Uo2=1.2435 Vpp") : num(`d_o2_${r.id}`, 1e-4, 0.5, "Vpp", "Lane 2 \u9EC4\u91D1\u5171\u6A21 Uo2\u22480.0001 Vpp"),
-              text(`d_gain_${r.id}`)
+              num(`q_${r.id}`, ref.tail, 0.2, "V", "\u6A21\u578B\u53C2\u8003\u5BF9\u5730\u7535\u538B\uFF1B\u4E24\u7BA1 VBE\u22480.6~0.7 V\u3001\u96C6\u7535\u6781\u5BF9\u79F0\uFF0C\u5F85\u5B9E\u7269\u504F\u7F6E\u91CD\u5EFA\u540E\u590D\u6838"),
+              ref.cur === null ? fixed("\u2014") : num(`q_${r.id}_cur`, ref.cur, 0.2, "V", "\u6052\u6D41\u6E90\u63A5\u6CD5\u6A21\u578B\u53C2\u8003\u5BF9\u5730\u7535\u538B")
             ]
           };
         })
+      },
+      {
+        id: "t2-diff-common",
+        title: "\u5DEE\u6A21\u4E0E\u5171\u6A21",
+        columns: ["\u5C3E\u7535\u8DEF / \u8F93\u5165", "\u8F93\u5165 mVpp", "OUT1 Vpp", "OUT2 Vpp", "\u589E\u76CA"],
+        rows: DIFF_ROWS.map((r) => ({
+          id: `row-${r.id}`,
+          label: r.label,
+          cells: [
+            fixed(r.label),
+            text(`d_in_${r.id}`),
+            num(`d_o1_${r.id}`, r.o1, r.rel, "Vpp", `SOP 05 \xA75.2 \u6A21\u578B\u53C2\u8003 Uo1=${r.o1} Vpp`),
+            num(`d_o2_${r.id}`, r.o2, r.rel, "Vpp", `SOP 05 \xA75.2 \u6A21\u578B\u53C2\u8003 Uo2=${r.o2} Vpp`),
+            text(`d_gain_${r.id}`)
+          ]
+        }))
       },
       {
         id: "t3-cmrr",
@@ -640,7 +665,7 @@ var spec3 = {
             fixed(r.label),
             text(`cmrr_ad_${r.id}`),
             text(`cmrr_ac_${r.id}`),
-            num(`cmrr_db_${r.id}`, 81.2, 0.15, "dB", "Lane 2 \u9EC4\u91D1 CMRR\u224881.2 dB\uFF1BCMRR=20lg|Ad/Ac|\uFF0C\u6052\u6D41\u6E90\u6863 \u2265 \u5C3E\u7535\u963B\u6863")
+            band(`cmrr_db_${r.id}`, r.min, r.max, "dB", `CMRR=20lg|Ad/Ac|\uFF1B${r.label}\u6863\u5408\u683C\u533A\u95F4 ${r.min}\u2013${r.max} dB\uFF08\u6A21\u578B\u53C2\u8003 ${r.dbRef}\uFF09\uFF0C\u6052\u6D41\u6E90\u6863 \u2265 \u5C3E\u7535\u963B\u6863`)
           ]
         }))
       }
@@ -697,7 +722,7 @@ var CONFIG_ROWS = [
   { id: "noninverting", label: "\u540C\u76F8", refGain: 2.21, note: "\u540C\u76F8\u6BD4\u4F8B\uFF1AAu = 1 + Rf/R1\uFF1BLane 2 \u9EC4\u91D1 2.210 V\uFF08\u7406\u8BBA 2.200\uFF09" },
   { id: "sum", label: "\u52A0\u6CD5", refGain: -2.976, note: "\u53CD\u76F8\u52A0\u6CD5\uFF1A\u6309\u4E24\u8DEF\u8F93\u5165\u7535\u963B\u6BD4\u4F8B\u6C42\u548C\uFF1BLane 2 \u9EC4\u91D1 \u22122.976 V\uFF08\u7406\u8BBA \u22123.000\uFF09" },
   { id: "difference", label: "\u51CF\u6CD5", refGain: -0.988, note: "\u5DEE\u5206\u51CF\u6CD5\uFF1AAu = Rf/R1\uFF08\u5BF9\u79F0\u5339\u914D\uFF09\uFF1BLane 2 \u9EC4\u91D1 \u22120.988 V\uFF08\u7406\u8BBA \u22121.000\uFF09" },
-  { id: "integral", label: "\u79EF\u5206", refGain: 0, note: "\u79EF\u5206\u7535\u8DEF\uFF1A\u65B9\u6CE2\u8F93\u5165\u5F97\u659C\u5761\uFF1BLane 2 \u9EC4\u91D1\u8F93\u51FA 0.0091 Vpp\uFF08\u9009\u5B66\u5FAE\u5206 0.0692 Vpp\uFF09" }
+  { id: "integral", label: "\u79EF\u5206", refGain: 0, note: "\u79EF\u5206\u7535\u8DEF\uFF1A\u65B9\u6CE2\u8F93\u5165\u5F97\u659C\u5761\uFF1B\u8F93\u51FA\u7EDD\u5BF9\u503C\u968F\u677F\u4E0A RC \u6807\u5B9A\u53D8\u5316\uFF0C\u5F53\u524D\u5224\u636E\u53EA\u5224\u65B9\u5411\u4E0E\u91CF\u7EA7\uFF08>0.0005 Vpp\uFF09\uFF0C\u4E0D\u56DE\u586B\u7EDD\u5BF9\u53C2\u8003\uFF1B\u5FAE\u5206\u7535\u8DEF\u4E3A\u9009\u5B66\uFF0C\u4E0D\u8FDB\u5FC5\u505A\u8868" }
 ];
 var guide4 = [
   {
@@ -763,19 +788,19 @@ var guide4 = [
   {
     id: "08:nulling",
     title: "\u901A\u7535\u8C03\u96F6\uFF1A\u8F93\u5165\u77ED\u8DEF\uFF0C\u8C03\u96F6\u7535\u4F4D\u5668\u4F7F 6 \u811A\u8F93\u51FA\u76F4\u6D41 \u22480",
-    instruction: "\u8FD0\u653E\u8F93\u5165\u7AEF\u77ED\u8DEF\uFF08\u540C\u76F8\u7AEF\u63A5\u5730\uFF09\uFF0C\u4E07\u7528\u8868\u76F4\u6D41\u6863\u6D4B 6 \u811A\u8F93\u51FA\u76F4\u6D41\uFF1B\u8C03\u8282 1/5 \u811A\u4E4B\u95F4\u7684\u8C03\u96F6\u7535\u4F4D\u5668\uFF0C\u4F7F\u8F93\u51FA\u76F4\u6D41\u63A5\u8FD1 0\uFF08\u504F\u5DEE \u22640.025 V\uFF09\u3002",
+    instruction: "\u8FD0\u653E\u8F93\u5165\u7AEF\u77ED\u8DEF\uFF08\u540C\u76F8\u7AEF\u63A5\u5730\uFF09\uFF0C\u4E07\u7528\u8868\u76F4\u6D41\u6863\u6D4B 6 \u811A\u8F93\u51FA\u76F4\u6D41\uFF1B\u8C03\u8282 1/5 \u811A\u4E4B\u95F4\u7684\u8C03\u96F6\u7535\u4F4D\u5668\uFF0C\u4F7F\u8F93\u51FA\u76F4\u6D41\u63A5\u8FD1 0\uFF08\u5224\u636E <0.05 V\uFF09\u3002",
     why: "\u8FD0\u653E\u8F93\u5165\u5931\u8C03\u7535\u538B\u4F1A\u88AB\u653E\u5927\u4E3A\u8F93\u51FA\u76F4\u6D41\u504F\u7F6E\uFF1B\u8C03\u96F6\u628A\u8F93\u51FA\u9759\u6001\u5DE5\u4F5C\u70B9\u62C9\u5230\u96F6\u70B9\uFF0C\u4EA4\u6D41\u6D4B\u91CF\u624D\u4E0D\u88AB\u504F\u7F6E\u6DF9\u6CA1\u3002",
-    observe: "\u8F93\u51FA\u76F4\u6D41\u6709\u9650\u4E14\u8FD1\u96F6\uFF1B\u82E5\u8F93\u51FA\u9876\u5230\u7535\u6E90\u8F68\u6216\u504F\u79FB\u5F88\u5927\uFF0C\u5148\u590D\u67E5\u4F9B\u7535\u3001\u8F93\u5165\u77ED\u8DEF\u4E0E\u82AF\u7247\u662F\u5426\u5165\u5EA7\u538B\u7D27\u3002",
+    observe: "\u6A21\u578B\u53C2\u8003\u8C03\u96F6\u8F93\u51FA\u76F4\u6D41 \u22480.0111 V\uFF08\u4EC5 note \u53C2\u8003\uFF1B\u5224\u636E <0.05 V\uFF09\uFF1B\u82E5\u8F93\u51FA\u9876\u5230\u7535\u6E90\u8F68\u6216\u504F\u79FB\u5F88\u5927\uFF0C\u5148\u590D\u67E5\u4F9B\u7535\u3001\u8F93\u5165\u77ED\u8DEF\u4E0E\u82AF\u7247\u662F\u5426\u5165\u5EA7\u538B\u7D27\u3002",
     target: { kind: "port", device: "dmm", id: "tp.OUT", label: "6 \u811A\u8F93\u51FA" },
     hint: "\u8C03\u96F6\u7F51\u7EDC\u63A5\u7EBF\uFF1A1/5 \u2192 NULL.A/B\uFF0CVEE \u2192 NULL.W\u3002",
-    done: (ctx) => reportFilled(ctx, "nulling_vout") || Math.abs(Number(getState(ctx, "scope.ch1.dcV") ?? 0)) <= 0.025
+    done: (ctx) => reportFilled(ctx, "nulling_vout") || Math.abs(Number(getState(ctx, "scope.ch1.dcV") ?? 0)) < 0.05
   },
   {
     id: "08:inverting",
     title: "\u53CD\u76F8\u6BD4\u4F8B\u6D4B\u91CF",
     instruction: "\u6309\u53CD\u76F8\u6BD4\u4F8B\u63A5\u7EBF\uFF0C\u7528\u4E24\u8DEF\u76F4\u6D41\u53EF\u8C03\u6E90\uFF08\u6216\u4EA4\u6D41\u4FE1\u53F7\uFF09\u8BBE\u7F6E\u8F93\u5165\uFF0C\u6D4B\u8F93\u51FA\u7535\u538B/\u6CE2\u5F62\uFF0C\u8BB0\u5F55\u589E\u76CA\u3002",
     why: "\u53CD\u76F8\u6BD4\u4F8B\u662F\u6700\u57FA\u7840\u7684\u8FD0\u653E\u7EC4\u6001\uFF0C\u589E\u76CA\u7531\u53CD\u9988\u7535\u963B\u4E0E\u8F93\u5165\u7535\u963B\u4E4B\u6BD4\u51B3\u5B9A\uFF0C\u8F93\u51FA\u4E0E\u8F93\u5165\u53CD\u76F8\u3002",
-    observe: "\u8F93\u51FA\u4E0E\u8F93\u5165\u53CD\u76F8\uFF0C\u5E45\u503C\u6BD4 \u2248 Rf/R1\uFF08\u65E7\u7528\u4F8B\u76F4\u6D41\u53C2\u8003\u7EA6 \u22122\uFF09\u3002",
+    observe: "\u8F93\u51FA\u4E0E\u8F93\u5165\u53CD\u76F8\uFF0C\u5E45\u503C\u6BD4 \u2248 Rf/R1\uFF1B\u6A21\u578B\u53C2\u8003\u8F93\u51FA \u2248 \u22121.988 V\uFF08\u7406\u8BBA \u22122.000\uFF09\u3002",
     target: { kind: "switch", id: "trainer.FB_INV" },
     done: (ctx) => ["inverting"].every((c) => [`fb_in_${c}`, `fb_out_${c}`, `fb_gain_${c}`].every((k) => reportFilled(ctx, k)))
   },
@@ -784,7 +809,7 @@ var guide4 = [
     title: "\u540C\u76F8\u6BD4\u4F8B\u6D4B\u91CF",
     instruction: "\u5207\u6362\u4E3A\u540C\u76F8\u6BD4\u4F8B\u7EC4\u6001\uFF0C\u6D4B\u91CF\u8F93\u5165\u8F93\u51FA\u5E76\u8BB0\u5F55\u589E\u76CA\u3002",
     why: "\u540C\u76F8\u6BD4\u4F8B\u8F93\u5165\u963B\u6297\u9AD8\uFF0C\u589E\u76CA\u4E3A 1 + Rf/R1\uFF0C\u8F93\u51FA\u4E0E\u8F93\u5165\u540C\u76F8\u3002",
-    observe: "\u8F93\u51FA\u4E0E\u8F93\u5165\u540C\u76F8\uFF0C\u5E45\u503C\u6BD4 \u2248 1 + Rf/R1\uFF08\u65E7\u7528\u4F8B\u76F4\u6D41\u53C2\u8003\u7EA6 2.2\uFF09\u3002",
+    observe: "\u8F93\u51FA\u4E0E\u8F93\u5165\u540C\u76F8\uFF0C\u5E45\u503C\u6BD4 \u2248 1 + Rf/R1\uFF1B\u6A21\u578B\u53C2\u8003\u8F93\u51FA \u2248 2.210 V\uFF08\u7406\u8BBA 2.200\uFF09\u3002",
     target: { kind: "switch", id: "trainer.FB_NON" },
     done: (ctx) => ["noninverting"].every((c) => [`fb_in_${c}`, `fb_out_${c}`, `fb_gain_${c}`].every((k) => reportFilled(ctx, k)))
   },
@@ -793,7 +818,7 @@ var guide4 = [
     title: "\u53CD\u76F8\u52A0\u6CD5\u6D4B\u91CF",
     instruction: "\u5207\u5230\u52A0\u6CD5\u7EC4\u6001\uFF0C\u4E24\u8DEF\u8F93\u5165\u5355\u72EC\u6FC0\u52B1\u518D\u53E0\u52A0\uFF0C\u6D4B\u8F93\u51FA\u5E76\u6309\u7535\u963B\u6BD4\u4F8B\u6838\u7B97\u6C42\u548C\u7CFB\u6570\u3002",
     why: "\u52A0\u6CD5\u7535\u8DEF\u8F93\u51FA\u4E3A\u5404\u8DEF\u8F93\u5165\u7684\u52A0\u6743\u548C\uFF0C\u6743\u91CD\u7531\u5404\u8F93\u5165\u652F\u8DEF\u7535\u963B\u51B3\u5B9A\u3002",
-    observe: "\u8F93\u51FA\u968F\u4E24\u8DEF\u8F93\u5165\u4EE3\u6570\u548C\u53D8\u5316\uFF08\u65E7\u7528\u4F8B\u76F4\u6D41\u53C2\u8003\u7EA6 \u22123\uFF09\u3002",
+    observe: "\u8F93\u51FA\u968F\u4E24\u8DEF\u8F93\u5165\u52A0\u6743\u4EE3\u6570\u548C\u53D8\u5316\uFF1B\u6A21\u578B\u53C2\u8003\u8F93\u51FA \u2248 \u22122.976 V\uFF08\u7406\u8BBA \u22123.000\uFF09\u3002",
     target: { kind: "switch", id: "trainer.FB_SUM" },
     done: (ctx) => ["sum"].every((c) => [`fb_in_${c}`, `fb_out_${c}`, `fb_gain_${c}`].every((k) => reportFilled(ctx, k)))
   },
@@ -802,7 +827,7 @@ var guide4 = [
     title: "\u51CF\u6CD5\uFF08\u5DEE\u5206\uFF09\u6D4B\u91CF",
     instruction: "\u5207\u5230\u51CF\u6CD5\u7EC4\u6001\uFF0C\u4E24\u8DEF\u5206\u522B\u52A0\u4FE1\u53F7\uFF0C\u6D4B\u8F93\u51FA\u5E76\u6838\u7B97\u5DEE\u5206\u589E\u76CA\u3002",
     why: "\u51CF\u6CD5\u7535\u8DEF\u653E\u5927\u4E24\u8F93\u5165\u4E4B\u5DEE\uFF0C\u8981\u6C42\u4E24\u4FA7\u7535\u963B\u5BF9\u79F0\u5339\u914D\u3002",
-    observe: "\u8F93\u51FA\u4E0E\u4E24\u8F93\u5165\u4E4B\u5DEE\u6210\u6B63\u6BD4\uFF08\u65E7\u7528\u4F8B\u76F4\u6D41\u53C2\u8003\u7EA6 \u22121\uFF09\u3002",
+    observe: "\u8F93\u51FA\u4E0E\u4E24\u8F93\u5165\u4E4B\u5DEE\u6210\u6B63\u6BD4\uFF0CAu = Rf/R1\uFF08\u5BF9\u79F0\u5339\u914D\uFF09\uFF1B\u6A21\u578B\u53C2\u8003\u8F93\u51FA \u2248 \u22120.988 V\uFF08\u7406\u8BBA \u22121.000\uFF09\u3002",
     target: { kind: "switch", id: "trainer.FB_DIFF" },
     done: (ctx) => ["difference"].every((c) => [`fb_in_${c}`, `fb_out_${c}`, `fb_gain_${c}`].every((k) => reportFilled(ctx, k)))
   },
@@ -811,7 +836,7 @@ var guide4 = [
     title: "\u79EF\u5206\u6CE2\u5F62\u89C2\u5BDF",
     instruction: "\u5207\u5230\u79EF\u5206\u7EC4\u6001\uFF0C\u8F93\u5165\u4F4E\u9891\u65B9\u6CE2\uFF08\u7EA6 20 Hz\u30012 Vpp\uFF09\uFF0C\u793A\u6CE2\u5668\u770B\u8F93\u51FA\u659C\u5761\uFF1B\u7528\u677F\u4E0A\u5F00\u5173\u590D\u4F4D\u79EF\u5206\u7535\u5BB9\u3002",
     why: "\u79EF\u5206\u7535\u8DEF\u8F93\u51FA\u4E0E\u8F93\u5165\u5BF9\u65F6\u95F4\u7684\u79EF\u5206\u6210\u6B63\u6BD4\uFF0C\u65B9\u6CE2\u8F93\u5165\u5BF9\u5E94\u7EBF\u6027\u659C\u5761\u3002",
-    observe: "\u65B9\u6CE2\u9AD8\u7535\u5E73\u65F6\u8F93\u51FA\u5355\u5411\u659C\u5761\uFF0C\u4F4E\u7535\u5E73\u65F6\u53CD\u5411\u659C\u5761\uFF1B\u590D\u4F4D\u540E\u79EF\u5206\u7535\u5BB9\u6E05\u96F6\u3002",
+    observe: "\u65B9\u6CE2\u9AD8\u7535\u5E73\u65F6\u8F93\u51FA\u5355\u5411\u659C\u5761\uFF0C\u4F4E\u7535\u5E73\u65F6\u53CD\u5411\u659C\u5761\uFF1B\u8F93\u51FA\u5E45\u503C >0.0005 Vpp \u5373\u5224\u65B9\u5411\u6709\u6548\uFF1B\u590D\u4F4D\u540E\u79EF\u5206\u7535\u5BB9\u6E05\u96F6\u3002",
     target: { kind: "device", device: "scope", id: "scope" },
     done: (ctx) => ["integral"].every((c) => [`fb_in_${c}`, `fb_out_${c}`, `fb_gain_${c}`].every((k) => reportFilled(ctx, k)))
   },
@@ -858,7 +883,7 @@ var spec4 = {
           cells: [
             fixed(c.label),
             text(`fb_in_${c.id}`),
-            c.refGain === 0 ? text(`fb_out_${c.id}`) : num(`fb_out_${c.id}`, c.refGain, 0.08, "", c.note),
+            c.id === "integral" ? text(`fb_out_${c.id}`) : num(`fb_out_${c.id}`, c.refGain, 0.08, "", c.note),
             text(`fb_freq_${c.id}`),
             text(`fb_gain_${c.id}`)
           ]
@@ -920,11 +945,11 @@ var __default4 = spec4;
 // apps/lab-next/src/course/09.ts
 var TUNE_ROWS = [800, 900, 950, 1e3, 1050, 1100, 1200, 1300];
 var LOOP_ROWS = [
-  { id: "orig", label: "\u539F\u59CB\u963B\u5BB9", freq: 994.7, freqRel: 0.035, trend: "\u6807\u79F0 R=16k\u03A9\u3001C=10nF\uFF1Bf0=1/(2\u03C0RC)\u2248994.7 Hz\uFF08\xB135 Hz\uFF09" },
-  { id: "r1", label: "R\u2081 \u5E76\u5165 100k\u03A9", freq: 1071.3, freqRel: 0.05, trend: "\u5E76 R \u2192 \u7B49\u6548 R\u2193 \u2192 \u632F\u8361\u9891\u7387\u5347\u9AD8\uFF08\u89E3\u6790 \u22481071.3 Hz\uFF09" },
-  { id: "r2", label: "R\u2082 \u5E76\u5165 100k\u03A9", freq: 1071.3, freqRel: 0.05, trend: "\u5E76 R \u2192 \u7B49\u6548 R\u2193 \u2192 \u632F\u8361\u9891\u7387\u5347\u9AD8\uFF08\u89E3\u6790 \u22481071.3 Hz\uFF09" },
-  { id: "c1", label: "C\u2081 \u5E76\u5165 0.01\xB5F", freq: 703.4, freqRel: 0.05, trend: "\u5E76 C \u2192 \u7B49\u6548 C\u2191 \u2192 \u632F\u8361\u9891\u7387\u964D\u4F4E\uFF08\u89E3\u6790 \u2248703.4 Hz\uFF09" },
-  { id: "c2", label: "C\u2082 \u5E76\u5165 0.01\xB5F", freq: 703.4, freqRel: 0.05, trend: "\u5E76 C \u2192 \u7B49\u6548 C\u2191 \u2192 \u632F\u8361\u9891\u7387\u964D\u4F4E\uFF08\u89E3\u6790 \u2248703.4 Hz\uFF09" }
+  { id: "orig", label: "\u539F\u59CB\u963B\u5BB9", freq: 994.7, freqRel: 0.035, vppRef: 8.66, vppRel: 0.15, trend: "\u6807\u79F0 R=16k\u03A9\u3001C=10nF\uFF1Bf0=1/(2\u03C0RC)\u2248994.7 Hz\uFF08\xB135 Hz\uFF09\uFF1B\u6A21\u578B\u53C2\u8003\u95ED\u73AF Uo\u22488.660 Vpp" },
+  { id: "r1", label: "R\u2081 \u5E76\u5165 100k\u03A9", freq: 1071.3, freqRel: 0.05, vppRef: null, trend: "\u5E76 R \u2192 \u7B49\u6548 R\u2193 \u2192 \u632F\u8361\u9891\u7387\u5347\u9AD8\uFF08\u89E3\u6790 \u22481071.3 Hz\uFF09" },
+  { id: "r2", label: "R\u2082 \u5E76\u5165 100k\u03A9", freq: 1071.3, freqRel: 0.05, vppRef: null, trend: "\u5E76 R \u2192 \u7B49\u6548 R\u2193 \u2192 \u632F\u8361\u9891\u7387\u5347\u9AD8\uFF08\u89E3\u6790 \u22481071.3 Hz\uFF09" },
+  { id: "c1", label: "C\u2081 \u5E76\u5165 0.01\xB5F", freq: 703.4, freqRel: 0.05, vppRef: null, trend: "\u5E76 C \u2192 \u7B49\u6548 C\u2191 \u2192 \u632F\u8361\u9891\u7387\u964D\u4F4E\uFF08\u89E3\u6790 \u2248703.4 Hz\uFF09" },
+  { id: "c2", label: "C\u2082 \u5E76\u5165 0.01\xB5F", freq: 703.4, freqRel: 0.05, vppRef: null, trend: "\u5E76 C \u2192 \u7B49\u6548 C\u2191 \u2192 \u632F\u8361\u9891\u7387\u964D\u4F4E\uFF08\u89E3\u6790 \u2248703.4 Hz\uFF09" }
 ];
 var guide5 = [
   {
@@ -962,7 +987,7 @@ var guide5 = [
     title: "\u65AD\u7535\u63A5\u901A A\u2013B\uFF0C\u901A\u7535\u8D77\u632F\u5E76\u8C03 RP \u7A33\u5E45",
     instruction: "\u65AD\u7535\uFF1B\u8DF3\u7EBF A/0V \u2192 KIT.B \u63A5\u901A\u53CD\u9988\u73AF\uFF1B\u4FE1\u53F7\u6E90\u4E0D\u63A5\u653E\u5927\u8F93\u5165\uFF0C\u901A\u7535\u3002CH1 \u6D4B KIT.Uo\uFF0C\u89C2\u5BDF\u662F\u5426\u8D77\u632F\uFF1B\u8C03\u7A33\u5E45\u7535\u4F4D\u5668 RP \u4F7F\u8F93\u51FA\u7A33\u5B9A\u3001\u4E0D\u524A\u9876\uFF0C\u8BB0\u5F55\u8F93\u51FA\u5E45\u503C\uFF08Vpp \u4E0E\u5CF0\u503C Vpp/2\uFF09\u3001\u632F\u8361\u9891\u7387\u4E0E\u6CE2\u5F62\u72B6\u6001\u3002",
     why: "\u95ED\u73AF\u540E\u9009\u9891\u7F51\u7EDC\u9009\u9891\u3001\u653E\u5927\u7EA7\u63D0\u4F9B\u589E\u76CA\uFF0C\u6EE1\u8DB3\u5E45\u503C/\u76F8\u4F4D\u6761\u4EF6\u5373\u81EA\u6FC0\uFF1BRP \u6539\u53D8\u589E\u76CA\uFF0C\u8FC7\u6DF1\u524A\u6CE2\u3001\u8FC7\u6D45\u505C\u632F\u3002",
-    observe: "\u51FA\u73B0\u7A33\u5B9A\u6B63\u5F26\u6CE2\u3001oscillating=true\uFF1B\u6807\u79F0\u53C2\u6570\u4E0B\u9891\u7387 \u2248994.7 Hz\uFF08\xB135 Hz\uFF09\uFF1B\u6CE2\u5F62\u6B63\u5F26\u3001\u65E0\u660E\u663E\u524A\u9876\u3002\u65E7\u5185\u6838 733.2 \u7B49\u9891\u7387\u4E3A\u68C0\u6D4B\u53E3\u5F84\u7F3A\u9677\u503C\uFF0C\u5DF2\u4F5C\u5E9F\uFF0C\u4E0D\u4F5C\u5408\u683C\u5224\u636E\u3002",
+    observe: "\u51FA\u73B0\u7A33\u5B9A\u6B63\u5F26\u6CE2\u3001oscillating=true\uFF1B\u6807\u79F0\u53C2\u6570\u4E0B\u9891\u7387 \u2248994.7 Hz\uFF08\xB135 Hz\uFF09\uFF1B\u6CE2\u5F62\u6B63\u5F26\u3001\u65E0\u660E\u663E\u524A\u9876\u3002\u65E7\u5185\u6838 733.2 \u7B49\u9891\u7387\u4E3A\u68C0\u6D4B\u53E3\u5F84\u7F3A\u9677\u503C\uFF0C\u5DF2\u4F5C\u5E9F\uFF0C\u4E0D\u4F5C\u5408\u683C\u5224\u636E\u3002\u6A21\u578B\u5C40\u9650\uFF08L7-025\uFF09\uFF1A\u7B80\u5316 BJT \u6A21\u578B\u5168\u95ED\u73AF\u6781\u9650\u73AF\u6536\u655B\u5728 \u2248648 Hz\uFF0C\u5BF9\u5916\u62A5\u503C\u4EE5 Wien \u6807\u79F0 994.7 Hz \u4E3A\u51C6\uFF1B\u6781\u9650\u73AF\u73B0\u8C61\u4EC5\u4F5C\u5DF2\u77E5\u5C40\u9650\u62AB\u9732\uFF0C\u5F85 rbe/\u5BC6\u52D2/\u7EA7\u95F4\u76F8\u79FB\u6A21\u578B\u8FED\u4EE3\u590D\u6D4B\u3002",
     target: { kind: "switch", id: "trainer.LOOP" },
     done: (ctx) => LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k)))
   },
@@ -1043,7 +1068,7 @@ var spec5 = {
           cells: [
             fixed(r.label),
             num(`lp_freq_${r.id}`, r.freq, r.freqRel, "Hz", r.trend),
-            text(`lp_vpp_${r.id}`),
+            r.vppRef === null ? text(`lp_vpp_${r.id}`) : num(`lp_vpp_${r.id}`, r.vppRef, r.vppRel, "Vpp", r.trend),
             fixed(r.trend)
           ]
         }))
@@ -1057,12 +1082,12 @@ var spec5 = {
             id: "row-feedback",
             label: "\u95ED\u73AF\u53CD\u9988",
             cells: [
-              text("fb_ui"),
-              text("fb_uo"),
-              text("fb_uf"),
-              text("fb_rfp"),
-              text("fb_auf"),
-              text("fb_f")
+              num("fb_ui", 0.5, 0.15, "Vpp", "SOP 09 \xA75.1 \u6A21\u578B\u53C2\u8003 Ui=0.500 Vpp\uFF1B\u53CD\u9988\u652F\u8DEF\u8282\u70B9\u4E0E\u5E45\u503C\u5F85 Lane 2 \u5B9E\u7269\u590D\u6838"),
+              num("fb_uo", 2.745, 0.15, "Vpp", "SOP 09 \xA75.1 \u6A21\u578B\u53C2\u8003 Uo=2.745 Vpp"),
+              num("fb_uf", 0.499, 0.15, "Vpp", "SOP 09 \xA75.1 \u6A21\u578B\u53C2\u8003 Uf=0.499 Vpp"),
+              num("fb_rfp", 6e3, 0.15, "\u03A9", "\u6A21\u578B\u53E3\u5F84 RF+RP\u22486 k\u03A9\uFF08RF=1 k\u03A9\u3001RP=5 k\u03A9\uFF09"),
+              num("fb_auf", 5.49, 0.15, "", "\u6A21\u578B\u53C2\u8003 AuF=Uo/Ui\u22485.49\uFF1BAuF\xB7F\u22480.92\uFF0C\u4E0E 1 \u540C\u91CF\u7EA7"),
+              num("fb_f", 0.167, 0, "", "\u6A21\u578B\u53C2\u8003 F=Uf/Uo\u22480.167\uFF08\u7406\u8BBA RE1/(RE1+RF+RP)\uFF09\uFF1B\u7EDD\u5BF9\u8BEF\u5DEE <0.001", { abs: 1e-3 })
             ]
           }
         ]

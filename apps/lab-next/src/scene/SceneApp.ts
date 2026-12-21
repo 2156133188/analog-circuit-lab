@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CourseId, DeviceId, Endpoint, Lead, Patch } from '../types';
 import type { Manifest } from '../core/manifest';
-import { bus } from '../core/bus';
+import { bus, type EventMap } from '../core/bus';
 import { logger } from '../core/logger';
 import { loadAnchors, resolveSeat, resolveSlot, type AnchorMap } from './anchors';
 import { CameraRig } from './cameraRig';
@@ -70,6 +70,9 @@ export class SceneApp {
   private labLoaded = false;
   /** 最近一次仿真输出（__lab.simOutput / hudReadings 同源）。 */
   private lastSimOutput: SimOutput | null = null;
+  /** bus 订阅卸载函数列表（dispose 时统一退订，避免监听器泄漏 / 重复触发）。 */
+  private busUnsubs: Array<() => void> = [];
+  private disposed = false;
 
   constructor(container: HTMLElement, manifest: Manifest, shell: Shell) {
     this.container = container;
@@ -83,7 +86,7 @@ export class SceneApp {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     container.appendChild(this.renderer.domElement);
@@ -106,10 +109,12 @@ export class SceneApp {
     this.scene.add(this.lab.group);
     this.scene.add(this.propsGroup);
 
-    // HUD 读数占位容器（右上角）
+    // HUD 读数占位容器（右上角；与 chip 卡同宽对齐，宽度走 CSS 变量）
     this.hudReadings = document.createElement('div');
+    this.hudReadings.id = 'hud-readouts';
+    this.hudReadings.dataset.hudRegion = 'readouts';
     this.hudReadings.style.cssText =
-      'position:absolute;right:16px;top:64px;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid rgba(255,255,255,0.12);background:rgba(20,25,32,0.86);border-radius:14px;backdrop-filter:blur(10px);min-width:200px;';
+      'position:absolute;right:16px;top:var(--hud-top);width:var(--hud-right-w);min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,15,22,0.90);color:#e8eef2;border-radius:14px;backdrop-filter:blur(12px);font-size:13px;';
     shell.getMount('hud').appendChild(this.hudReadings);
 
     // 交互装配
@@ -133,14 +138,14 @@ export class SceneApp {
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight(0xbcd4e8, 0x3a332c, 0.7);
+    const hemi = new THREE.HemisphereLight(0xbcd4e8, 0x3a332c, 0.45);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff2e0, 1.6);
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.0);
     key.position.set(2.5, 4, 2.5);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0x88aaff, 0.4);
+    const fill = new THREE.DirectionalLight(0x88aaff, 0.25);
     fill.position.set(-2, 2, -2);
     this.scene.add(fill);
   }
@@ -156,35 +161,45 @@ export class SceneApp {
   }
 
   private bindBus(): void {
-    bus.on('course:enter', ({ courseId }) => this.enterCourse(courseId));
-    bus.on('course:exit', () => {
+    const subscribe = <K extends keyof EventMap>(key: K, fn: (payload: EventMap[K]) => void): void => {
+      this.busUnsubs.push(bus.on(key, fn));
+    };
+    subscribe('course:enter', ({ courseId }) => this.enterCourse(courseId));
+    subscribe('course:exit', () => {
       this.courseId = null;
       this.rig.returnSeat();
       this.publishProbe();
     });
-    bus.on('state:changed', () => this.scheduleSolve());
+    subscribe('state:changed', () => this.scheduleSolve());
     // 芯片阶段 / 反馈事件回写 __lab.chip 快照（探针只读，事件驱动刷新）。
     const chipEvents = [
       'chip:phase', 'chip:inspect', 'chip:clamp', 'chip:align', 'chip:seat',
       'chip:press', 'chip:eject', 'chip:return', 'chip:swap', 'chip:cancel', 'chip:feedback',
     ] as const;
-    for (const evt of chipEvents) bus.on(evt, () => this.publishProbe());
+    for (const evt of chipEvents) subscribe(evt, () => this.publishProbe());
   }
 
   private async loadLab(): Promise<void> {
     const anchors = await loadAnchors(this.manifest);
     this.anchors = anchors.anchors;
-    const seat = resolveSeat(this.anchors);
-    this.rig.setSeat(seat);
+    const fallbackSeat = resolveSeat(this.anchors);
+    this.rig.setSeat(fallbackSeat);
     this.rig.returnSeat();
 
     if (this.manifest.lab.glbPresent) {
       this.shell.setStatus('正在加载实验室场景模型（lab.glb，约 29.9 MiB）…');
       try {
         const gltf = await this.gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${this.manifest.lab.glb}`);
+        if (this.disposed) return;
         this.scene.add(gltf.scene);
+        // 按 trainer.slot 锚点（已换算 three 坐标）摆放首帧机位；不用房间包围盒估距。
+        const refSlot = resolveSlot(this.anchors, 'trainer.slot');
+        const ref = refSlot ? new THREE.Vector3(...refSlot.pos) : new THREE.Vector3(...fallbackSeat.target);
+        this.rig.setOverview(ref);
         logger.info('lab.glb 已加载');
       } catch (err) {
+        // 核心场景资产失败：记入 failedAssets 便于探针/E2E 可见，同时保留占位场景不静默崩溃。
+        this.failedAssets.push(this.manifest.lab.glb);
         logger.error('lab.glb 加载失败，保留占位场景', err);
       }
     } else {
@@ -423,6 +438,7 @@ export class SceneApp {
     const old = this.propsGroup.getObjectByName('active-kit');
     if (old) this.propsGroup.remove(old);
     const gltf = await this.loadGltf(propsUrl(kit.glb), `kit-${courseId}.glb`);
+    if (this.disposed) return;
     if (gltf) {
       const group = new THREE.Group();
       group.name = 'active-kit';
@@ -527,13 +543,33 @@ export class SceneApp {
     }
   }
 
+  /** 左 / 右 HUD 栏实际宽度（读挂载元素，缺省回落媒体查询值）。 */
+  private hudLeftWidth(): number {
+    const el = document.getElementById('shell-timeline');
+    return el && el.offsetWidth > 0 ? el.offsetWidth : 310;
+  }
+
+  private hudRightWidth(): number {
+    const el = document.getElementById('shell-hint');
+    return el && el.offsetWidth > 0 ? el.offsetWidth : 290;
+  }
+
+  private onResize = (): void => {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    this.renderer.setSize(w, h);
+    // 可见区：扣除左右 HUD 栏与顶部/底部预留；相机 setViewOffset 使工位居中于该子矩形。
+    const leftW = this.hudLeftWidth();
+    const rightW = this.hudRightWidth();
+    const x0 = leftW + 16;
+    const x1 = Math.max(x0 + 80, w - rightW - 16);
+    const y0 = 56;
+    const y1 = Math.max(y0 + 80, h - 40);
+    this.rig.resize(w / h, { x: x0, y: y0, w: x1 - x0, h: y1 - y0, fullW: w, fullH: h });
+  };
+
   private bindResize(): void {
-    window.addEventListener('resize', () => {
-      const w = this.container.clientWidth;
-      const h = this.container.clientHeight;
-      this.renderer.setSize(w, h);
-      this.rig.resize(w / h);
-    });
+    window.addEventListener('resize', this.onResize);
   }
 
   private loop = (): void => {
@@ -543,9 +579,18 @@ export class SceneApp {
   };
 
   dispose(): void {
+    this.disposed = true;
     this.renderer.setAnimationLoop(null);
+    if (this.simTimer) {
+      clearTimeout(this.simTimer);
+      this.simTimer = null;
+    }
+    this.busUnsubs.forEach((off) => off());
+    this.busUnsubs = [];
+    window.removeEventListener('resize', this.onResize);
     this.picking.dispose();
     this.leads.dispose();
+    this.controls.dispose();
     this.chips?.dispose();
     this.sim?.dispose();
     this.renderer.dispose();

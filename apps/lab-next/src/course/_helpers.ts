@@ -15,15 +15,27 @@ export function docUrls(id: CourseId): CourseDocuments {
   };
 }
 
-/** 数值输入格：ref 为标准答案参考值，rel 为相对容差 */
+/** 数值输入格：ref 为标准答案参考值，rel 为相对容差；extra 可带区间 min/max 或绝对误差 abs */
 export function num(
   key: string,
   ref: number,
   rel: number,
   unit?: string,
   note?: string,
+  extra?: { min?: number; max?: number; abs?: number },
 ): ReportCell {
-  return { input: 'number', key, unit, ref, tolerance: { ref, rel }, note };
+  return { input: 'number', key, unit, ref, tolerance: { ref, rel, ...(extra ?? {}) }, note };
+}
+
+/** 区间判定格：min ≤ 读数 ≤ max；ref 取区间中值仅作展示参考 */
+export function band(
+  key: string,
+  min: number,
+  max: number,
+  unit?: string,
+  note?: string,
+): ReportCell {
+  return { input: 'number', key, unit, ref: (min + max) / 2, tolerance: { ref: (min + max) / 2, rel: 0, min, max }, note };
 }
 
 /** 文本输入格：仅要求非空，不做数值比对 */

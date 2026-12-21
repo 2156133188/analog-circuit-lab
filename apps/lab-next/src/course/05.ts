@@ -1,5 +1,5 @@
 import type { CourseSpec, GuideStep } from './types';
-import { docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
+import { band, docUrls, fixed, getState, num, reportFilled, text } from './_helpers';
 
 const Q_ROWS = [
   { id: 'B1', label: 'B₁' },
@@ -10,16 +10,29 @@ const Q_ROWS = [
   { id: 'E2', label: 'E₂' },
   { id: 'TAIL', label: '尾电阻' },
 ];
+/** 差模/共模输出参考（SOP 05 §5.2，Lane 2 sim 模型实测；Ad/Ac 相对容差 rel 0.15） */
 const DIFF_ROWS = [
-  { id: 'res-diff', label: '尾电阻 / 差模' },
-  { id: 'res-common', label: '尾电阻 / 共模' },
-  { id: 'cur-diff', label: '恒流源 / 差模' },
-  { id: 'cur-common', label: '恒流源 / 共模' },
+  { id: 'res-diff', label: '尾电阻 / 差模', o1: 1.2658, o2: 1.2435, rel: 0.15 },
+  { id: 'res-common', label: '尾电阻 / 共模', o1: 0.0205, o2: 0.0205, rel: 0.15 },
+  { id: 'cur-diff', label: '恒流源 / 差模', o1: 1.3090, o2: 1.3088, rel: 0.15 },
+  { id: 'cur-common', label: '恒流源 / 共模', o1: 0.0001, o2: 0.0001, rel: 0.15 },
 ];
+/** CMRR 区间判定（Lane 2 定稿）：尾电阻档 30–40 dB（模型 35.8）；恒流源档 75–87 dB（模型 81.4，SOP 归档 81.2 在区间内） */
 const CMRR_ROWS = [
-  { id: 'res', label: '尾电阻' },
-  { id: 'cur', label: '恒流源' },
+  { id: 'res', label: '尾电阻', dbRef: 35.8, min: 30, max: 40 },
+  { id: 'cur', label: '恒流源', dbRef: 81.4, min: 75, max: 87 },
 ];
+
+/** 静态六点对地电压参考（SOP 05 §5.1，模型参考值；TAIL 恒流源档记 —） */
+const Q_REFS: Record<string, { tail: number; cur: number | null }> = {
+  B1: { tail: -0.044, cur: -0.056 },
+  B2: { tail: -0.044, cur: -0.056 },
+  C1: { tail: 6.395, cur: 4.878 },
+  C2: { tail: 6.397, cur: 4.882 },
+  E1: { tail: -0.677, cur: -0.696 },
+  E2: { tail: -0.677, cur: -0.696 },
+  TAIL: { tail: -0.705, cur: null },
+};
 
 const guide: GuideStep[] = [
   {
@@ -49,7 +62,10 @@ const guide: GuideStep[] = [
     observe: '两管 VBE≈0.6~0.7 V，集电极电压对称；尾电阻两端压差只在尾电阻接法下记录，恒流源接法该格记 —。',
     target: { kind: 'port', device: 'dmm', id: 'tp.B1', label: 'B₁ 测点' },
     hint: '晶体管已装在板上，测量核对引脚对应，避免短接相邻测点。',
-    done: (ctx) => Q_ROWS.every((r) => reportFilled(ctx, `q_${r.id}`)),
+    done: (ctx) =>
+      Q_ROWS.every(
+        (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === 'TAIL' || reportFilled(ctx, `q_${r.id}_cur`)),
+      ),
   },
   {
     id: '05:diff-mode',
@@ -95,7 +111,9 @@ const guide: GuideStep[] = [
     observe: '三张表无空缺，差分输出与 CMRR 计算过程清楚。',
     target: { kind: 'reportField', id: 'report' },
     done: (ctx) =>
-      Q_ROWS.every((r) => reportFilled(ctx, `q_${r.id}`)) &&
+      Q_ROWS.every(
+        (r) => reportFilled(ctx, `q_${r.id}`) && (r.id === 'TAIL' || reportFilled(ctx, `q_${r.id}_cur`)),
+      ) &&
       DIFF_ROWS.every((r) => [`d_in_${r.id}`, `d_o1_${r.id}`, `d_o2_${r.id}`, `d_gain_${r.id}`].every((k) => reportFilled(ctx, k))) &&
       CMRR_ROWS.every((r) => [`cmrr_ad_${r.id}`, `cmrr_ac_${r.id}`, `cmrr_db_${r.id}`].every((k) => reportFilled(ctx, k))),
   },
@@ -127,38 +145,36 @@ const spec: CourseSpec = {
         id: 't1-qpoint',
         title: '静态工作点',
         columns: ['测点', '尾电阻接法 V', '恒流源接法 V'],
-        rows: Q_ROWS.map((r) => ({
-          id: `row-${r.id}`,
-          label: r.label,
-          cells: [
-            fixed(r.label),
-            text(`q_${r.id}`),
-            r.id === 'TAIL' ? fixed('—') : text(`q_${r.id}_cur`),
-          ],
-        })),
-      },
-      {
-        id: 't2-diff-common',
-        title: '差模与共模',
-        columns: ['尾电路 / 输入', '输入 mVpp', 'OUT1 Vpp', 'OUT2 Vpp', '增益'],
-        rows: DIFF_ROWS.map((r) => {
-          const isDiff = r.id.endsWith('diff');
+        rows: Q_ROWS.map((r) => {
+          const ref = Q_REFS[r.id];
           return {
             id: `row-${r.id}`,
             label: r.label,
             cells: [
               fixed(r.label),
-              text(`d_in_${r.id}`),
-              isDiff
-                ? num(`d_o1_${r.id}`, 1.2658, 0.1, 'Vpp', 'Lane 2 黄金差模 Uo1=1.2658 Vpp')
-                : num(`d_o1_${r.id}`, 0.0001, 0.5, 'Vpp', 'Lane 2 黄金共模 Uo1≈0.0001 Vpp'),
-              isDiff
-                ? num(`d_o2_${r.id}`, 1.2435, 0.1, 'Vpp', 'Lane 2 黄金差模 Uo2=1.2435 Vpp')
-                : num(`d_o2_${r.id}`, 0.0001, 0.5, 'Vpp', 'Lane 2 黄金共模 Uo2≈0.0001 Vpp'),
-              text(`d_gain_${r.id}`),
+              num(`q_${r.id}`, ref.tail, 0.2, 'V', '模型参考对地电压；两管 VBE≈0.6~0.7 V、集电极对称，待实物偏置重建后复核'),
+              ref.cur === null
+                ? fixed('—')
+                : num(`q_${r.id}_cur`, ref.cur, 0.2, 'V', '恒流源接法模型参考对地电压'),
             ],
           };
         }),
+      },
+      {
+        id: 't2-diff-common',
+        title: '差模与共模',
+        columns: ['尾电路 / 输入', '输入 mVpp', 'OUT1 Vpp', 'OUT2 Vpp', '增益'],
+        rows: DIFF_ROWS.map((r) => ({
+          id: `row-${r.id}`,
+          label: r.label,
+          cells: [
+            fixed(r.label),
+            text(`d_in_${r.id}`),
+            num(`d_o1_${r.id}`, r.o1, r.rel, 'Vpp', `SOP 05 §5.2 模型参考 Uo1=${r.o1} Vpp`),
+            num(`d_o2_${r.id}`, r.o2, r.rel, 'Vpp', `SOP 05 §5.2 模型参考 Uo2=${r.o2} Vpp`),
+            text(`d_gain_${r.id}`),
+          ],
+        })),
       },
       {
         id: 't3-cmrr',
@@ -171,7 +187,7 @@ const spec: CourseSpec = {
             fixed(r.label),
             text(`cmrr_ad_${r.id}`),
             text(`cmrr_ac_${r.id}`),
-            num(`cmrr_db_${r.id}`, 81.2, 0.15, 'dB', 'Lane 2 黄金 CMRR≈81.2 dB；CMRR=20lg|Ad/Ac|，恒流源档 ≥ 尾电阻档'),
+            band(`cmrr_db_${r.id}`, r.min, r.max, 'dB', `CMRR=20lg|Ad/Ac|；${r.label}档合格区间 ${r.min}–${r.max} dB（模型参考 ${r.dbRef}），恒流源档 ≥ 尾电阻档`),
           ],
         })),
       },

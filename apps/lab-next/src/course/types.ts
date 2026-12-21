@@ -18,8 +18,13 @@ export type ReportCell =
       input: 'number' | 'text';
       unit?: string;
       key: string;
-      /** 数值评分容差；null 表示不做数值比对（仅要求非空） */
-      tolerance: { ref: number; rel: number } | null;
+      /**
+       * 数值评分容差；null 表示不做数值比对（仅要求非空）。
+       * - 有 min/max：按区间判定；
+       * - 有 abs：按绝对误差判定；
+       * - 否则按相对误差 rel 判定。
+       */
+      tolerance: { ref: number; rel: number; min?: number; max?: number; abs?: number } | null;
       /** 标准答案参考值（来自旧课程文档 / SOP 方向；Lane 2 黄金用例出来后回填） */
       ref?: number;
       note?: string;

@@ -7,13 +7,18 @@
   --lab-panel-strong: rgba(255, 255, 255, 0.1);
   --lab-border: #2a3a44;
   --lab-text: #e8eef2;
-  --lab-text-dim: #9db2bd;
-  --lab-accent: #3d8b8b;
-  --lab-ok: #3fae7a;
-  --lab-bad: #d96a5f;
-  --lab-warn: #d9a45f;
+  --lab-text-dim: #c9d4de;
+  --lab-accent: #3da0ff;
+  --lab-ok: #4ade80;
+  --lab-bad: #f87171;
+  --lab-warn: #fbbf24;
+  /* HUD 布局变量（与 index.html :root 同名，此处作 fallback） */
+  --hud-left-w: clamp(300px, 23vw, 380px);
+  --hud-right-w: clamp(280px, 21vw, 340px);
+  --hud-top: 64px;
   color: var(--lab-text);
   font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  box-sizing: border-box;
 }
 
 .lab-btn {
@@ -166,40 +171,110 @@ textarea.reader-field { resize: none; }
 .review-item__detail { font-size: 12px; color: var(--lab-text-dim); }
 .review-actions { display: flex; gap: 10px; justify-content: flex-end; }
 
-/* ---------- 引导时间线 ---------- */
-.guide-timeline { display: flex; flex-direction: column; gap: 6px; padding: 16px; }
+/* ---------- 引导时间线（左侧 HUD 独立滚动面板） ---------- */
+#shell-timeline .lab-ui-root {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: rgba(10, 15, 22, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px;
+  color: #e8eef2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#shell-timeline .lab-ui-root::-webkit-scrollbar { width: 6px; }
+#shell-timeline .lab-ui-root::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 6px; }
+#shell-timeline .lab-ui-root::-webkit-scrollbar-track { background: transparent; }
+
+.guide-timeline { display: flex; flex-direction: column; gap: 6px; }
 .guide-step {
   display: flex; flex-direction: column; gap: 6px;
-  padding: 12px 14px; border-radius: 14px; border: 1px solid transparent;
-  cursor: pointer; transition: background 0.15s ease;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease;
 }
-.guide-step:hover { background: var(--lab-panel); }
-.guide-step--active { background: var(--lab-panel-strong); border-color: var(--lab-accent); }
+.guide-step:hover { background: rgba(255, 255, 255, 0.08); }
+.guide-step--active {
+  background: rgba(58, 160, 255, 0.12);
+  border-color: rgba(58, 160, 255, 0.25);
+}
 .guide-step--done .guide-step__title::before { content: "✓ "; color: var(--lab-ok); }
-.guide-step__title { font-size: 14px; font-weight: 600; }
-.guide-step__why { font-size: 12px; color: var(--lab-text-dim); line-height: 1.6; }
-.guide-step__observe { font-size: 12px; color: var(--lab-warn); line-height: 1.6; }
-.guide-panel { padding: 16px 20px; border-top: 1px solid var(--lab-border); display: flex; flex-direction: column; gap: 8px; }
-.guide-panel__instruction { font-size: 14px; line-height: 1.7; }
-.guide-panel__why { font-size: 13px; color: var(--lab-text-dim); line-height: 1.7; }
-.guide-panel__observe { font-size: 13px; color: var(--lab-warn); line-height: 1.7; }
+.guide-step__title { font-size: 14px; font-weight: 600; color: #fff; line-height: 1.4; }
+.guide-step__why { font-size: 13px; color: var(--lab-text-dim); line-height: 1.65; }
+.guide-step__observe { font-size: 13px; color: var(--lab-warn); line-height: 1.65; }
 
-/* ---------- 芯片交互提示条（CONTRACT §6.5） ---------- */
-.chip-hint {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 14px 18px; border-radius: 16px;
-  background: var(--lab-panel); border: 1px solid var(--lab-border);
+.guide-panel {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.guide-panel__instruction { font-size: 13px; color: var(--lab-text); line-height: 1.65; }
+.guide-panel__why { font-size: 13px; color: var(--lab-text-dim); line-height: 1.65; }
+.guide-panel__observe { font-size: 13px; color: var(--lab-warn); line-height: 1.65; }
+
+/* ---------- 芯片交互提示条（右侧 HUD 卡片，CONTRACT §6.5） ---------- */
+#shell-hint .chip-hint {
+  background: rgba(10, 15, 22, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px 14px;
+  color: #e8eef2;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .chip-hint__steps { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-hint__step {
   font-size: 12px; padding: 6px 12px; border-radius: 999px;
-  border: 1px solid var(--lab-border); color: var(--lab-text-dim);
+  border: 1px solid rgba(255, 255, 255, 0.16); color: var(--lab-text-dim);
 }
 .chip-hint__step--done { color: var(--lab-ok); border-color: var(--lab-ok); }
 .chip-hint__step--active { color: #fff; background: var(--lab-accent); border-color: transparent; }
 .chip-hint__step--error { color: var(--lab-bad); border-color: var(--lab-bad); }
-.chip-hint__feedback { font-size: 13px; line-height: 1.7; }
-.chip-hint__feedback-recovery { margin-top: 4px; font-size: 12px; color: var(--lab-text-dim); }
+.chip-hint__feedback { font-size: 13px; line-height: 1.65; }
+.chip-hint__feedback-recovery { margin-top: 4px; font-size: 13px; color: var(--lab-text-dim); line-height: 1.6; }
 .chip-hint__feedback--error { color: var(--lab-bad); }
 .chip-hint__feedback--ok { color: var(--lab-ok); }
-.chip-hint__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip-hint__feedback--warn { color: var(--lab-warn); }
+
+.chip-hint__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.chip-hint__actions > :only-child { grid-column: 1 / -1; }
+.chip-hint__actions .lab-btn {
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 13px;
+  border-radius: 10px;
+  line-height: 1.2;
+  width: 100%;
+}
+.chip-hint__actions .lab-btn:disabled { opacity: 0.45; }
+
+/* ---------- 响应式收紧 ---------- */
+@media (max-width: 1500px) {
+  .lab-ui-root { --hud-left-w: 310px; --hud-right-w: 290px; }
+}
+@media (max-height: 800px) {
+  #shell-timeline .lab-ui-root { padding: 10px; gap: 8px; }
+  .guide-step { padding: 8px 10px; }
+  .guide-panel { padding: 10px; gap: 6px; }
+  .guide-step__why, .guide-step__observe, .guide-panel__instruction,
+  .guide-panel__why, .guide-panel__observe, .chip-hint__feedback,
+  .chip-hint__feedback-recovery { line-height: 1.5; }
+}

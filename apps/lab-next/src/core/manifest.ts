@@ -134,12 +134,21 @@ function mapChips(raw: PropsJson['chips']): Record<string, ChipSpec> {
   return out;
 }
 
-/** 加载清单；任何异常都不抛出，保证壳层可继续启动。 */
+/** 加载清单；任何异常都不抛出，保证壳层可继续启动。探测请求并行发起，避免串行往返拖慢首帧。 */
 export async function loadManifest(): Promise<Manifest> {
   const manifest = defaultManifest();
   manifest.missing = [];
 
-  const idx = await probeJson(resolveUrl('manifest.json'));
+  const [idx, glbPresent, anchorsPresent, trainerPresent, docsPresent] = await Promise.all([
+    probeJson(resolveUrl('manifest.json')),
+    probe(resolveUrl(manifest.lab.glb)),
+    probe(resolveUrl(manifest.lab.anchors)),
+    probe(resolveUrl(manifest.props.trainer)),
+    Promise.all(
+      DOC_IDS.map(async (id) => ({ id, present: await probe(resolveUrl(manifest.docs[id].indexUrl)) })),
+    ),
+  ]);
+
   if (idx.ok && idx.data && typeof idx.data === 'object') {
     const raw = idx.data as Partial<Manifest>;
     manifest.version = typeof raw.version === 'number' ? raw.version : 1;
@@ -158,10 +167,10 @@ export async function loadManifest(): Promise<Manifest> {
   }
 
   // 探测场景资源
-  manifest.lab.glbPresent = await probe(resolveUrl(manifest.lab.glb));
-  manifest.lab.anchorsPresent = await probe(resolveUrl(manifest.lab.anchors));
-  if (!manifest.lab.glbPresent) manifest.missing.push(manifest.lab.glb);
-  if (!manifest.lab.anchorsPresent) manifest.missing.push(manifest.lab.anchors);
+  manifest.lab.glbPresent = glbPresent;
+  manifest.lab.anchorsPresent = anchorsPresent;
+  if (!glbPresent) manifest.missing.push(manifest.lab.glb);
+  if (!anchorsPresent) manifest.missing.push(manifest.lab.anchors);
 
   // 探测器材清单（props.json 全量解析：仪器 / 套件 / 芯片 / 芯座 / 工具）
   const propsIdx = await probeJson(resolveUrl(manifest.props.index));
@@ -173,15 +182,14 @@ export async function loadManifest(): Promise<Manifest> {
   manifest.props.tools = propsJson?.tools ?? {};
   manifest.props.trays = propsJson?.trays ?? {};
 
-  const trainerPresent = await probe(resolveUrl(manifest.props.trainer));
   manifest.props.present = propsIdx.ok || trainerPresent;
   if (!trainerPresent) manifest.missing.push(manifest.props.trainer);
 
   // 探测课程文档索引
-  for (const id of DOC_IDS) {
-    const entry = manifest.docs[id];
-    entry.present = await probe(resolveUrl(entry.indexUrl));
-    if (!entry.present) manifest.missing.push(entry.indexUrl);
+  for (const d of docsPresent) {
+    const entry = manifest.docs[d.id];
+    entry.present = d.present;
+    if (!d.present) manifest.missing.push(entry.indexUrl);
   }
 
   if (manifest.missing.length > 0) {

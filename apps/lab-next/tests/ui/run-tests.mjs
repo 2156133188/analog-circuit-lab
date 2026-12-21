@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, rmSync } from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tests = ['course-spec.test', 'scoring.test', 'draft-roundtrip.test'];
+const tests = ['course-spec.test', 'scoring.test', 'draft-roundtrip.test', 'report-map.test'];
 const buildDir = path.join(here, '_build');
 
 rmSync(buildDir, { recursive: true, force: true });

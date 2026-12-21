@@ -25,6 +25,15 @@ const SOCKET_SEAT: ChipSeatId = 'UQ';
 const INSPECT_POS = new THREE.Vector3(0, 1.3, 1.55);
 const TRAY_POS = new THREE.Vector3(-0.95, 0.85, 0.3);
 
+/** 入座异常态 → Lane 2 规范故障码（与 SceneApp.applyChipStatus 双口径一致）。 */
+const FAULT_CODE_BY_STATE: Record<ChipState, string> = {
+  reversed: 'chip_reversed',
+  misaligned: 'chip_misaligned',
+  loose: 'chip_loose',
+  seated: 'seated',
+  empty: 'seated',
+};
+
 export const PLACEHOLDER_CHIPS: ChipSpec[] = [
   { id: 'uA741', label: 'µA741CN', package: 'DIP-8', pins: 8, pinMark: 'both', description: '通用双极型运放' },
   { id: 'NE5532', label: 'NE5532', package: 'DIP-8', pins: 8, pinMark: 'dot', description: '低噪声双运放' },
@@ -130,6 +139,7 @@ export class ChipController {
   private clipLoaded = false;
   private loader = new GLTFLoader();
   private disposed = false;
+  private pointerDom: HTMLElement | null = null;
   /**
    * 重入守卫。跨 lane 集成：Lane 4 chip-hint 按钮经 bus 发命令，本控制器订阅同一批命令事件；
    * 控制器内部阶段切换时又会对外 emit 同名事件。bus.emit 同步遍历订阅者，若不加守卫，
@@ -137,6 +147,10 @@ export class ChipController {
    * 经 emitOwn 广播时置位，bindBus 各处理器开头据此 return，finally 复位。
    */
   private emittingOwn = false;
+  /** 异步流程（夹持）重入锁，防止连点并发重复挂夹 / 重复阶段切换。 */
+  private busy = false;
+  /** bus 订阅卸载函数列表（dispose 时统一退订，避免监听器泄漏 / 重复触发）。 */
+  private busUnsubs: Array<() => void> = [];
 
   constructor(
     scene: THREE.Scene,
@@ -196,6 +210,7 @@ export class ChipController {
     if (!spec.glb) return;
     try {
       const gltf = await this.loader.loadAsync(propsUrl(spec.glb));
+      if (this.disposed) return;
       group.add(gltf.scene);
     } catch (err) {
       logger.warn(`芯片 ${spec.id} GLB 加载失败，使用占位体`, err);
@@ -227,15 +242,18 @@ export class ChipController {
   private bindBus(): void {
     // 每个处理器开头先查 emittingOwn：控制器内部经 emitOwn 广播的命令事件一律跳过，
     // 阻断「内部 emit → 自身订阅处理器 → 再 emit」的同步/异步自触发回环。
-    bus.on('chip:inspect', ({ chipId }) => { if (this.emittingOwn) return; this.onChip(chipId); });
-    bus.on('chip:clamp', () => { if (this.emittingOwn) return; void this.clamp(); });
-    bus.on('chip:align', ({ rotationDeg }) => { if (this.emittingOwn) return; this.rotationDeg = rotationDeg; });
-    bus.on('chip:seat', () => { if (this.emittingOwn) return; this.seat(); });
-    bus.on('chip:press', () => { if (this.emittingOwn) return; this.pressDown(); });
-    bus.on('chip:eject', () => { if (this.emittingOwn) return; this.eject(); });
-    bus.on('chip:return', () => { if (this.emittingOwn) return; this.returnToTray(); });
-    bus.on('chip:swap', () => { if (this.emittingOwn) return; this.swap(); });
-    bus.on('chip:cancel', () => { if (this.emittingOwn) return; this.cancel(); });
+    const subscribe = <K extends keyof EventMap>(key: K, fn: (payload: EventMap[K]) => void): void => {
+      this.busUnsubs.push(bus.on(key, fn));
+    };
+    subscribe('chip:inspect', ({ chipId }) => { if (this.emittingOwn) return; this.onChip(chipId); });
+    subscribe('chip:clamp', () => { if (this.emittingOwn) return; void this.clamp(); });
+    subscribe('chip:align', ({ rotationDeg }) => { if (this.emittingOwn) return; this.rotationDeg = rotationDeg; });
+    subscribe('chip:seat', () => { if (this.emittingOwn) return; this.seat(); });
+    subscribe('chip:press', () => { if (this.emittingOwn) return; this.pressDown(); });
+    subscribe('chip:eject', () => { if (this.emittingOwn) return; this.eject(); });
+    subscribe('chip:return', () => { if (this.emittingOwn) return; this.returnToTray(); });
+    subscribe('chip:swap', () => { if (this.emittingOwn) return; this.swap(); });
+    subscribe('chip:cancel', () => { if (this.emittingOwn) return; this.cancel(); });
   }
 
   /**
@@ -264,8 +282,10 @@ export class ChipController {
   onChip(chipId: ChipId): void {
     const chip = this.tray.find((t) => t.spec.id === chipId);
     if (!chip) return;
-    if (this.held?.phase === 'inspect') {
-      this.closeInspect();
+    if (this.held) {
+      // 已有芯片在操作中：仅 inspect 再点为收起；clamped/aligning/入座等阶段忽略，
+      // 避免中途换片导致旧模型孤儿化、状态与仿真脱节。
+      if (this.held.phase === 'inspect') this.closeInspect();
       return;
     }
     this.inspect(chip);
@@ -299,16 +319,22 @@ export class ChipController {
 
   /** 芯片夹夹持 → 对准芯座。 */
   private async clamp(): Promise<void> {
-    if (!this.held) return;
-    const clip = await this.ensureClip();
-    if (clip) this.held.group.add(clip);
-    this.held.phase = 'clamped';
-    this.held.group.position.copy(this.socketPos().add(new THREE.Vector3(0, 0.08, 0)));
-    this.emitOwn('chip:clamp', { chipId: this.held.spec.id, seatId: SOCKET_SEAT });
-    this.held.phase = 'aligning';
-    this.emitOwn('chip:align', { seatId: SOCKET_SEAT, rotationDeg: this.rotationDeg });
-    this.rig.focus(this.socketPos(), 0.45, 38);
-    this.broadcast('aligning', { rotationDeg: this.rotationDeg });
+    if (!this.held || this.busy) return;
+    this.busy = true;
+    try {
+      const clip = await this.ensureClip();
+      if (this.disposed) return;
+      if (clip) this.held.group.add(clip);
+      this.held.phase = 'clamped';
+      this.held.group.position.copy(this.socketPos().add(new THREE.Vector3(0, 0.08, 0)));
+      this.emitOwn('chip:clamp', { chipId: this.held.spec.id, seatId: SOCKET_SEAT });
+      this.held.phase = 'aligning';
+      this.emitOwn('chip:align', { seatId: SOCKET_SEAT, rotationDeg: this.rotationDeg });
+      this.rig.focus(this.socketPos(), 0.45, 38);
+      this.broadcast('aligning', { rotationDeg: this.rotationDeg });
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** 评估入座方向 / 对齐。 */
@@ -339,7 +365,7 @@ export class ChipController {
       lastFeedback: message,
     });
     this.emitOwn('chip:seat', { seatId: SOCKET_SEAT, chipId: this.held.spec.id, state, rotationDeg: this.rotationDeg });
-    bus.emit('chip:feedback', { seatId: SOCKET_SEAT, code: state, message, severity });
+    bus.emit('chip:feedback', { seatId: SOCKET_SEAT, code: FAULT_CODE_BY_STATE[state], message, severity });
     this.broadcast(state, { rotationDeg: this.rotationDeg });
     if (state === 'loose') {
       this.held.group.position.copy(this.socketPos().add(new THREE.Vector3(0, 0.006, 0)));
@@ -362,9 +388,18 @@ export class ChipController {
     this.broadcast('seated');
   }
 
+  /** 把芯片组复位到托盘原位（位置 / 姿态 / 缩放还原）。 */
+  private resetChipHome(chip: TrayChip): void {
+    chip.group.position.copy(chip.home);
+    chip.group.rotation.set(0, 0, 0);
+    chip.group.scale.setScalar(1);
+  }
+
   /** 拔出：芯片回托盘，芯座置空。 */
   private eject(): void {
-    const cur = getChipState(SOCKET_SEAT);
+    if (!this.held) return;
+    const chip = this.tray.find((t) => t.spec.id === this.held!.spec.id);
+    if (chip) this.resetChipHome(chip);
     upsertChipState(SOCKET_SEAT, {
       phase: 'tray',
       state: 'empty',
@@ -381,11 +416,7 @@ export class ChipController {
   /** 松开夹子 / 拔出后回到托盘。 */
   private returnToTray(): void {
     const chip = this.held ? this.tray.find((t) => t.spec.id === this.held!.spec.id) : undefined;
-    if (chip) {
-      chip.group.position.copy(chip.home);
-      chip.group.rotation.set(0, 0, 0);
-      chip.group.scale.setScalar(1);
-    }
+    if (chip) this.resetChipHome(chip);
     upsertChipState(SOCKET_SEAT, {
       phase: 'tray',
       state: 'empty',
@@ -404,7 +435,7 @@ export class ChipController {
     this.emitOwn('chip:swap', { seatId: SOCKET_SEAT });
   }
 
-  /** Esc / 取消：未确认步骤回到上一个稳定状态（tray 或 seated）。 */
+  /** Esc / 取消：inspect 收起；clamped/aligning/异常态取消回托盘并清空芯座。 */
   private cancel(): void {
     if (!this.held) return;
     const from = this.held.phase;
@@ -412,16 +443,18 @@ export class ChipController {
       this.closeInspect();
       return;
     }
-    this.emitOwn('chip:cancel', { seatId: SOCKET_SEAT, fromPhase: from });
-    this.broadcast('tray');
     const chip = this.tray.find((t) => t.spec.id === this.held!.spec.id);
-    if (chip) {
-      chip.group.position.copy(chip.home);
-      chip.group.rotation.set(0, 0, 0);
-      chip.group.scale.setScalar(1);
-    }
+    if (chip) this.resetChipHome(chip);
+    upsertChipState(SOCKET_SEAT, {
+      phase: 'tray',
+      state: 'empty',
+      chipId: null,
+      rotationDeg: 0,
+    });
+    this.emitOwn('chip:cancel', { seatId: SOCKET_SEAT, fromPhase: from });
     this.held = null;
     this.rig.returnSeat();
+    this.broadcast('tray');
   }
 
   private socketPos(): THREE.Vector3 {
@@ -481,30 +514,36 @@ export class ChipController {
 
   /** 拖拽旋转 / 滚轮缩放（查看 / 对准阶段）。 */
   attachPointer(dom: HTMLElement): void {
-    dom.addEventListener('pointerdown', (ev) => {
-      if (!this.held) return;
-      this.drag = { mode: 'rotate', lastX: ev.clientX, lastY: ev.clientY };
-    });
-    dom.addEventListener('pointermove', (ev) => {
-      if (!this.held || this.drag.mode !== 'rotate') return;
-      const dx = ev.clientX - this.drag.lastX;
-      const dy = ev.clientY - this.drag.lastY;
-      this.drag.lastX = ev.clientX;
-      this.drag.lastY = ev.clientY;
-      if (this.held.phase === 'inspect' || this.held.phase === 'aligning') {
-        this.rotationDeg += dx * 0.6;
-        this.held.group.rotation.y = THREE.MathUtils.degToRad(this.rotationDeg);
-        if (this.held.phase === 'aligning') {
-          this.emitOwn('chip:align', { seatId: SOCKET_SEAT, rotationDeg: this.rotationDeg });
-        }
-      }
-    });
-    dom.addEventListener('wheel', (ev) => {
-      if (!this.held || this.held.phase !== 'inspect') return;
-      this.zoom = THREE.MathUtils.clamp(this.zoom + (ev.deltaY > 0 ? -0.1 : 0.1), 0.8, 2.2);
-      this.held.group.scale.setScalar(1.6 * this.zoom);
-    }, { passive: true });
+    this.pointerDom = dom;
+    dom.addEventListener('pointerdown', this.handlePointerDown);
+    dom.addEventListener('pointermove', this.handlePointerMove);
+    dom.addEventListener('wheel', this.handleWheel, { passive: true });
   }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (!this.held) return;
+    this.drag = { mode: 'rotate', lastX: ev.clientX, lastY: ev.clientY };
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    if (!this.held || this.drag.mode !== 'rotate') return;
+    const dx = ev.clientX - this.drag.lastX;
+    this.drag.lastX = ev.clientX;
+    this.drag.lastY = ev.clientY;
+    if (this.held.phase === 'inspect' || this.held.phase === 'aligning') {
+      this.rotationDeg += dx * 0.6;
+      this.held.group.rotation.y = THREE.MathUtils.degToRad(this.rotationDeg);
+      if (this.held.phase === 'aligning') {
+        this.emitOwn('chip:align', { seatId: SOCKET_SEAT, rotationDeg: this.rotationDeg });
+      }
+    }
+  };
+
+  private handleWheel = (ev: WheelEvent): void => {
+    if (!this.held || this.held.phase !== 'inspect') return;
+    this.zoom = THREE.MathUtils.clamp(this.zoom + (ev.deltaY > 0 ? -0.1 : 0.1), 0.8, 2.2);
+    this.held.group.scale.setScalar(1.6 * this.zoom);
+  };
 
   /** 验收 / 截图调试钩子：直接进入指定阶段（inspect / clamp）。 */
   async debugAction(action: 'inspect' | 'clamp'): Promise<void> {
@@ -516,6 +555,14 @@ export class ChipController {
 
   dispose(): void {
     this.disposed = true;
+    this.busUnsubs.forEach((off) => off());
+    this.busUnsubs = [];
     window.removeEventListener('keydown', this.handleKey);
+    if (this.pointerDom) {
+      this.pointerDom.removeEventListener('pointerdown', this.handlePointerDown);
+      this.pointerDom.removeEventListener('pointermove', this.handlePointerMove);
+      this.pointerDom.removeEventListener('wheel', this.handleWheel);
+      this.pointerDom = null;
+    }
   }
 }

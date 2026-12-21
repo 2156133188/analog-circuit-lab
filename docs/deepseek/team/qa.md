@@ -1,6 +1,6 @@
 # Lane 7 · QA 验收报告（qa.md）
 
-> 角色：独立验收 / RSI（不代表开发方立场）。更新时间：2026-12-22 Wave 4 收口。
+> 角色：独立验收 / RSI（不代表开发方立场）。更新时间：2026-12-22 Wave 5 收口（云端 E2E result.json 待回传）。
 > 验收总口径：**真实大学实验课课前云端预习模拟**——学生能独立照标准流程完成、操作与线下实验室一致；原理/接线/仪器设置/读数判断/故障处理正确；每步可发现、有反馈、可恢复。不是游戏化通关。
 > 资源边界：本地 Windows 只写文档/脚本；禁用 Blender、Playwright/Edge/Chrome、E2E、截图、npm/tsc/vite/build/dev/preview；重验证在云主机由 MainAgent 打包执行。未在云端真实跑过的结论一律标「待云端验证」，不编造通过。
 
@@ -14,13 +14,22 @@
    - `CLOUD_VERIFY.md` 校正：云端通过/失败项、15 条 tsc 错误清单、v0.5 探针契约与 Playwright 1.66/chromium 准备、修复后重跑清单（§4.8）。
    - ISSUES 新增 L7-028…032；更新 L7-019 与相关条目云端证据；L7-031 favicon 404 已修待复验；RSI 四件套同步。
    - T4-3b 复核修正：clamp() 直达 aligning（CHIP-03 不再点「对准芯座」）；拔出后为 tray 态（无「从托盘取芯片」按钮，仅 empty 态有）；「更换芯片」仅 seated 态；loose 态只有重新压紧/拔出芯片。
-5. 本轮**本地未复跑**任何构建/浏览器；云端结论以 `cloud-runs/2026-12-22/` 真实日志为准。
+5. **Wave 5（本轮）**：独立质量审计 + ISSUES 归集 + layout 断言补强。
+   - runner/源码一致性复核：探针 `__lab.chip`；SceneApp 转发 `setRotationDeg(deg)` 已落地；状态机按钮以 PHASE_ACTIONS 为准；严格按钮找不到即 fail。
+   - 静态审计：Worker 降级链路、favicon、ERR_ABORTED 归类；runner 已把 pageErrors/requestFailed/badResponses 并入 verdict（L7-036）。
+   - 新增 `layoutCheck`（区域不重叠/视口内/底色 alpha+blur/WCAG≥4.5/按钮不换行不溢出），入 `result.json.layout`；smoke 五课 + 1366×768 补测 + chipFlow 开始前各一次；失败截图 `layout-<label>-<vw>x<vh>.png`。
+   - 补强测试：`tests/sim/uce.test.ts`（02 B/C/E VCE/VBE）、`tests/ui/report-map.test.ts`（报告字段映射全覆盖/无碰撞）。
+   - ISSUES 归集 L7-033/034/035、T5-SIM-01、T5-SOP-01…10、L7-036/037；RSI 四件套与 CLOUD_VERIFY 同步；新增 `E2E_RESULT_RUBRIC.md` 判读对照表。
+   - 第二批归集（Lane 3 T5-5/T5-9 + Lane 2 T5-4b）：T5-APP-01…09 已修待云验（并发重入/孤儿/取消持久化/监听退订/故障码/机位包围盒/曝光/资源并行）；T5-APP-10 观察、T5-APP-11 待产品确认、T5-SIM-04 08 积分微分口径对齐中、T5-SIM-05 类型 transient 待 tsc 0 错确认。
+   - 第三批归集（Lane 4 T5-UI，本地 ui 46/46 pass、全仓 tsc exit 0，待云端 build 复验）：T5-UI-01/02/03/04/05/06/07 已修待云验（CMRR 分档、增益/阻抗判据、二极管 band、08 调零 <0.05V 与选学、09 反馈回填、数值解析归一、report-reader 类型错误关闭 T5-SIM-05）；T5-UI-08/09/10/11 待 Lane 2 回填/实物/云端截图走查；T5-SOP-04 静态谓词待 Lane 3 暴露 ctx 字段后挂接。
+6. 本轮**本地未复跑**任何构建/浏览器；云端结论以 `cloud-runs/2026-12-22/` 真实日志为准。
 
 ## 2. 产出文件（绝对路径）
 
 ### QA 问题单与云端验证包
-- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\ISSUES.md`（32 条）
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\ISSUES.md`（71 条）
 - `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\CLOUD_VERIFY.md`（云端执行总说明 + Wave 4 实跑结果 + 重跑清单）
+- `G:\C-Migrate\Documents\ChatGPT\建模\tmp\github-analog-circuit-lab\docs\deepseek\qa\E2E_RESULT_RUBRIC.md`（result.json 判读对照表：smoke/chipFlow/uce/采集项/readyMs 口径）
 - 归档走查证据：`docs/deepseek/qa/walkthrough/`；归档基线：`docs/deepseek/qa/baseline/`
 
 ### 测试工程（云端可执行）
@@ -35,17 +44,22 @@
 ### Wave 1 基线脚本（保留，云端可复跑）
 - `tools/qa/check-resources.mjs`、`check-old-untouched.mjs`、`probe-lab-next.mjs`、`perf-baseline.mjs`、`run-baseline.ps1`、`e2e-driver/walkthrough.mjs`、`e2e-driver/probe.mjs`
 
-## 3. 问题单统计（Wave 4 收口，共 32 条）
+## 3. 问题单统计（Wave 5 收口，共 71 条）
 
 | 级别 | 数量 | 状态 | ID |
 |---|---|---|---|
 | P0 | 2 | open | L7-001、L7-002 |
-| P1 open（旧版基线待复验） | 7 | open | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011 |
-| P1 修复中（待云端复验） | 9 | fixing | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032 |
-| P1 已修（待云端复验） | 2 | fixed-pending-cloud | L7-030、L7-031 |
+| P0 修复中 | 1 | fixing | L7-033 |
+| P0 已修（待云端复验） | 1 | fixed-pending-cloud | T5-APP-01 |
+| P1 open（旧版基线待复验） | 8 | open | L7-005、L7-006、L7-007、L7-008、L7-009、L7-010、L7-011、T5-SIM-04 |
+| P1 修复中（待云端复验） | 14 | fixing | L7-019、L7-020、L7-021、L7-022、L7-023、L7-027、L7-028、L7-029、L7-032、L7-034、L7-035、T5-SOP-03、T5-SOP-05、T5-SOP-07 |
+| P1 已修（待云端复验） | 14 | fixed-pending-cloud | L7-030、L7-031、T5-SIM-01、L7-036、T5-APP-02、03、04、05、07、08、T5-UI-01、02、04、07 |
 | P1 待云端复验 | 1 | pending-cloud | L7-024 |
-| P2 open（旧版基线/知悉） | 5 | open | L7-012、L7-013、L7-014、L7-015、L7-025 |
+| P2 open（旧版基线/知悉/待回填） | 11 | open | L7-012、L7-013、L7-014、L7-015、L7-025、L7-037、T5-APP-11、T5-UI-08、09、11、T5-SOP-04 |
+| P2 修复中（待云端复验） | 6 | fixing | T5-SOP-01、02、06、08、09、10 |
+| P2 已修（待云端复验） | 5 | fixed-pending-cloud | T5-APP-06、T5-APP-09、T5-UI-03、05、06 |
 | P2 待云端复验 | 2 | pending-cloud | L7-017、L7-026 |
+| P3 open（观察项） | 2 | open | T5-APP-10、T5-UI-10 |
 | verified | 4 | 已复核关闭 | L7-003、L7-004、L7-016、L7-018 |
 
 ### verified 结论（Wave 2，归档）
@@ -54,7 +68,9 @@
 - **L7-016**：`lab.glb`（29,928,404 B，与源文件字节一致）+ `anchors.json`（13 锚点）落盘核验通过。
 - **L7-018**：原 TS2554 构造签名问题已修复；当前 build 阻断见 L7-019。
 
-## 4. Wave 4 云端实跑结果（2026-12-22，clone `deepseek/lab-rewrite@cacd74c`）
+## 4. Wave 4 云端复验结果（2026-12-22；Wave 5 口径）
+
+> Wave 4 复验口径（Chief 回传）：`check` exit 0；sim **49/49**；props **missing=0 / extra=0**；ui **42/42**；`build` **exit 0（tsc 0 错）**。E2E preview 仍在云端后台跑，result.json 待回传；下列 L7-019/028/032 已随复验收口，L7-029/030/031 待 E2E 判定。
 
 ### 通过
 | 项 | 云端结果 | 备注 |
@@ -133,19 +149,21 @@ node apps/lab-next/tests/e2e/run-e2e.mjs --server preview
 
 ## 7. 阻塞与未完成项
 
-1. **D1/L7-019**：build exit 2，tsc 15 错误，dist 未产出，云端打包与真机走查受阻（修复中）。
-2. **D4/L7-022 + L7-029**：芯片控制器未取得、chipFlow 停在加载，查看/夹持/入座/拔出不可达，L7-001 无法复验关闭；ready 过早、读数钩子未暴露（v0.5 探针/钩子已交付，待云端复验）。
-3. **L7-028**：ui 01 键映射与草稿反向映射两例 fail，阻断 ui 全绿（Lane 4 修）。
-4. **D2/L7-020**：Worker 模块加载/同步回退待 build 与 E2E 复验（sim 内核 49/49 已通过）。
+1. **L7-033（P0）**：HUD 叠层重叠、面板无底色、按钮换行；Lane 4 T5-8 重做深色玻璃面板/排版/2×2 按钮，Lane 3 T5-9 改挂载布局与读数卡对齐；Lane 7 T5-10 layout 断言已入 runner，待云端 E2E layout 全过。
+2. **L7-034（P1）**：机位/曝光已由 T5-APP-07/08 修（Box3 setOverview + setViewOffset；曝光/hemi/key/fill），待云端复验；L7-035（P1）lab.glb 包体/首帧待 Lane 5 T5-2 跟踪。
+3. **T5-APP-01…09**：Lane 3 芯片并发/孤儿/取消持久化/监听退订/故障码/机位曝光/资源并行已修，全部 fixed-pending-cloud，待云端 E2E + build 复验。**T5-UI-01…07**：Lane 4 数值判据/区间/解析/类型错误已修（本地 ui 46/46、tsc exit 0），待云端 build + ui 复验；T5-SIM-05 由 T5-UI-07 关闭。
+3b. **T5-UI-08/09/11、T5-SOP-04**：02 四档黄金待 Lane 2 回填；09 静态六格待 B2 实物；02–09 报告框位对位待云端 E2E 截图走查；静态/接线谓词待 Lane 3 在 ctx 暴露 `afg.output/leads/psu.enabled/trainer.switches/chip.phase` 后 Lane 4 挂接。
+4. **D4/L7-029**：chipFlow 待云端 E2E 真实断言；v0.5 探针 chip/hudReadings/simOutput 与 SceneApp.setRotationDeg 转发钩子已落地，待 result.json 复验通过后关闭 L7-001。
+5. **D2/L7-020**：Worker 模块加载/同步回退待 E2E 复验（sim 内核 49/49 已通过）。
 5. **D9/L7-024**：旧数电板书待 Lane 5 Blender 放行后重渲替换；新工程成片已为模电主题。
 6. **待联调/待真机**：芯片电气后果是否反映到仪表读数、真实芯片 GLB 丝印/缺口/1 脚圆点可读性、帧率手感、01/05/08/09 逐课板书截图，需云端 E2E 或有头会话复核。
-7. **口径待对齐**：L7-002 台面状态持久化覆盖范围；props extra-in-sim 节点与 components 缺口是否给白名单（L7-032）。
+7. **口径待对齐**：L7-002 台面状态持久化覆盖范围；T5-SOP-01…10 数值判据/谓词/黄金文案/局限披露随 Lane 4/Lane 2 落地后云端复核。
 
 ## 8. 跨 lane 需求（请 Chief 协调）
 
-- **Lane 3 app**：修 L7-019 SceneApp GLTF 类型；L7-020 模块 Worker/同步回退；L7-021 解码器/容错；L7-022 装配编排；L7-023 提示条状态机与入口；**L7-029 ready 在加载完成后置 true、`__lab` 暴露 hudReadings/simOutput/chip 探针（seatId/chipId/phase/state/rotationDeg/held）与 `app.setRotationDeg` 钩子、chipStatus**；L7-031 favicon 404 已修待复验。
-- **Lane 2 sim**：清 kernel/network/solve 14 个严格类型（L7-019）；props 节点口径/白名单（L7-032）；跟踪 L7-025 极限环≈648Hz 模型局限；落 02 UCE 断言（L7-027）。
-- **Lane 4 ui**：修 L7-028 01 键映射与草稿反向映射；02 口径同步到引导/记录表（L7-027）；09 报告页频点/数值真机复核；记录表单一实现与持久化键核对（L7-007）。
+- **Lane 3 app**：**T5-9 改挂载布局、读数卡与面板同宽对齐（L7-033）**；初始机位/曝光完整工位入画、setViewOffset/lookAt、查过曝（L7-034）；L7-020 模块 Worker/同步回退；L7-021 解码器/容错；L7-022 装配编排；**L7-029 ready 在加载完成后置 true、`__lab` 探针与 `app.setRotationDeg` 钩子、chipStatus**；L7-031 favicon 404 已修待复验。
+- **Lane 2 sim**：props 节点口径/白名单（L7-032 已收口待云验）；跟踪 L7-025 极限环≈648Hz 模型局限；落 02 UCE 断言（L7-027）；T5-SIM-01 无表笔照常求解待云验；承接 T5-SOP-03/04/05/06/08/09/10 数值判据与谓词校验。
+- **Lane 4 ui**：**T5-8 重做 `.lab-ui-root` 深色玻璃面板/排版/2×2 按钮（L7-033）**；02 口径同步到引导/记录表（L7-027）；承接 T5-SOP-01/02/07/08/09 黄金文案与局限披露；09 报告页频点/数值真机复核；记录表单一实现与持久化键核对（L7-007）。
 - **Lane 1 sop**：矩阵 §5.1 芯片 C1–C8、§6.1 09 口径已与 qa e2e 规格映射；02 UCE 判据订正后同步 e2e。
 - **Lane 5 scene**：放行后重渲 L7-024 数电板书；评估 29.9MB GLB 压缩/预取（L7-026）；补逐课板书截图。
 - **Lane 6 props**：props.json `kits[].components` 补齐（L7-032）；trainer/afg GLB 压缩格式与可加载性核对（L7-021）；09 并入件端口 ID 对齐（L7-009）。

@@ -48,6 +48,7 @@ const result = {
   smoke: [],
   uceCheck: null,
   chipFlow: [],
+  layout: [],
   console: [],
   pageErrors: [],
   requestFailed: [],
@@ -178,6 +179,154 @@ async function shot(name) {
   await page.screenshot({ path: path.join(shotDir, name), fullPage: false });
 }
 
+// ---- 布局/可读性断言（T5-10）----
+// 稳定选择器（Lane 3 挂载 / Lane 4 面板）：
+//   topbar   [data-hud-region="topbar"]（#shell-topbar）
+//   guide    [data-hud-region="guide"]（#shell-timeline 内 .lab-ui-root）
+//   chip     [data-hud-region="chip"]（#shell-hint 内 .lab-ui-root）
+//   readouts #hud-readouts / [data-hud-region="readouts"]
+//   status   [data-hud-region="status"]（#shell-status，display:none 时跳过重叠）
+async function layoutCheck(label, vw, vh) {
+  const detail = await page.evaluate(({ vw, vh }) => {
+    const out = { ok: true, failures: [], regions: {}, viewport: { vw, vh } };
+    const sel = {
+      topbar: '[data-hud-region="topbar"], #shell-topbar',
+      guide: '[data-hud-region="guide"], #shell-timeline',
+      chip: '[data-hud-region="chip"], #shell-hint',
+      readouts: '#hud-readouts, [data-hud-region="readouts"]',
+      status: '[data-hud-region="status"], #shell-status',
+    };
+    const parseBg = (bg) => {
+      const m = /rgba?\(([^)]+)\)/.exec(bg ?? '');
+      if (!m) return null;
+      const p = m[1].split(',').map((s) => parseFloat(s.trim()));
+      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    };
+    const R = {};
+    for (const [k, s] of Object.entries(sel)) {
+      const el = document.querySelector(s);
+      const panel = el?.querySelector?.('.lab-ui-root') ?? el ?? null;
+      const cs = panel ? getComputedStyle(panel) : null;
+      const r = el ? el.getBoundingClientRect() : null;
+      const hidden = !el || cs.display === 'none' || !r || r.width === 0 || r.height === 0;
+      R[k] = {
+        el, panel, r, hidden,
+        bg: panel ? parseBg(cs.backgroundColor) : null,
+        backdrop: panel ? cs.backdropFilter : null,
+      };
+      out.regions[k] = r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null;
+    }
+    const fail = (check, detail) => { out.ok = false; out.failures.push({ check, detail }); };
+
+    // 2) 视口内 + guide/chip 最小尺寸
+    for (const k of ['topbar', 'guide', 'chip', 'readouts']) {
+      const reg = R[k];
+      if (!reg.r) { fail('viewport', `区域 ${k} 缺失`); continue; }
+      const r = reg.r;
+      if (r.x < 0 || r.y < 0 || r.right > vw + 1 || r.bottom > vh + 1) {
+        fail('viewport', `区域 ${k} 越界：x=${r.x} y=${r.y} right=${r.right} bottom=${r.bottom}（vw=${vw} vh=${vh}）`);
+      }
+    }
+    for (const k of ['guide', 'chip']) {
+      const reg = R[k];
+      if (!reg.r) continue;
+      if (reg.r.height < 120) fail('size', `${k} 高度 ${reg.r.height}px < 120`);
+      if (reg.r.width < 260) fail('size', `${k} 宽度 ${reg.r.width}px < 260`);
+    }
+
+    // 1) 两两不重叠（相交面积 > 4px² 即 fail）
+    const overlapArea = (a, b) => {
+      if (!a || !b) return 0;
+      const x = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+      const y = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      return x * y;
+    };
+    const pairs = [
+      ['topbar', 'guide'], ['topbar', 'readouts'], ['guide', 'chip'], ['guide', 'readouts'],
+      ['chip', 'readouts'], ['status', 'guide'], ['status', 'chip'], ['status', 'readouts'],
+    ];
+    for (const [a, b] of pairs) {
+      if (R[a].hidden || R[b].hidden) continue;
+      const area = overlapArea(R[a].r, R[b].r);
+      if (area > 4) fail('overlap', `${a}×${b} 相交面积 ${Math.round(area)}px² > 4`);
+    }
+    // topbar×chip：chip 顶部必须在 topbar 底部之下（允许不相交）
+    if (!R.topbar.hidden && !R.chip.hidden) {
+      if (R.chip.r.top < R.topbar.r.bottom - 1) {
+        fail('overlap', `chip 顶部 y=${R.chip.r.top} 未在 topbar 底部 y=${R.topbar.r.bottom} 之下`);
+      }
+    }
+
+    // 3) 底色 alpha / backdrop blur / WCAG 对比度（面板底色叠加到近黑 #0a0f16）
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const lum = (bg) => {
+      const base = { r: 10, g: 15, b: 22 };
+      const r = bg.a * bg.r + (1 - bg.a) * base.r;
+      const g = bg.a * bg.g + (1 - bg.a) * base.g;
+      const b = bg.a * bg.b + (1 - bg.a) * base.b;
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const contrast = (fg, bg) => {
+      const hi = Math.max(lum(bg), lum(fg)), lo = Math.min(lum(bg), lum(fg));
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const panelCheck = (key, fgSelectors) => {
+      const reg = R[key];
+      if (!reg.el || !reg.panel) { fail('panel', `${key} 面板根缺失`); return; }
+      if (!reg.bg || reg.bg.a < 0.85) {
+        fail('panel', `${key} 底色 alpha=${reg.bg ? reg.bg.a : '无'} < 0.85（${getComputedStyle(reg.panel).backgroundColor}）`);
+      }
+      if (!/blur/i.test(reg.backdrop ?? '')) fail('panel', `${key} backdropFilter 未含 blur：${reg.backdrop ?? '无'}`);
+      for (const sel of fgSelectors) {
+        const el = reg.panel.querySelector(sel);
+        if (!el) { fail('contrast', `${key} 内 ${sel} 缺失`); continue; }
+        const color = getComputedStyle(el).color;
+        const fg = parseBg(color);
+        if (!fg) { fail('contrast', `${key} ${sel} 颜色无法解析：${color}`); continue; }
+        const cr = contrast(fg, reg.bg);
+        const text = (el.textContent ?? '').trim().slice(0, 24);
+        if (cr < 4.5) fail('contrast', `${key} ${sel} 对比度 ${cr.toFixed(2)} < 4.5（color=${color} text="${text}"）`);
+      }
+    };
+    panelCheck('guide', ['.guide-step__title', '.guide-step__why', '.guide-step__observe']);
+    panelCheck('chip', ['.chip-hint__feedback']);
+
+    // 4) 按钮不换行/不溢出/不重叠；chip 按钮文字完整在 rect 内；#shell-hint 不横向溢出
+    const btnCheck = (key) => {
+      const reg = R[key];
+      if (!reg.el) return;
+      const btns = [...(reg.panel ?? reg.el).querySelectorAll('button')];
+      for (const b of btns) {
+        const text = (b.textContent ?? '').trim();
+        if (b.scrollWidth > b.clientWidth + 1) fail('button', `${key} 按钮「${text}」横向溢出 scrollWidth=${b.scrollWidth} clientWidth=${b.clientWidth}`);
+        if (b.scrollHeight > b.clientHeight + 2) fail('button', `${key} 按钮「${text}」纵向溢出 scrollHeight=${b.scrollHeight} clientHeight=${b.clientHeight}`);
+        if (b.getBoundingClientRect().height < 32) fail('button', `${key} 按钮「${text}」高度 ${b.getBoundingClientRect().height}px < 32`);
+      }
+      for (let i = 0; i < btns.length; i += 1) {
+        for (let j = i + 1; j < btns.length; j += 1) {
+          const a = btns[i].getBoundingClientRect(), c = btns[j].getBoundingClientRect();
+          if (overlapArea(a, c) > 4) fail('button', `${key} 按钮「${(btns[i].textContent ?? '').trim()}」与「${(btns[j].textContent ?? '').trim()}」重叠`);
+        }
+      }
+    };
+    btnCheck('guide');
+    btnCheck('chip');
+    const hint = document.querySelector('#shell-hint');
+    if (hint && hint.scrollWidth > hint.clientWidth + 1) {
+      fail('button', `#shell-hint 横向溢出 scrollWidth=${hint.scrollWidth} clientWidth=${hint.clientWidth}`);
+    }
+    return out;
+  }, { vw, vh });
+
+  const entry = { label, viewport: { vw, vh }, ok: detail.ok, failures: detail.failures, regions: detail.regions };
+  if (!detail.ok) {
+    await shot(`layout-${label}-${vw}x${vh}.png`);
+    for (const f of detail.failures) recordFailure('layout', label, `${f.check}: ${f.detail}`, detail.regions);
+  }
+  result.layout.push(entry);
+  return entry;
+}
+
 // ---- 五课直达 smoke ----
 for (const id of COURSES) {
   const t0 = Date.now();
@@ -192,11 +341,23 @@ for (const id of COURSES) {
       recordFailure('smoke', `course-${id}`, '等待 ready/场景加载超时（可能停在 lab.glb 加载中）', ready);
     }
     result.smoke.push(state);
+    await layoutCheck(`course-${id}`, 1600, 1000);
     await shot(`course-${id}.png`);
   } catch (err) {
     result.smoke.push({ courseId: id, error: String(err), readyMs: Date.now() - t0 });
     recordFailure('smoke', `course-${id}`, '直达抛错', String(err));
   }
+}
+
+// 视口矩阵补充：1366×768 打开 ?lab=01 跑一次 layoutCheck（smoke 主体在 1600×1000）
+try {
+  await context.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`${BASE}/?lab=01`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await waitReady();
+  await layoutCheck('course-01-1366', 1366, 768);
+  await context.setViewportSize({ width: 1600, height: 1000 });
+} catch (err) {
+  recordFailure('layout', 'course-01-1366', '1366×768 布局检查抛错', String(err));
 }
 
 // ---- 02 静态工作点 UCE 真值判定（读数必须暴露，否则 fail） ----
@@ -410,6 +571,7 @@ try {
   await page.goto(`${BASE}/?lab=08`, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const ready08 = await waitReady();
   if (ready08.timedOut) recordFailure('chipFlow', 'course-08', '08 等待 ready/场景加载超时', ready08);
+  await layoutCheck('chipFlow-start', 1600, 1000);
 
   // CHIP-01 查看 · 抬起放大看丝印/缺口/1 脚圆点（tray → inspect）
   await chipStep('CHIP-01 查看丝印/缺口/1 脚圆点', 'chip-01-inspect.png',
@@ -513,19 +675,43 @@ try {
   recordFailure('chipFlow', '流程', '芯片流程整体抛错', String(err));
 }
 
+// ---- 全局采集项兜底计入失败：pageerror / 非导航取消 requestFailed / 4xx-5xx 响应 ----
+// 导航导致的 ERR_ABORTED 已归入 navigatedAborted，不计失败；其余 requestFailed 与 4xx/5xx 必须失败。
+for (const e of result.pageErrors) recordFailure('global', 'pageerror', e);
+for (const e of result.requestFailed) recordFailure('global', 'requestfailed', `${e.url} (${e.failure})`, e);
+for (const e of result.badResponses) recordFailure('global', 'badresponse', `${e.url} → ${e.status} (${e.type})`, e);
+
+const smokeFailed = result.smoke.filter((s) => s.readyTimedOut || s.error).length;
+const chipFailed = result.chipFlow.filter((c) => !c.ok).length;
+const layoutFailed = result.layout.filter((l) => !l.ok).length;
+result.summary = {
+  smokeTotal: result.smoke.length,
+  smokeFailed,
+  chipSteps: result.chipFlow.length,
+  chipFailed,
+  layoutTotal: result.layout.length,
+  layoutFailed,
+  uce: result.uceCheck?.verdict ?? 'error',
+  pageErrors: result.pageErrors.length,
+  requestFailed: result.requestFailed.length,
+  badResponses: result.badResponses.length,
+  failures: result.failures.length,
+};
+result.ok = result.summary.smokeFailed === 0
+  && result.summary.chipFailed === 0
+  && result.summary.layoutFailed === 0
+  && result.summary.uce === 'pass'
+  && result.summary.pageErrors === 0
+  && result.summary.requestFailed === 0
+  && result.summary.badResponses === 0;
+
 try { await browser.close(); } catch { /* 浏览器可能已崩溃 */ }
 try { if (devProc) devProc.kill('SIGTERM'); } catch { /* noop */ }
 
 result.finishedAt = new Date().toISOString();
 writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(result, null, 2));
 console.log(JSON.stringify({
-  smoke: result.smoke.length,
-  chipSteps: result.chipFlow.length,
-  chipFailed: result.chipFlow.filter((c) => !c.ok).length,
-  uce: result.uceCheck?.verdict,
-  pageErrors: result.pageErrors.length,
-  requestFailed: result.requestFailed.length,
-  badResponses: result.badResponses.length,
-  failures: result.failures.length,
+  ok: result.ok,
+  ...result.summary,
   outDir,
 }, null, 2));

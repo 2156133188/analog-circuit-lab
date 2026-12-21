@@ -94,12 +94,11 @@ export function solveCourse(input: BenchInput): SimOutput {
     scope: { ch1: emptyTrace(), ch2: emptyTrace() },
     warnings: [],
     chipStatus: net.chipStatus,
+    nodeVoltages: {},
   };
 
   const channels = ['ch1', 'ch2', 'meter'] as const;
   const ready = (k: string) => !!l[k + 'Tip'] && !!l[k + 'Gnd'];
-  const anyMeasured = !!(l.dmmRed && l.dmmBlack) || channels.some(ready);
-  if (!anyMeasured) return base;
 
   // 先归并故障（旧版：有 fault 直接返回，不求解）
   if (net.reading.fault) {

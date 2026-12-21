@@ -6,6 +6,12 @@
 
 ## 0. Wave 4 云端实跑结果（2026-12-22，真实日志摘录）
 
+> **Wave 5 复验口径更新（Chief 回传，2026-12-22）**：`check` exit 0；sim **49/49**；props **missing=0 / extra=0**；ui **42/42**；`build` **exit 0（tsc 0 错）**。E2E preview 云端后台跑，result.json 待回传；下文 Wave 4 表中 L7-019/028/032 已随复验收口，L7-029/030/031 待 E2E 判定。新增 layout 断言（L7-033 / T5-10）与判读口径见 `E2E_RESULT_RUBRIC.md`。
+>
+> **Wave 5b 归集**：T5-APP-01…09（Lane 3 并发重入/孤儿/取消持久化/监听退订/故障码/机位包围盒/曝光/资源并行）已修待云验；T5-APP-10 观察、T5-APP-11 待产品确认、T5-SIM-04 08 积分微分口径对齐中。
+>
+> **Wave 5c 归集（Lane 4 T5-UI，本地 ui 46/46 pass、全仓 tsc exit 0，待云端 build 复验）**：T5-UI-01 05 CMRR 分档（尾电阻 30–40 dB/恒流源 75–87 dB，Ad/Ac rel 0.15）；T5-UI-02 02 gain rel 0.15(20.45)、Ri 7.48kΩ/Ro 2.37kΩ rel 0.20、移除悬空 `in_` 键；T5-UI-03 01 二极管 band 0.4–0.9 V(黄金 0.652)；T5-UI-04 08 积分退回 text/方向门 >0.0005 Vpp、调零 <0.05 V(黄金 0.0111 仅 note)、微分选学不进必做表；T5-UI-05 09 反馈 Ui 0.500/Uo 2.745/Uf 0.499/RF+RP 6kΩ/AuF 5.49 rel 0.15、F 0.167 误差 <0.001、闭环 Uo 8.660 rel 0.15、648Hz 仅披露；T5-UI-06 parseNumeric 宽松归一；T5-UI-07 report-reader 索引签名错误已修，**关闭 T5-SIM-05**。待开放：T5-UI-08 02 四档黄金回填、T5-UI-09 09 静态六格待实物、T5-UI-10 调零键兜底观察、T5-UI-11 报告框位对位截图走查、T5-SOP-04 静态谓词待 Lane 3 暴露 ctx 字段。本地 `node_modules` 缺 typescript/vite/@types，无法本地跑 `tsc --noEmit`；本地类型验证以云端 `npm run build` exit 0 硬检为准。
+
 ### 通过
 | 项 | 云端结果 | 证据/备注 |
 |---|---|---|
@@ -226,16 +232,19 @@ ln -sf /usr/local/bin/chromium "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shel
 | 4 | `node apps/lab-next/tests/sim/build-validate.mjs && node apps/lab-next/tests/sim/dist/validate-props.mjs` | missing=0、extra-in-sim=0、无 `kits[].components` 缺口（除非 Lane 2 给白名单） | L7-009、L7-032 |
 | 5 | `node apps/lab-next/tests/ui/run-tests.mjs` | **42/42** | L7-028 |
 | 6 | `cd apps/lab-next && npm run build` | **exit 0**，tsc 0 错误，dist 产出 | L7-019 |
-| 7 | `node apps/lab-next/tests/e2e/run-e2e.mjs --server preview`（dist 已建） | smoke **5/5**；chipFlow **12/12** 断言通过；uce **pass**；badResponses=0；404=0；pageErrors=0；导航 ERR_ABORTED 除外 | L7-029、L7-031、L7-017、L7-026 |
+| 7 | `node apps/lab-next/tests/e2e/run-e2e.mjs --server preview`（dist 已建） | smoke **5/5**；chipFlow **12/12** 断言通过；uce **pass**；**layout 全过**（区域不重叠/视口内/底色+blur/WCAG≥4.5/按钮不换行不溢出；1600×1000 + 1366×768）；badResponses=0；404=0；pageErrors=0；导航 ERR_ABORTED 除外 | L7-029、L7-031、L7-017、L7-026、L7-033 |
 
 ## 5. 输出 / 日志 / 截图回传清单
 
 目录：`docs/deepseek/qa/cloud-runs/<YYYY-MM-DD>/`（`<YYYY-MM-DD>` 取云端执行日，或环境变量 `RUN_DATE`）。
 
+> 可读范围说明：Wave 4 日志在云主机（vm 环境）`/home/user/cloud-ci/repo/docs/deepseek/qa/cloud-runs/2026-12-22/`；本地 Windows 工作树 `docs/deepseek/qa/cloud-runs/` 当前不存在，**本地不可读**，需 Chief 在 vm 侧读取后转发；未在云端实跑的项一律标待云端验证。
+
 | 文件 | 内容 |
 |---|---|
-| `result.json` | smoke 列表、chipFlow 每步阶段/状态/旋转角/chipStatus/断言结果、uceCheck（读数+VCE/VBE+verdict）、console/pageErrors/requestFailed/badResponses/navigatedAborted、就绪耗时、`failures` 汇总 |
+| `result.json` | smoke 列表、chipFlow 每步阶段/状态/旋转角/chipStatus/断言结果、uceCheck（读数+VCE/VBE+verdict）、`layout` 每轮区域/断言明细、console/pageErrors/requestFailed/badResponses/navigatedAborted、就绪耗时、`failures` 汇总、`summary`/`ok` 闸门 |
 | `shots/course-<id>.png` | 五课直达截图（01/02/05/08/09） |
+| `shots/layout-<label>-<vw>x<vh>.png` | layout 断言失败截图（smoke 五课 + 1366×768 补测 + chipFlow 开始前） |
 | `shots/course-02-uce.png` | 02 工作点读数截图 |
 | `shots/chip-01…12-*.png` | 芯片流程各阶段截图 |
 | `server.log` | dev/preview 服务端输出 |

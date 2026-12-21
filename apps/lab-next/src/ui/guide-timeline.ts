@@ -16,7 +16,7 @@ export interface GuideTimelineHandle {
 
 /** 引导时间线：步骤列表、当前步高亮、why/observe 展示、点击定位。 */
 export function mountGuideTimeline(container: HTMLElement, props: GuideTimelineProps): GuideTimelineHandle {
-  const root = el('div', { className: 'lab-ui-root' });
+  const root = el('div', { className: 'lab-ui-root', dataset: { hudRegion: 'guide' } });
   const done = new Set(props.doneIds ?? []);
   let activeId = props.activeStepId ?? props.course.guide[0]?.id;
 

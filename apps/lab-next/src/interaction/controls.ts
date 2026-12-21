@@ -101,4 +101,10 @@ export class ControlsController {
   private handleUp = (): void => {
     this.drag = null;
   };
+
+  dispose(): void {
+    this.dom.removeEventListener('pointermove', this.handleMove);
+    this.dom.removeEventListener('pointerup', this.handleUp);
+    this.drag = null;
+  }
 }

@@ -13,11 +13,11 @@ const TUNE_ROWS = [800, 900, 950, 1000, 1050, 1100, 1200, 1300];
  * 原始阻容 f0≈994.7 Hz；并入 100k（R1/R2）→1071.3 Hz（↑）；并入 0.01µF（C1/C2）→703.4 Hz（↓）。
  */
 const LOOP_ROWS = [
-  { id: 'orig', label: '原始阻容', freq: 994.7, freqRel: 0.035, trend: '标称 R=16kΩ、C=10nF；f0=1/(2πRC)≈994.7 Hz（±35 Hz）' },
-  { id: 'r1', label: 'R₁ 并入 100kΩ', freq: 1071.3, freqRel: 0.05, trend: '并 R → 等效 R↓ → 振荡频率升高（解析 ≈1071.3 Hz）' },
-  { id: 'r2', label: 'R₂ 并入 100kΩ', freq: 1071.3, freqRel: 0.05, trend: '并 R → 等效 R↓ → 振荡频率升高（解析 ≈1071.3 Hz）' },
-  { id: 'c1', label: 'C₁ 并入 0.01µF', freq: 703.4, freqRel: 0.05, trend: '并 C → 等效 C↑ → 振荡频率降低（解析 ≈703.4 Hz）' },
-  { id: 'c2', label: 'C₂ 并入 0.01µF', freq: 703.4, freqRel: 0.05, trend: '并 C → 等效 C↑ → 振荡频率降低（解析 ≈703.4 Hz）' },
+  { id: 'orig', label: '原始阻容', freq: 994.7, freqRel: 0.035, vppRef: 8.660, vppRel: 0.15, trend: '标称 R=16kΩ、C=10nF；f0=1/(2πRC)≈994.7 Hz（±35 Hz）；模型参考闭环 Uo≈8.660 Vpp' },
+  { id: 'r1', label: 'R₁ 并入 100kΩ', freq: 1071.3, freqRel: 0.05, vppRef: null, trend: '并 R → 等效 R↓ → 振荡频率升高（解析 ≈1071.3 Hz）' },
+  { id: 'r2', label: 'R₂ 并入 100kΩ', freq: 1071.3, freqRel: 0.05, vppRef: null, trend: '并 R → 等效 R↓ → 振荡频率升高（解析 ≈1071.3 Hz）' },
+  { id: 'c1', label: 'C₁ 并入 0.01µF', freq: 703.4, freqRel: 0.05, vppRef: null, trend: '并 C → 等效 C↑ → 振荡频率降低（解析 ≈703.4 Hz）' },
+  { id: 'c2', label: 'C₂ 并入 0.01µF', freq: 703.4, freqRel: 0.05, vppRef: null, trend: '并 C → 等效 C↑ → 振荡频率降低（解析 ≈703.4 Hz）' },
 ];
 
 const guide: GuideStep[] = [
@@ -56,7 +56,7 @@ const guide: GuideStep[] = [
     title: '断电接通 A–B，通电起振并调 RP 稳幅',
     instruction: '断电；跳线 A/0V → KIT.B 接通反馈环；信号源不接放大输入，通电。CH1 测 KIT.Uo，观察是否起振；调稳幅电位器 RP 使输出稳定、不削顶，记录输出幅值（Vpp 与峰值 Vpp/2）、振荡频率与波形状态。',
     why: '闭环后选频网络选频、放大级提供增益，满足幅值/相位条件即自激；RP 改变增益，过深削波、过浅停振。',
-    observe: '出现稳定正弦波、oscillating=true；标称参数下频率 ≈994.7 Hz（±35 Hz）；波形正弦、无明显削顶。旧内核 733.2 等频率为检测口径缺陷值，已作废，不作合格判据。',
+    observe: '出现稳定正弦波、oscillating=true；标称参数下频率 ≈994.7 Hz（±35 Hz）；波形正弦、无明显削顶。旧内核 733.2 等频率为检测口径缺陷值，已作废，不作合格判据。模型局限（L7-025）：简化 BJT 模型全闭环极限环收敛在 ≈648 Hz，对外报值以 Wien 标称 994.7 Hz 为准；极限环现象仅作已知局限披露，待 rbe/密勒/级间相移模型迭代复测。',
     target: { kind: 'switch', id: 'trainer.LOOP' },
     done: (ctx) => LOOP_ROWS.slice(0, 1).every((r) => [`lp_freq_${r.id}`, `lp_vpp_${r.id}`].every((k) => reportFilled(ctx, k))),
   },
@@ -141,7 +141,9 @@ const spec: CourseSpec = {
           cells: [
             fixed(r.label),
             num(`lp_freq_${r.id}`, r.freq, r.freqRel, 'Hz', r.trend),
-            text(`lp_vpp_${r.id}`),
+            r.vppRef === null
+              ? text(`lp_vpp_${r.id}`)
+              : num(`lp_vpp_${r.id}`, r.vppRef, r.vppRel, 'Vpp', r.trend),
             fixed(r.trend),
           ],
         })),
@@ -155,12 +157,12 @@ const spec: CourseSpec = {
             id: 'row-feedback',
             label: '闭环反馈',
             cells: [
-              text('fb_ui'),
-              text('fb_uo'),
-              text('fb_uf'),
-              text('fb_rfp'),
-              text('fb_auf'),
-              text('fb_f'),
+              num('fb_ui', 0.500, 0.15, 'Vpp', 'SOP 09 §5.1 模型参考 Ui=0.500 Vpp；反馈支路节点与幅值待 Lane 2 实物复核'),
+              num('fb_uo', 2.745, 0.15, 'Vpp', 'SOP 09 §5.1 模型参考 Uo=2.745 Vpp'),
+              num('fb_uf', 0.499, 0.15, 'Vpp', 'SOP 09 §5.1 模型参考 Uf=0.499 Vpp'),
+              num('fb_rfp', 6000, 0.15, 'Ω', '模型口径 RF+RP≈6 kΩ（RF=1 kΩ、RP=5 kΩ）'),
+              num('fb_auf', 5.49, 0.15, '', '模型参考 AuF=Uo/Ui≈5.49；AuF·F≈0.92，与 1 同量级'),
+              num('fb_f', 0.167, 0, '', '模型参考 F=Uf/Uo≈0.167（理论 RE1/(RE1+RF+RP)）；绝对误差 <0.001', { abs: 0.001 }),
             ],
           },
         ],

@@ -198,3 +198,57 @@ P0×4（L7-001/002/003/004）、P1×7（L7-005…011）、P2×4（L7-012…015�
 
 ### 边界
 - 本地未跑浏览器/构建/dev；未碰 main/旧目录；未 git；未派生子代理。runner 的通过结论待云端重跑；SceneApp 转发钩子落地前，反插/偏位用例会在「钩子缺失」处记 fail。
+
+---
+
+## Round 5 · 独立质量审计 + ISSUES 归集 + layout 断言（T5-7 / T5-10，2026-12-22）
+
+### 复核发现（对照最新源码，re-grounding 后落盘）
+1. runner/源码一致性：探针读 `__lab.chip`；SceneApp 公有转发 `setRotationDeg(deg)`（SceneApp.ts:313–315）已落地并 `publishProbe`；`chip.snapshot()` 已填 `hasController:true`；lab.glb 加载失败 catch 已记入 `failedAssets`（194 行）。早前候选的「snapshot 缺字段 / glb 失败未记遥测 / anyMeasured 提前返回丢键」经读码核实为已处理或非缺陷，未入 ISSUES。
+2. 状态机按钮以 `chip-hint.ts` PHASE_ACTIONS 为准：clamp() 直达 aligning 不停 clamped；「从托盘取芯片」仅 empty 态；「更换芯片」仅 seated；loose 态无更换芯片。runner 严格按钮找不到即 fail，带期望文案 + 当前 hint + 按钮列表。
+3. 静态审计：Worker 模块加载失败降级同步 solveCourse，再兜底 Mock 适配器；favicon 已由 index.html `data:,` 消除；`lab.glb ERR_ABORTED` 仅切课导航卸载计 expected，其余 requestFailed 必须失败；runner 已把 pageErrors/requestFailed/badResponses 并入 verdict（L7-036）。
+
+### 本轮改动
+1. `run-e2e.mjs`：新增 `layoutCheck(page,label,vw,vh)`，入 result.json 顶层 `layout` 数组；覆盖区域不重叠（相交面积 >4px² fail）、视口内、guide/chip 最小尺寸（h≥120/w≥260）、底色 alpha≥0.85 + backdropFilter blur、WCAG 对比度≥4.5（guide title/why/observe、chip feedback，底色叠加 #0a0f16）、按钮不换行/不溢出/不重叠（h≥32、#shell-hint 不横向溢出）；smoke 五课各一次（1600×1000），另在 1366×768 打开 ?lab=01 跑一次，chipFlow 开始前一次；失败截图 `layout-<label>-<vw>x<vh>.png`；summary 增 `layoutTotal/layoutFailed` 并入 `ok` 闸门。`node --check` 通过。
+2. 补强测试：`tests/sim/uce.test.ts`（02 B/C/E VCE∈[5.5,6.5]、VBE∈[0.55,0.75] + 故障态键不丢失）；`tests/ui/report-map.test.ts`（报告字段映射全覆盖/无碰撞/无多余引用），已登记进 `tests/ui/run-tests.mjs` tests 数组。
+3. ISSUES 归集：L7-033（P0 fixing，HUD 叠层/可读性）、L7-034（P1 fixing，机位/曝光）、L7-035（P1 fixing，lab.glb 包体/首帧）、T5-SIM-01（P1 fixed-pending-cloud，solve.ts 提前返回）、T5-SOP-01…10（Lane 1 审计，P1/P2 已派 Lane 4/Lane 2）、L7-036（P1 fixed-pending-cloud，runner 采集兜底）、L7-037（P2 open，02 文案标签）。
+4. RSI 四件套同步：STATE.json 计数 total 48 / fixing 22 / fixed-pending-cloud 4 / pending-cloud 3 / verified 4，解析合法、计数一致；QUEUE.md 分组入册；`team/qa.md`、`CLOUD_VERIFY.md` 口径对齐；新增 `E2E_RESULT_RUBRIC.md` 判读对照表。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。云端 E2E result.json 待回传；所有未在云端实跑的结论标待云端验证，未写「已通过」。
+
+---
+
+## Round 5b · Lane 3 T5-5/T5-9 + Lane 2 T5-4b 新发现归集（2026-12-22）
+
+### 归集条目（ISSUES 61 条）
+1. **fixed-pending-cloud（Lane 3，13 条入册）**：T5-APP-01 clamp 异步双击并发重复挂夹（busy 重入锁）；T5-APP-02 操作中点托盘芯片孤儿化（非 inspect 忽略）；T5-APP-03 eject 后芯片留芯座（复位托盘原位）；T5-APP-04 cancel 未持久化清空/探针陈旧（upsert chipId:null/state:empty）；T5-APP-05 bus/keydown/pointer/wheel/resize 监听未退订、异步 GLB 挂已销毁场景（dispose 退订 + disposed 守卫 + simTimer 清理）；T5-APP-06 入座反馈码双口径一致；T5-APP-07 首帧机位贴低/工位被裁（Box3 setOverview + setViewOffset，合并 L7-034）；T5-APP-08 灯光曝光过曝（exposure/hemi/key/fill，合并 L7-034）；T5-APP-09 manifest 资源探测串行（Promise.all 并行）；连同既有 L7-030/031/T5-SIM-01/L7-036。
+2. **open/观察（4 条入册）**：T5-APP-10 shell/uiController bus 订阅无 dispose（P3 观察，当前不重复触发）；T5-APP-11 切课保留 UQ 入座状态（Chief 确认持久化现状，known behavior/待产品确认）；T5-SIM-04 08 积分/微分输出与 SOP 归档不符，根因积分 RC 未按板标定（模型近似非 bug；评分方向门 >0.0005 Vpp；SOP Lane 1/08 note Lane 4 更新；09 648Hz 仅披露不判分）；T5-SIM-05 report-reader.ts:210 类型 transient（待推送前全仓 tsc 0 错确认；本地以云端 build 为准）。
+3. **计数**：total 61 / fixing 22 / fixed-pending-cloud 13 / openReview 4 / pending-cloud 3 / verified 4；STATE.json 解析合法、计数一致。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。T5-APP-* 与 T5-SIM-* 的通过结论均待云端 E2E + build 复验，未标已通过。
+
+---
+
+## Round 5c · Lane 4 T5-UI 数值判据归集（ISSUES 71 条，2026-12-22）
+
+### 归集条目（第三批，Lane 4 完成；本地实跑 ui 46/46 pass、全仓 tsc exit 0，待云端 build 复验）
+1. **fixed-pending-cloud（7 条入册）**：
+   - T5-UI-01（P1）05 CMRR 未分档误判尾电阻档 → 尾电阻 30–40 dB（模型 35.8）、恒流源 75–87 dB（模型 81.4）；Ad/Ac rel 0.15。
+   - T5-UI-02（P1）02 gain/Ri/Ro 纯文本无数值判据 → gain rel 0.15（20.45）、Ri 7.48 kΩ / Ro 2.37 kΩ rel 0.20；移除谓词悬空 `in_` 键。
+   - T5-UI-03（P2）01 二极管正向纯文本 → band 0.4–0.9 V（黄金 0.652）；VT1 浮置样管局限写入 observe/hint。
+   - T5-UI-04（P1，关联 T5-SIM-04）08 积分/微分未回填 0.0091/0.0692 绝对参考（Lane 2 模型实测 1.7407/0.6916，RC 未标定）；积分格退回 text/方向门 >0.0005 Vpp；调零判据 **<0.05 V**（原兜底 0.025 订正，黄金 0.0111 V 仅 note）；微分标选学不进必做表。
+   - T5-UI-05（P2）09 反馈支路回填：Ui 0.500/Uo 2.745/Uf 0.499/RF+RP 6 kΩ/AuF 5.49 rel 0.15；F 0.167 绝对误差 <0.001；闭环 Uo 8.660 Vpp rel 0.15；648 Hz 仅披露不进判分。
+   - T5-UI-06（P2）数值解析不处理全角/尾随单位/科学计数 → `parseNumeric` 宽松归一 + `scoring.test.ts` 用例 45 回归。
+   - T5-UI-07（P1）`report-reader.ts:208-209` 索引签名错误已修（`inputmode` 仅数值格写入），全仓 tsc --noEmit exit 0；**关闭 T5-SIM-05**。
+2. **open/观察（5 条入册）**：
+   - T5-UI-08（P2，Lane 2）02 RC/RL 四档逐档输出/增益黄金缺模型值，`02.ts:175` rc 行保持 text，待回填。
+   - T5-UI-09（P2，Lane 2/4）09 `q-point` 谓词引用 `q_B1/C1/E1/B2/C2/E6` 草稿键，报告模型无对应静态六格（SVG report-2 字段 0–5 存在）；静态值待 B2 实物，不编造。
+   - T5-UI-10（P3，Lane 4）08 `nulling_vout` 草稿键不在报告表，谓词走 `state.scope.ch1.dcV` 兜底（<0.05 V），观察。
+   - T5-UI-11（P2，Lane 4/7）02–09 模型输入格与 SVG 填写区框位对位需逐课走查（现有测试只校验数量/唯一性/映射齐全），待云端 E2E 截图核对。
+   - T5-SOP-04（P2，Lane 3/4）静态/接线 done 谓词需读 sim 状态（`afg.output===false`、`leads.*`、`psu.pos/neg.enabled`、`trainer.switches`、`chip.phase`），当前只读 report/既有 state 并标 TODO；待 Lane 3 在 ctx 暴露字段后 Lane 4 挂接。
+3. **计数**：total 71 / fixing 21 / fixed-pending-cloud 20 / openReview 8 / pending-cloud 3 / verified 4；STATE.json 解析合法、各档计数之和=total=71。
+
+### 边界
+- 本地未跑 Playwright/浏览器/构建/dev/并行 npm/Blender；未碰 main/旧目录；未 git；未派生子代理。T5-UI-* 的 46/46 与 tsc exit 0 为本地口径，通过结论均待云端 build + E2E 复验；T5-UI-08/09/10/11、T5-SOP-04 待 Lane 2/Lane 3/Lane 4 落地后云端复验。

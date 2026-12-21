@@ -37,6 +37,37 @@ export class CameraRig {
     this.seat = seat;
   }
 
+  /**
+   * 锚点换算（anchors.json：blender Z-up → three Y-up）：`posThree = [x, z, -y]`。
+   * - trainer.slot blender [6.20, 4.52, 0.7915] → three `(6.20, 0.7915, -4.52)`；
+   * - bench.seat blender y=4.90（学生入座侧）→ three z=-4.90，比 trainer 更负，
+   *   故学生侧是 three 的 **-Z 方向**，相机须置于 trainer 的 -Z 一侧（`ref.z - 1.35`），符号不可反。
+   *
+   * 首帧机位（按锚点实算，不用房间包围盒对角线——room box 含黑板/墙，会把相机抬到墙上）：
+   * - 目标 `target = (ref.x, ref.y + 0.10, ref.z)`：台面/仪器中心偏上（three y≈0.89m）；
+   * - 相机 `pos = target + (0, +0.85, -1.35)`：y≈1.74m、俯角≈31°、到目标距离≈1.60m，FOV 45；
+   * - 可调范围：高度偏移 0.75–0.95、后距 1.25–1.45；目标是完整工位、台面仪器全见，不是白墙。
+   * @param ref 工位参考点（trainer.slot 锚点，已换算到 three 坐标系）
+   */
+  setOverview(ref: THREE.Vector3): void {
+    this.goalTarget.set(ref.x, ref.y + 0.10, ref.z);
+    this.goalPos.set(ref.x, this.goalTarget.y + 0.85, this.goalTarget.z - 1.35);
+    this.goalFov = this.baseFov;
+    this.yaw = 0;
+    this.pitch = 0;
+    this.manualLook = false;
+    // 加载完成立即 snap 到首帧位，不等平滑 lerp。
+    this.snap();
+  }
+
+  /** 立即把相机摆到目标位（位置 / 注视点 / FOV / 投影矩阵一次就位）。 */
+  snap(): void {
+    this.camera.position.copy(this.goalPos);
+    this.camera.lookAt(this.goalTarget);
+    this.camera.fov = this.goalFov;
+    this.camera.updateProjectionMatrix();
+  }
+
   /** 回到入座视角。 */
   returnSeat(): void {
     this.goalPos.fromArray(this.seat.pos);
@@ -86,8 +117,20 @@ export class CameraRig {
     this.camera.updateProjectionMatrix();
   }
 
-  resize(aspect: number): void {
-    this.camera.aspect = aspect;
-    this.camera.updateProjectionMatrix();
+  /** 视口（HUD 两栏之间的可见区）。传 viewport 时用 setViewOffset 把工位居中到该子矩形；
+   *  不传则清除偏移、按整屏宽高比。 */
+  resize(
+    aspect: number,
+    viewport?: { x: number; y: number; w: number; h: number; fullW: number; fullH: number },
+  ): void {
+    const cam = this.camera;
+    if (viewport && viewport.w > 0 && viewport.h > 0) {
+      cam.setViewOffset(viewport.fullW, viewport.fullH, viewport.x, viewport.y, viewport.w, viewport.h);
+      cam.aspect = viewport.w / viewport.h;
+    } else {
+      cam.clearViewOffset();
+      cam.aspect = aspect;
+    }
+    cam.updateProjectionMatrix();
   }
 }

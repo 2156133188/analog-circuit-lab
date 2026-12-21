@@ -32,7 +32,7 @@ node apps/lab-next/tests/sim/build-golden.mjs    # 黄金值回填实测（debug
 ## 最近一次真实运行结果
 
 12-22 云端基线（云主机 2 核 4G，分支 `deepseek/lab-rewrite@cacd74c`）：sim 测试 **49/49 pass（exit 0）**；props validate exit 0、missing=0。同次云端 `tsc --noEmit` 报 15 个类型错（14 个在 `src/sim/**`，Wave 4 已修；1 个归 Lane 3）。
-Wave 4 本地复验（Chief 授权单次串行；未跑 vite build / 浏览器）：`build.mjs` + `node --test` **49/49 pass、exit 0**；`build-validate.mjs` missing=0、08 extra-in-sim 归零（仅余 props 侧 components gap，Lane 6 回填）；`tsc --noEmit` **0 错误**。电极键契约见 `docs/deepseek/team/sim.md` §0/§2.4。
+Wave 5/T5-4b 本地复验（Chief 授权单次串行；未跑 vite build / 浏览器）：`build.mjs` + `node --test` **65/65 pass、exit 0**（golden 20、golden-values 11、chip 12、client 6、uce 3、node-voltages 5、reference-values 8）；`build-validate.mjs` missing=0、extra-in-sim=0（仅余 props 侧 components gap，Lane 6 回填）；`tsc --noEmit` sim 目录 **0 错误**（另有 1 个预存错在 `src/ui/report-reader.ts`，不归 sim）。参考值与容差见 `docs/deepseek/team/sim.md` §2.6。
 
 测试运行时在控制台打印 `sim 黄金用例数值对比表`（期望/实际/通过），完整数值表与
 物理复核偏差见 `docs/deepseek/team/sim.md` 的 §2.1 / §2.2。
