@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "build": "esbuild apps/lab3d/game/main.js --bundle --format=esm --minify --legal-comments=eof --outfile=apps/lab3d/game/runtime.js",
-    "check:kits": "node model-source/实验板/蓝箱课程套件/check.mjs"
+    "check:kits": "node model-source/实验板/蓝箱课程套件/check.mjs",
+    "check:analog": "node apps/lab3d/game/check-analog-v2.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

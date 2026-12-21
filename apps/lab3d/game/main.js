@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createLeads } from './leads.js';
 import { createDevices } from './devices.js';
 import { createFeedback } from './feedback.js';
 import { createResearch } from './research.js';
 import { measureBoard } from './board-sim.js';
-import { loadRealCase } from './real-case.js';
+import { loadAnalogCase } from './analog-case.js';
 import { loadBoard, loadAcMeter } from './board-assets.js';
 import {createOriginalReport,createOriginalHandout,createHandoutOnStand,loadCourseDocuments} from './original-documents.js';
 import { loadRoom,loadDressing,loadLessonDressing } from './classroom.js';
@@ -138,7 +139,7 @@ function registerVisual(root,castsShadow){
     if(!node.isMesh)return;
     node.receiveShadow=!node.userData.pickOnly;
     node.castShadow=castsShadow&&!node.userData.pickOnly;
-    if(node.userData.instrumentVisual)return;
+    if(node.userData.instrumentVisual||node.userData.skipStationRaycast)return;
     const station=stationOf(node);
     if(!station || station==='room' || station==='bench')return;
     node.geometry.computeBoundingBox();
@@ -181,8 +182,8 @@ function focusStation(station){
       }
     }
   }else{
-    const bounds=new THREE.Box3();
-    for(const mesh of stationMeshes.get(station).filter(isVisible))bounds.union(new THREE.Box3().setFromObject(mesh));
+    const bounds=station==='board'&&hardware?.focusBounds?hardware.focusBounds:new THREE.Box3();
+    if(bounds.isEmpty())for(const mesh of stationMeshes.get(station).filter(isVisible))bounds.union(new THREE.Box3().setFromObject(mesh));
     const size=bounds.getSize(new THREE.Vector3());
     bounds.getCenter(goalTarget);
     const front=station==='chalk';
@@ -203,7 +204,7 @@ function focusReport(){
  const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
  goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
  beginCloseView();
- show('点击报告打开原件 · J 直接打开 · Esc 总览',4500);
+ show('点击打开记录表 · J 直接打开 · Esc 总览',4500);
 }
 function focusBook(){focused='research';goalFov=baseFov();goalTarget.copy(research.targets[0].position);const dist=Math.max(16/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))),12.6/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))*camera.aspect))*1.18;goalPos.copy(goalTarget).add(new THREE.Vector3(0,-dist*.12,dist));beginCloseView();show('点击纸面记录或翻页 · Esc 总览',3000)}
 function goHome(instant=false){
@@ -265,7 +266,7 @@ function hitScene(){
 function describe(hit){const chip=hardware?.chipHolder?.describe(raycaster.ray);if(chip&&!leads?.held)return chip;
  if(leads?.held){const name=leads.info[leads.held]?.name||'导线';return leads.candidate?`${name} → ${leads.candidateLabel||pointNames[leads.candidate]||leads.candidate} · 点击连接`:`${name} · 移至测点点击放下 · Esc 取消`}
  if(hit.type==='lead')return `${leads.info[hit.id]?.name||'导线'} · 点击拿起或拔出`;
- if(hit.type==='report')return '原版实验报告 · 点击填写';
+ if(hit.type==='report')return '实验记录表 · 点击填写';
  if(hit.station==='task')return '实验讲义 · 点击阅读';
  if(hit.type==='research')return '实验记录本 · 点击阅读';
  if(hit.type==='device')return `${(typeof hit.target.label==='function'?hit.target.label():hit.target.label)} · ${hit.target.kind==='dial'?'拖动或点击调节':'点击操作'}`;
@@ -406,7 +407,7 @@ window.addEventListener('keydown',event=>{
 window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);redraw()});
 
-const loader=new GLTFLoader();
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 let workbenchPromise, roomPromise, caseModel, positive, negative;
 const courseNavigation=document.getElementById('course-nav');
 
@@ -541,7 +542,7 @@ export async function enter(nextCourse){
     const args={loader,root:nextRoot,course:nextCourse,caseModel,state:nextState,notify,redraw,
       sound:kind=>feedback.play(kind),
       onReading:()=>{if(hardware===nextHardware&&hardware)refresh();}};
-    nextHardware=await (nextCourse.mode==='case'?loadRealCase:loadBoard)(args);
+    nextHardware=await (nextCourse.mode==='case'?loadAnalogCase:loadBoard)(args);
     const updateMeter=await loadAcMeter({...args,controls:nextHardware.controls,sockets:nextHardware.sockets});
     nextHardware.meterFace=updateMeter.face;
     const updateHardware=nextHardware.update?.bind(nextHardware);
@@ -576,7 +577,7 @@ export async function enter(nextCourse){
     hardware=nextHardware;course=nextCourse;state=nextState;
     devices=nextDevices;leads=nextLeads;report=nextReport;openTask=nextTask;
     lessonDisposers.push(hardware.dispose);
-    positive.visible=course.id!=='01';negative.visible=!!course.dual;
+    positive.visible=course.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
     scene.add(lessonRoot);
     registerVisual(lessonRoot,true);
     if(course.guided){
@@ -593,7 +594,7 @@ export async function enter(nextCourse){
     renderer.shadowMap.needsUpdate=true;
     benchPainted=false;
     playing=true;
-    courseNavigation.querySelector('span').textContent=(course.guided?'蓝箱 · 引导模式':course.mode==='case'?'真实实验箱 · 自由模式':'教学实训板')+' · 实验 '+course.id+' · '+course.title;
+    courseNavigation.querySelector('span').textContent=(course.guided?'模电箱 V2.0 · 引导模式':course.mode==='case'?'模电箱 V2.0 · 自由模式':'教学实训板')+' · 实验 '+course.id+' · '+course.title;
     show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
     if(!roomPromise)roomPromise=new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,200))).then(prepareRoom);
     const activeRoot=lessonRoot, activeHardware=hardware;
@@ -626,7 +627,7 @@ function prepareGuide(handout){
     for(const mesh of meshes)if(isVisible(mesh))bounds.expandByObject(mesh);
     return bounds.getCenter(new THREE.Vector3());
   };
-  const assist=course.id==='09'&&hardware.setPatch?{
+  const assist=course.id!=='01'&&hardware.setPatch?{
     snapshot:()=>({state:structuredClone(state),caseState:hardware.snapshotCase(),device:devices.snapshotGuide(),focused}),
     restore(saved,restoreView=false){
       clearPointer();keys.clear();
@@ -654,6 +655,7 @@ function prepareGuide(handout){
         case 'setting':return devices.setForGuide(command.key,command.value);
         case 'adjust':return devices.step(command.key,command.direction??1);
         case 'device':return devices.step(command.key,command.direction??1);
+        case 'chip':return hardware.installChip?.();
         default:return false;
       }
     }
@@ -661,7 +663,7 @@ function prepareGuide(handout){
   const assistant=createGuide({
     camera,canvas,report,task:()=>openTask(),assist,
     lesson:course.id==='01'?undefined:createCourseGuide(course),
-    read:()=>({state,result,casePower:hardware.powered,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
+    read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
       portLabel:id=>ports.get(id)?.label??id}),
     anchor:ref=>{

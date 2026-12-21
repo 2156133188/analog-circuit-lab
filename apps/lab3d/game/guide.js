@@ -401,7 +401,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     refresh,
     frame,
     setActive(value){active=value;layoutDirty=true;root.hidden=!value;if(value)refresh();else {linger=null;reaction=null;hideCues();}},
-    taskRead(){if(!taken&&!helper?.locked){taken=true;lesson?.advance();refresh();}},
+    taskRead(){if(!taken&&!helper?.locked){taken=true;lesson?.advance?.();refresh();}},
     connected(id,port){
       if(!port)return;
       const expected=activeStep?.expected;

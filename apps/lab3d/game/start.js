@@ -7,42 +7,24 @@ const selection=document.getElementById('selection');
 const navigation=document.getElementById('course-nav');
 const linkBack=navigation.querySelector('a');
 const names=new Map();
-const picker=document.getElementById('mode-picker');
-const modeDescription=document.getElementById('mode-description');
 const guidance=document.getElementById('guide-choice');
 const guideDescription=document.getElementById('guide-description');
 let guided=true;
 function updateChoice(){
   guidance.querySelector('input[value="'+(guided?'guided':'free')+'"]').checked=true;
-  guideDescription.textContent=guided?'五门实验使用蓝色实验箱，配有助教气泡和操作步骤。':'按所选设备进入工作台，自行完成实验。';
-  const device=picker.querySelector('input[value="case"]');
-  if(guided){mode='case';device.checked=true;}
-  for(const input of picker.querySelectorAll('input'))input.disabled=guided;
-  modeDescription.textContent=modes[mode];
+  guideDescription.textContent=guided?'跟着助教在模电箱上接线、测量和记录。':'在同一台模电箱上自行接线和测量。';
+  if(guided)mode='case';
   for(const link of document.querySelectorAll('.course-card'))link.href=lessonUrl(link.dataset.lab);
 }
 guidance.addEventListener('change',event=>{
   guided=event.target.value==='guided';
+  mode='case';
   updateChoice();
   history.replaceState({},'',menuUrl());
 });
-const modes={
-  teaching:'每门实验使用对应的定制实训板。',
-  case:'五门实验共用一台数字电路实验箱，按课程配发元件和外接模拟电源。'
-};
-let mode='teaching';
-function selectMode(value){
-  mode=value==='case'?'case':'teaching';
-  picker.querySelector('input[value="'+mode+'"]').checked=true;
-  modeDescription.textContent=modes[mode];
-  for(const link of document.querySelectorAll('.course-card'))link.href=lessonUrl(link.dataset.lab);
-}
+let mode='case';
 function lessonUrl(id){return '?lab='+id+(mode==='case'?'&mode=case':'')+(guided?'&guide=1':'');}
 function menuUrl(){return (mode==='case'?'?mode=case':'?mode=teaching')+(guided?'&guide=1':'&guide=0')+'#experiments';}
-picker.addEventListener('change',event=>{
-  selectMode(event.target.value);
-  history.replaceState({},'',menuUrl());
-});
 clearTimeout(window.menuBootTimeout);
 let runtime, ready=false, pending=false;
 
@@ -85,10 +67,11 @@ async function open(definition){
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=workbench-exp09-20261214-2');
+    runtime=await import('./runtime.js?v=analog-v2-2');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
+    url.searchParams.delete('preview');
     if(course.mode==='case')url.searchParams.set('mode','case');else url.searchParams.delete('mode');
     url.searchParams.set('guide',course.guided?'1':'0');
     url.hash='';
@@ -114,7 +97,7 @@ function route(){
   const id=query.get('lab');
   const guideOption=query.get('guide');
   guided=guideOption==='1'||(guideOption===null&&query.get('mode')!=='teaching');
-  selectMode(query.get('mode')??(guided?'case':'teaching'));
+  mode=names.has(id)&&query.get('mode')==='teaching'?'teaching':'case';
   updateChoice();
   if(names.has(id))void open(names.get(id));
   else showMenu(location.hash==='#experiments');
@@ -122,6 +105,8 @@ function route(){
 linkBack.addEventListener('click',event=>{
   event.preventDefault();
   if(pending)return;
+  mode='case';
+  updateChoice();
   history.pushState({},'',menuUrl());
   showMenu();
 });

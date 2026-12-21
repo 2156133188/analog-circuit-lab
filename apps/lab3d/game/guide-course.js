@@ -1,3 +1,5 @@
+import {createAnalogCourseGuide} from './analog-course-guide.js';
+
 const reportSweepFrequencies=[800,900,950,1000,1050,1100,1200,1300];
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
@@ -82,6 +84,8 @@ function experiment09Steps(data={}){
     add(id,title,text,control(controlId,station),matches,{automation:{type:'setting',key,value}});
   }
   function casePower(id,title,text,enabled){
+    if(enabled)patch(id+':rail','SUP.+12','KIT.VCC',true,'接通箱内 +12 V',
+      '用一根跳线把直流稳压电源的 +12 V 连到振荡区标有 +UCC 的插孔。');
     add(id,title,text,control('case:POWER','board'),data.casePower===enabled,
       {automation:{type:'casePower',enabled}});
   }
@@ -93,7 +97,7 @@ function experiment09Steps(data={}){
     const current=leads[leadId]||null;
     const anchor=target&&held===leadId?{type:'port',id:portId,station:'board'}:{type:'lead',id:leadId,station:where};
     const title=target?name+'接 '+label:'拔下'+name;
-    const text=target?'把'+name+'接到图 9-2 的 '+label+'。'+context:'从蓝箱断开'+name+'。'+context;
+    const text=target?'把'+name+'接到箱面振荡器区的 '+label+'。'+context:'从蓝箱断开'+name+'。'+context;
     const matches=current===(portId||null)||(target==='KIT.GND'&&current&&equivalent(current,portId));
     add(id,title,text,anchor,matches,{automation:{type:'lead',id:leadId,port:portId||null},
       expected:target?{lead:leadId,port:portId,physical:true}:null,aim:held===leadId&&!!target,portName:label});
@@ -170,13 +174,13 @@ function experiment09Steps(data={}){
     wire(prefix+'-output-ground','ch1Gnd','KIT.GND');
     scopeReady(prefix);
   }
-  const noteSource='按讲义图 9-2 识别节点。箱面端子或并入方式以实验室实物为准。';
+  const noteSource='按实验讲义对照模电箱的振荡器区。';
 
   add('task','打开实验讲义',
-    '阅读讲义第 37–39 页。A、B、C、D 等按图 9-2 标注。蓝箱上的高亮孔位是仿真映射。实物接线以实验课提供的振荡模块端子为准。',
+    '阅读项目实验讲义，在箱面 RC 串并联选频网络振荡器区核对 A、B、C 和公共地。',
     {type:'task',station:'task'},taken,{action:'task'});
-  report(0,4,'填写预习题：反馈组态','分析图 9-2 中 R_F 所在支路的反馈组态。');
-  report(0,5,'填写预习题：理论频率','按图 9-2 的 R、C 值计算振荡频率。');
+  report(0,4,'填写预习题：反馈组态','分析箱面电路中 R_F 所在支路的反馈组态。');
+  report(0,5,'填写预习题：理论频率','按箱面电路标注的 R、C 值计算振荡频率。');
 
   phase=2;
   finished=sweepFrequencies.every(hz=>captures['sweep:'+hz]!==undefined);
@@ -257,7 +261,7 @@ function experiment09Steps(data={}){
   wire('osc-remove-meter-black','dmmBlack',null);
   if(!equivalent(terminal('KIT.A'),terminal('KIT.B'))||data.casePower)
     casePower('osc-power-off','关电后改接 A–B','关闭实验箱电源，再改接反馈跳线。',false);
-  patch('osc-bridge','KIT.A','KIT.B',true,'用一根导线接 A–B','把图 9-2 的 A、B 两点用一根跳线接通，形成正反馈。');
+  patch('osc-bridge','KIT.A','KIT.B',true,'用一根导线接 A–B','把箱面电路的 A、B 两点用一根跳线接通，形成正反馈。');
   casePower('osc-power-on','打开蓝箱电源','完成 A–B 接线后开启实验箱电源，使用箱内 +12 V 电源。',true);
   scopeOutput('osc');
   adjustRp('osc-rp','调节 RP，得到稳定正弦波','微调 RP 并观察示波器，记录前确认持续起振、无明显削顶。');
@@ -365,7 +369,7 @@ function experiment09Steps(data={}){
     [recordField(1,17+i,compiled[i])]));
 
   phase=7;
-  report(0,2,'绘制实验原理图','照实验讲义图 9-2 在报告的原理区绘制电路图。');
+  report(0,2,'绘制实验原理图','对照箱面电路 在报告的原理区绘制电路图。');
   report(0,3,'列出实验原理公式','写出振荡频率、起振条件和反馈系数公式。');
   report(1,23,'回答课后思考题','解释 C₆ 的作用，并说明移除 C₆ 对输出可能产生的影响。');
   report(0,0,'填写姓名','在报告页首填写姓名。');
@@ -473,6 +477,7 @@ function scoreExperiment09({captures,values}){
 }
 
 export function createCourseGuide(course){
+  if(course.mode==='case'&&course.id!=='09')return createAnalogCourseGuide(course);
   if(course.id==='09'){
     const phases=['领任务','测选频网络','测静态工作点','闭环起振','改变阻容','测负反馈','填写报告','提交实验'];
     const timeline=experiment09Steps().map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]);

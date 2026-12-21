@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-export function createChipHolder({board,chip,box,installedPosition,rotation,powered,changed,notify,redraw}){
+export function createChipHolder({board,chip,box,installedPosition,rotation,powered,changed,notify,redraw,
+  socketName='UQ'}){
   const home=new THREE.Vector3(-29,-37,2.1);
   const seat=box.localToWorld(installedPosition.clone());
   const loose=new THREE.Group();
@@ -61,7 +62,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
   function describe(ray){
     if(phase==='parked'&&(find(ray,holder)||find(ray,station)))return '芯片架 · 点击拿起夹具';
     if(phase==='tool'&&near(ray,pocket,1.1))return 'µA741 · 点击夹取芯片';
-    if(phase==='chip')return aligned?'UQ · 点击插入 µA741':'对准 UQ 缺口 · R 转向 · Esc 归位';
+    if(phase==='chip')return aligned?socketName+' · 点击插入 µA741':'对准 '+socketName+' 缺口 · R 转向 · Esc 归位';
     if(phase==='return')return '点击桌面上的芯片架归位';
     if(phase==='tool')return '移到芯片上点击夹取 · Esc 放回';
     return '';
@@ -70,14 +71,14 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
     if(animation)return true;
     if(phase==='parked'){
       if(!find(ray,holder)&&!find(ray,station))return false;
-      change(installed?'extract':'tool',installed?'夹具已拿起 · 点击 UQ 可拔出芯片':'夹具已拿起 · 点击架上 µA741');
+      change(installed?'extract':'tool',installed?'夹具已拿起 · 点击 '+socketName+' 可拔出芯片':'夹具已拿起 · 点击架上 µA741');
       return true;
     }
     if((phase==='tool'||phase==='return'||phase==='extract')&&find(ray,station)&&!near(ray,pocket,1.1)){
       cancel();return true;
     }
     if(phase==='tool'&&near(ray,pocket,1.1)){
-      change('chip','夹住 µA741 · 对准蓝箱 UQ 缺口，R 转向');return true;
+      change('chip','夹住 µA741 · 对准 '+socketName+' 缺口，R 转向');return true;
     }
     if(phase==='extract'&&near(ray,seat,1.05)){
       if(powered()){notify('先关掉实验箱及外置电源，再拔芯片');return true;}
@@ -122,7 +123,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
         setPose();
         if(progress===1){
           animation=null;installed=true;
-          change('return','µA741 已插入 UQ · 点击桌面芯片架放下夹具');
+          change('return','µA741 已插入 '+socketName+' · 点击桌面芯片架放下夹具');
         }
       }
       return true;
@@ -146,6 +147,10 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
   }
   return {
     get active(){return phase!=='parked';},get installed(){return installed;},
+    setInstalled(value){
+      installed=!!value;flipped=!installed;animation=null;holder.position.copy(home);
+      change('parked');
+    },
     describe,press,update,cancel,
     rotate(){if(phase!=='chip'||animation)return false;flipped=!flipped;setPose();redraw();return true;}
   };

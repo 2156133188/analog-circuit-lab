@@ -23,7 +23,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     ['dmmBlack','dmmBlack','dmmBlack','probe',black,0x24292c]
   ];
   if(course.id==='01')specs.splice(0,2);
-  if(course.dual)specs.push(['negMinus','negMinus','negMinus','banana',blue,0x4b7794],
+  if(course.dual&&course.mode!=='case')specs.push(['negMinus','negMinus','negMinus','banana',blue,0x4b7794],
     ['negCommon','negCommon','negCommon','banana',dark,0x767874]);
   if(course.meter)specs.push(['meterTip','meter','meterTip','hook',red,0x5a3131],
     ['meterGnd','meter','meterGnd','clip',black,0x5a3131]);
@@ -173,6 +173,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   for (const [id,plug,park,kind,color,cableColor] of specs) {
     const {obj,hit}=connector(kind,color); group.add(obj);
     const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[47,-32,.55],dmmBlack:[42,-33,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
+    if(course.mode==='case')Object.assign(parking,{genTip:[15,-5,.55],genGnd:[18,-5,.55]});
     const start=v(parking[id]);start.z=support(start.x,start.y)+.25;obj.position.copy(start);
     const idleQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,1,0)); obj.quaternion.copy(idleQ);
     const lead={id,plug,kind,obj,hit,start,position:start.clone(),wire:wire(cableColor,kind==='probe'?.085:.10),connected:null,slot:null,animation:null,idleQ,lag:null};

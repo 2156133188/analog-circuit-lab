@@ -12,12 +12,12 @@ export const guidedTables=[
   ['器件测量',['表笔组合','按顺序 V / OL','交换表笔 V / OL'],samples.map(pair=>pair.join(' / '))]
 ];
 const wiring=[
-  ['genTip','信号源探头','UA.1','UA · 1'],
-  ['genGnd','信号源地夹','GND.1','GND · 1'],
-  ['ch1Tip','CH1 探头','UA.2','UA · 2'],
-  ['ch1Gnd','CH1 地夹','GND.2','GND · 2'],
-  ['meterTip','毫伏表测量夹','UA.3','UA · 3'],
-  ['meterGnd','毫伏表地夹','GND.3','GND · 3']
+  ['genTip','信号源探头','KIT.SIG'],
+  ['genGnd','信号源地夹','GND.1'],
+  ['ch1Tip','CH1 探头','SIGNAL.CH1'],
+  ['ch1Gnd','CH1 地夹','GND.2'],
+  ['meterTip','毫伏表测量夹','SIGNAL.METER'],
+  ['meterGnd','毫伏表地夹','GND.3']
 ];
 const near=(a,b,tolerance)=>Number.isFinite(a)&&Math.abs(a-b)<=tolerance;
 const filled=(values,page,row,count)=>Array.from({length:count},(_,i)=>values[page+'/'+row+'/'+(i+1)]).every(Boolean);
@@ -48,7 +48,7 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
     const row=incompleteSignal,spec=lab01Specs[row],signalKey='signal:'+row;
     const signal=(...args)=>({...stage(...args),signalRow:row});
     if(captures[signalKey])return signal(3,'record:'+row,'记录 '+spec.setting,'把这组实测数据填入记录表的对应行。',report(0,row,Array.from({length:6},(_,col)=>col+1).find(col=>!values[ans(0,row,col)])),{action:'report',subtle:row>0,secondary:display('scope')});
-    const missing=wiring.map(args=>connect(2,...args)).filter(Boolean);
+    const missing=wiring.map(([id,name,pin])=>connect(2,id,name,terminal(pin),portLabel(terminal(pin)))).filter(Boolean);
     const next=missing.find(step=>step.id.startsWith('wire:'+held+':'))??missing[0];
     if(next)return next;
     const shared=[state.leads.ch1Tip,state.leads.meterTip];

@@ -115,7 +115,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
       runUntil=null;demo='paused';status='已演示到所选位置。可单步、继续或退出。';refresh();return;
     }
     if(step.id!==lastStep){attempts=0;lastStep=step.id;}
-    if(step.action==='submit'||step.action==='result'){end(true);return;}
+    if(['submit','result','openReport'].includes(step.action)){end(true);return;}
     if(++attempts>22){
       demo='paused';status='演示停在「'+step.title+'」。'+(step.text??'');refresh();return;
     }
