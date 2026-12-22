@@ -85,6 +85,11 @@ export interface MillivoltSettings {
 export interface TrainerSettings {
   courseId: CourseId;
   switches: Record<string, boolean | string>; // 例：02 输入短接开关、05 TAIL SEL 与输入模式、09 LOOP / 阻容并入
+  feedbackPosition?: number;
+  nullPosition?: number;
+  balance?: number;
+  dc1?: number;
+  dc2?: number;
   rp1?: number; // 电位器 RP 位置（0..1 或按旧仿真定义）
   installedModules?: Record<string, string | null>; // 09：R1/R2/C1/C2 并入件
   feedbackCard?: string; // 08：反相/同相/加法/减法/积分

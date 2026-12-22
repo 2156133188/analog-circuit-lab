@@ -24,6 +24,11 @@ export interface MillivoltSettings { rangeV: number; red: Endpoint | null; black
 export interface TrainerSettings {
   courseId: CourseId;
   switches: Record<string, boolean | string>;
+  feedbackPosition?: number;
+  nullPosition?: number;
+  balance?: number;
+  dc1?: number;
+  dc2?: number;
   rp1?: number;
   installedModules?: Record<string, string | null>;
   feedbackCard?: string;
@@ -110,6 +115,7 @@ export interface ScopeTrace {
   vrms: number | null;
   freqHz: number | null;
   periodUs: number | null;
+  sampleSpanSec?: number;
 }
 export interface MeterReading { value: number | null; unit: string; display: string; overload?: boolean; needle01?: number }
 export interface SimFault { code: string; message: string; severity: 'info' | 'warn' | 'error' }

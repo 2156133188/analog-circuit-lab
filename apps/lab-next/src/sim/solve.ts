@@ -43,6 +43,7 @@ function traceFromWave(time: number[], wave: number[] | undefined, frequency: nu
     vrms: rms > 1e-9 ? rms : null,
     freqHz,
     periodUs: freqHz && freqHz > 0 ? 1e6 / freqHz : null,
+    sampleSpanSec: Math.max(0, time.at(-1) ?? 0) - Math.max(0, time[0] ?? 0),
   };
 }
 
@@ -55,6 +56,7 @@ function dcTrace(diff: number): ScopeTrace {
     vrms: Math.abs(diff),
     freqHz: null,
     periodUs: null,
+    sampleSpanSec: 0,
   };
 }
 

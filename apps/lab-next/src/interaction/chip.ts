@@ -159,6 +159,8 @@ export class ChipController {
     specs: ChipSpec[] = [],
     props: PropsData,
     anchors: AnchorMap = {},
+    actualSeat?: THREE.Vector3,
+    private isPowered: () => boolean = () => false,
   ) {
     this.loader.setMeshoptDecoder(MeshoptDecoder);
     this.scene = scene;
@@ -172,15 +174,16 @@ export class ChipController {
     const socketPos = seat
       ? new THREE.Vector3(seat.pos[0], 0.8 + seat.pos[1], 0.05 + seat.pos[2])
       : new THREE.Vector3(0, 1.02, 0.05);
-    if (seatAnchor) socketPos.copy(new THREE.Vector3(...seatAnchor.pos));
+    if (actualSeat) socketPos.copy(actualSeat);
+    else if (seatAnchor) socketPos.copy(new THREE.Vector3(...seatAnchor.pos));
     this.socketMesh = new THREE.Group();
     const socket = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.01, 0.026),
-      new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.6 }),
+      new THREE.BoxGeometry(0.022, 0.008, 0.016),
+      new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.6, visible: !actualSeat }),
     );
     this.socketMesh.add(socket);
     this.socketMesh.position.copy(socketPos);
-    this.socketMesh.userData = { kind: 'device', device: 'trainer' };
+    socket.userData = this.socketMesh.userData = { kind: 'chip', chipId: SOCKET_SEAT, label: '第二组 8P 芯座' };
     scene.add(this.socketMesh);
 
     // 托盘锚点（chip.tray）；缺失回退占位托盘位
@@ -211,10 +214,24 @@ export class ChipController {
     try {
       const gltf = await this.loader.loadAsync(propsUrl(spec.glb));
       if (this.disposed) return;
+      group.clear();
       group.add(gltf.scene);
     } catch (err) {
       logger.warn(`芯片 ${spec.id} GLB 加载失败，使用占位体`, err);
     }
+  }
+
+  setVisible(visible: boolean): void {
+    this.socketMesh.visible = visible;
+    for (const chip of this.tray) chip.group.visible = visible;
+    if (this.clipGroup) this.clipGroup.visible = visible;
+  }
+
+  private allowSeatChange(): boolean {
+    if (!this.socketMesh.visible) return false;
+    if (!this.isPowered()) return true;
+    bus.emit('chip:feedback', { seatId: SOCKET_SEAT, code: 'power_on', message: '先关闭蓝箱总电源，再插拔芯片。', severity: 'warn' });
+    return false;
   }
 
   private async ensureClip(): Promise<THREE.Group | null> {
@@ -339,6 +356,7 @@ export class ChipController {
 
   /** 评估入座方向 / 对齐。 */
   private seat(): void {
+    if (!this.allowSeatChange()) return;
     if (!this.held) return;
     const deg = ((this.rotationDeg % 360) + 360) % 360;
     let state: ChipState;
@@ -374,6 +392,7 @@ export class ChipController {
 
   /** 压紧：loose → seated。 */
   private pressDown(): void {
+    if (!this.allowSeatChange()) return;
     const cur = getChipState(SOCKET_SEAT);
     if (!cur || cur.state !== 'loose') return;
     upsertChipState(SOCKET_SEAT, {
@@ -398,6 +417,7 @@ export class ChipController {
 
   /** 拔出：芯片回托盘，芯座置空。 */
   private eject(): void {
+    if (!this.allowSeatChange()) return;
     if (!this.held) return;
     const chip = this.tray.find((t) => t.spec.id === this.held!.spec.id);
     if (chip) this.resetChipHome(chip);
@@ -416,6 +436,7 @@ export class ChipController {
 
   /** 松开夹子 / 拔出后回到托盘。 */
   private returnToTray(): void {
+    if (!this.allowSeatChange()) return;
     const chip = this.held ? this.tray.find((t) => t.spec.id === this.held!.spec.id) : undefined;
     if (chip) this.resetChipHome(chip);
     upsertChipState(SOCKET_SEAT, {
@@ -432,13 +453,14 @@ export class ChipController {
 
   /** 更换芯片：拔出当前芯片，回到托盘准备换另一颗。 */
   private swap(): void {
+    if (!this.allowSeatChange()) return;
     this.returnToTray();
     this.emitOwn('chip:swap', { seatId: SOCKET_SEAT });
   }
 
   /** Esc / 取消：inspect 收起；clamped/aligning/异常态取消回托盘并清空芯座。 */
   private cancel(): void {
-    if (!this.held) return;
+    if (!this.allowSeatChange() || !this.held) return;
     const from = this.held.phase;
     if (from === 'inspect') {
       this.closeInspect();

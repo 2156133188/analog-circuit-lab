@@ -19,10 +19,11 @@ import { LeadManager } from '../interaction/leads';
 import { ControlsController } from '../interaction/controls';
 import { ChipController } from '../interaction/chip';
 import { CameraInput } from '../interaction/cameraControl';
+import { InstrumentScreens } from './instrumentScreens';
 import { batchStaticMeshes, type BatchStats } from './batchStatic';
 import { createSimClient, type SimClient, type SimOutput } from '../core/simClient';
 import { getBench, getLeads, getChipStates, getSave } from '../state/save';
-import { loadPropsData, propsUrl, EMPTY_PROPS, type PropsData, type PropTerminal } from './propsStage';
+import { loadPropsData, propsUrl, EMPTY_PROPS, type PropsData, type PropInstrument } from './propsStage';
 import type { Shell } from '../shell/shell';
 
 /** __lab.hudReadings 快照形状（与 SimOutput 同源，见 CONTRACT v0.5）。 */
@@ -58,6 +59,9 @@ export class SceneApp {
   private leads: LeadManager;
   private controls: ControlsController;
   private cameraInput: CameraInput | null = null;
+  private trainerModel: THREE.Object3D | null = null;
+  private screens = new InstrumentScreens();
+  private solveRevision = 0;
   private chips: ChipController | null = null;
   private sim: SimClient | null = null;
   private simTimer: ReturnType<typeof setTimeout> | null = null;
@@ -135,7 +139,7 @@ export class SceneApp {
       this.scene, this.lab.terminals, '01', this.renderer.domElement, this.rig.camera,
     );
     this.controls = new ControlsController(
-      this.scene, this.lab.devices, '01', this.renderer.domElement,
+      '01', this.renderer.domElement,
     );
     // 自由视角输入（左键拖拽旋转 / 右键拖拽平移 / 滚轮缩放 / WASD 漫游 / R 复位）
     this.cameraInput = new CameraInput(
@@ -183,13 +187,15 @@ export class SceneApp {
   }
 
   private bindPicking(): void {
+    this.picking.onLead = (id) => this.leads.removeLead(id);
+    this.picking.onControlStart = (control, event) => this.controls.start(control, event);
     this.picking.onTerminal = (ep) => this.leads.handleTerminal(ep);
     this.picking.onDevice = (device, obj) => {
       const pos = obj.getWorldPosition(new THREE.Vector3());
       this.rig.focus(pos, 0.6, 38);
     };
     this.picking.onChip = (chipId) => this.chips?.onChip(chipId);
-    this.picking.onControl = (control, obj) => this.controls.handleControl(control, obj);
+    this.picking.onControl = (control) => this.controls.handleControl(control);
   }
 
   private bindBus(): void {
@@ -199,10 +205,17 @@ export class SceneApp {
     subscribe('course:enter', ({ courseId }) => this.enterCourse(courseId));
     subscribe('course:exit', () => {
       this.courseId = null;
+      this.solveRevision += 1;
+      this.chips?.setVisible(false);
       this.rig.returnSeat();
       this.publishProbe();
     });
-    subscribe('state:changed', () => this.scheduleSolve());
+    subscribe('state:changed', ({ scope, courseId }) => {
+      if (courseId && courseId !== this.courseId) return;
+      if (scope !== 'report') this.updateInstruments();
+      if (scope === 'report') return;
+      this.scheduleSolve();
+    });
     subscribe('leads:changed', () => {
       this.leads.refresh();
       this.scheduleSolve();
@@ -290,6 +303,9 @@ export class SceneApp {
       this.mountDiscrete(),
     ]);
     this.assembleChips();
+    this.refreshTrainerLabels();
+    this.updateInstruments();
+    this.leads.refresh();
     this.signalReady();
   }
 
@@ -420,7 +436,13 @@ export class SceneApp {
     const chipSpecs = this.manifest.props.chips
       ? Object.values(this.manifest.props.chips)
       : [];
-    this.chips = new ChipController(this.scene, this.rig, this.shell.getMount('hud'), chipSpecs, this.props, this.anchors);
+    const seat = this.props.seats.UQ;
+    const seatPosition = this.trainerModel && seat
+      ? this.trainerModel.localToWorld(new THREE.Vector3(...seat.pos))
+      : undefined;
+    this.chips = new ChipController(this.scene, this.rig, this.shell.getMount('hud'), chipSpecs, this.props, this.anchors,
+      seatPosition, () => this.courseId === '08' && (getBench('08').trainer.switches.power === true || this.lastSimOutput?.powered === true || this.lastSimOutput?.negativePowered === true));
+    this.chips.setVisible(this.courseId === '08');
     this.chips.attachPointer(this.renderer.domElement);
     // 验收 / 截图调试：?chip=inspect | clamp
     const chipAction = new URLSearchParams(location.search).get('chip');
@@ -438,168 +460,119 @@ export class SceneApp {
     this.publishProbe();
   }
 
-  /** 真实实训板：归一化到台面 footprint，按 props.json ports 建端子节点。 */
-  private async mountTrainer(): Promise<void> {
-    // 清掉占位实训板端子，避免临时终端 ID 残留
-    for (const ep of [...this.lab.terminals.keys()]) {
-      if (ep.device === 'trainer') this.lab.terminals.delete(ep);
+  private removePlaceholder(device: DeviceId): void {
+    const host = this.lab.devices.get(device);
+    if (host) host.visible = false;
+    for (const [endpoint, object] of this.lab.terminals) {
+      if (endpoint.device !== device) continue;
+      object.visible = false;
+      this.lab.terminals.delete(endpoint);
     }
-
-    const trainerHost = this.lab.devices.get('trainer');
-    const trainerGroup = new THREE.Group();
-    const trainerSlot = this.slotPose('trainer.slot');
-    if (trainerSlot) {
-      trainerGroup.position.copy(trainerSlot.pos);
-      trainerGroup.rotation.y = trainerSlot.rotY;
-    } else {
-      trainerGroup.position.set(0, 0.8, 0.05);
-    }
-    this.propsGroup.add(trainerGroup);
-
-    if (!this.props.present) {
-      logger.warn('props.json 不可用，实训板保留占位几何');
-      return;
-    }
-
-    const gltf = await this.loadGltf(propsUrl(this.props.trainer.glb), 'trainer.glb');
-    if (!gltf) {
-      logger.error('trainer.glb 加载失败，保留占位实训板');
-      return;
-    }
-    const inner = new THREE.Group();
-    inner.add(gltf.scene);
-
-    // 端口节点（props.json 局部坐标，随 inner 一起缩放）
-    const portMat = new THREE.MeshStandardMaterial({ color: 0xcc3333, roughness: 0.4 });
-    for (const [id, port] of Object.entries(this.props.trainer.ports)) {
-      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 12), portMat);
-      dot.position.fromArray(port.pos);
-      dot.userData = { kind: 'terminal', endpoint: { device: 'trainer', terminal: port.label } satisfies Endpoint };
-      inner.add(dot);
-      this.lab.terminals.set({ device: 'trainer', terminal: port.label }, dot);
-    }
-
-    trainerGroup.add(inner);
-
-    // 归一化到目标台面 footprint
-    const box = new THREE.Box3().setFromObject(inner);
-    const size = box.getSize(new THREE.Vector3());
-    const targetW = 0.56;
-    const targetD = 0.4;
-    const s = Math.min(targetW / (size.x || 1), targetD / (size.z || 1));
-    inner.scale.setScalar(s);
-    const box2 = new THREE.Box3().setFromObject(inner);
-    const center = box2.getCenter(new THREE.Vector3());
-    inner.position.sub(center);
-    // 实验箱面板数百个零件合批，降低 draw call（保留端口交互节点）
-    batchStaticMeshes(inner);
-
-    if (trainerHost) trainerHost.visible = false;
   }
 
-  /** 后排仪器：真实 GLB 落到占位设备位，按 props terminals 建端子；各仪器独立失败降级。 */
-  private async mountInstruments(): Promise<void> {
-    const SLOT_ANCHOR: Record<string, string> = {
-      psu: 'psu.slot',
-      afg: 'afg.slot',
-      scope: 'scope.slot',
-      millivolt: 'millivolt.slot',
-      dmm: 'dmm.slot',
-    };
-    const tasks = Object.entries(this.props.instruments).map(async ([id, def]) => {
-      const devId = id as unknown as DeviceId;
-      const dev = this.lab.devices.get(devId);
-      if (!dev) return;
-      const gltf = await this.loadGltf(propsUrl(def.glb), `${devId}.glb`);
-      if (!gltf) {
-        logger.error(`仪器 ${id} 加载失败，保留占位块`);
-        return;
-      }
-      dev.parent?.add(gltf.scene);
-      const slot = this.slotPose(SLOT_ANCHOR[id] ?? '');
-      if (slot) {
-        gltf.scene.position.copy(slot.pos);
-        gltf.scene.rotation.y = slot.rotY;
-      } else {
-        gltf.scene.position.copy(dev.position);
-      }
-      dev.visible = false;
+  private addTerminal(parent: THREE.Object3D, device: DeviceId, id: string, label: string, position: THREE.Vector3, radius: number): void {
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    const endpoint: Endpoint = { device, terminal: id };
+    hit.position.copy(position);
+    hit.userData = { kind: 'terminal', endpoint, label };
+    parent.add(hit);
+    this.lab.terminals.set(endpoint, hit);
+  }
 
-      // 仪器端子（局部坐标）
-      for (const [term, termDef] of Object.entries(def.terminals ?? {})) {
-        const dot = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.007, 0.007, 0.005, 12),
-          new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.4 }),
-        );
-        dot.position.fromArray(termDef.pos);
-        dot.userData = { kind: 'terminal', endpoint: { device: devId, terminal: term } satisfies Endpoint };
-        gltf.scene.add(dot);
-        this.lab.terminals.set({ device: devId, terminal: term }, dot);
+  private addFocus(group: THREE.Object3D, device: DeviceId): void {
+    const bounds = new THREE.Box3().setFromObject(group, true);
+    if (bounds.isEmpty()) return;
+    const size = bounds.getSize(new THREE.Vector3());
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.copy(bounds.getCenter(new THREE.Vector3()));
+    hit.userData = { kind: 'device', device };
+    this.propsGroup.add(hit);
+  }
+
+  private async mountTrainer(): Promise<void> {
+    if (!this.props.present) return;
+    const gltf = await this.loadGltf(propsUrl(this.props.trainer.glb), 'trainer.glb');
+    if (!gltf) return;
+    const root = new THREE.Group();
+    const slot = this.slotPose('trainer.slot');
+    root.position.copy(slot?.pos ?? new THREE.Vector3(0, 0.81, 0.05));
+    root.rotation.y = slot?.rotY ?? 0;
+    this.propsGroup.add(root);
+    const model = gltf.scene;
+    root.add(model);
+    this.trainerModel = model;
+    this.removePlaceholder('trainer');
+    for (const [id, port] of Object.entries(this.props.trainer.ports)) {
+      this.addTerminal(model, 'trainer', id, port.label, new THREE.Vector3(...port.pos), port.style === 'jack' ? 0.0031 : 0.0019);
+    }
+    this.controls.mount('trainer', model, this.props.trainer.controls);
+    this.addFocus(root, 'trainer');
+    batchStaticMeshes(model);
+  }
+
+  private refreshTrainerLabels(): void {
+    const names = this.props.trainer.coursePortLabels?.[this.courseId ?? '01'];
+    for (const [ep, mesh] of this.lab.terminals) {
+      if (ep.device === 'trainer' && names?.[ep.terminal]) mesh.userData.label = names[ep.terminal];
+    }
+  }
+
+  private async mountInstruments(): Promise<void> {
+    const tasks = Object.entries(this.props.instruments).map(async ([id, def]) => {
+      const device = id as DeviceId;
+      const gltf = await this.loadGltf(propsUrl(def.glb), `${device}.glb`);
+      if (!gltf) return;
+      const root = new THREE.Group();
+      const model = gltf.scene;
+      if (device === 'dmm') {
+        // The meter was exported in centimetres and away from the origin.
+        const bounds = new THREE.Box3().setFromObject(model);
+        const center = bounds.getCenter(new THREE.Vector3());
+        model.scale.setScalar(0.01);
+        model.position.set(-center.x * 0.01, -bounds.min.y * 0.01, -center.z * 0.01);
       }
-      // 仪器外壳/旋钮等静态零件按材质合批（毫伏表/电源原为 200+ draw calls）
-      batchStaticMeshes(gltf.scene);
+      root.add(model);
+      const slot = this.slotPose(`${device}.slot`);
+      root.position.copy(slot?.pos ?? this.lab.devices.get(device)?.position ?? new THREE.Vector3());
+      root.rotation.y = slot?.rotY ?? 0;
+      this.propsGroup.add(root);
+      this.removePlaceholder(device);
+      this.mountInstrumentTerminals(device, model, def);
+      this.controls.mount(device, model, def.controls ?? {});
+      this.screens.mount(device, root, model, def.display);
+      this.addFocus(root, device);
+      batchStaticMeshes(model);
     });
     await Promise.allSettled(tasks);
   }
 
-  /** 按课程挂载真实课程板卡：优先使用用户提供的实训板 R2 模型（boards/r2-*.glb），
-   *  缺失时退回套件 GLB；统一放到 trainer.slot 实验箱面板上方居中。 */
-  private async mountKit(courseId: CourseId): Promise<void> {
-    const kit = this.props.kits[courseId];
-    const board = this.props.boards?.[`r2-${courseId}`];
-    const glb = board?.glb ?? kit?.glb;
-    if (!glb) return;
-    // 清掉旧套件
-    const old = this.propsGroup.getObjectByName('active-kit');
-    if (old) this.propsGroup.remove(old);
-    const gltf = await this.loadGltf(propsUrl(glb), `board-${courseId}.glb`);
-    if (this.disposed) return;
-    if (gltf) {
-      const group = new THREE.Group();
-      group.name = 'active-kit';
-      group.userData = { kind: 'active-kit', courseId };
-      const slot = this.slotPose('trainer.slot');
-      if (slot) {
-        group.position.copy(slot.pos);
-        group.rotation.y = slot.rotY;
-      } else {
-        group.position.set(6.2, 0.79, -4.52);
+  private mountInstrumentTerminals(device: DeviceId, parent: THREE.Object3D, def: PropInstrument): void {
+    const bnc: Record<string, [string, string, string]> = {
+      gen: ['OUT', 'GND', 'MAIN'], ch1: ['CH1', 'CH1GND', 'CH1'], ch2: ['CH2', 'CH2GND', 'CH2'],
+      socket: ['red', 'black', 'INPUT'],
+    };
+    for (const [key, spec] of Object.entries(def.terminals ?? {})) {
+      const pos = new THREE.Vector3(...spec.pos);
+      const split = bnc[key];
+      if (!split) {
+        this.addTerminal(parent, device, key, spec.label, pos, device === 'dmm' ? 0.35 : 0.005);
+        continue;
       }
-      // 适配实验箱面板尺寸：真实实训板宽度约 0.30m，贴合箱体顶部中心
-      const bbox = new THREE.Box3().setFromObject(gltf.scene);
-      const size = bbox.getSize(new THREE.Vector3());
-      if (size.x > 1e-4) {
-        const s = THREE.MathUtils.clamp(0.31 / size.x, 0.8, 3.2);
-        gltf.scene.scale.setScalar(s);
-      }
-      const bbox2 = new THREE.Box3().setFromObject(gltf.scene);
-      const center = bbox2.getCenter(new THREE.Vector3());
-      gltf.scene.position.x -= center.x;
-      gltf.scene.position.z -= center.z;
-      gltf.scene.position.y -= bbox2.min.y;
-      gltf.scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.castShadow = false;
-          mesh.receiveShadow = false;
-        }
-      });
-      // 实验箱模型缩放后高度约 0.083m，板卡置于顶面略上方
-      group.position.y += 0.085;
-      // 真实实训板含 90–190 个多材质零件，挂载前按材质合批
-      batchStaticMeshes(gltf.scene);
-      group.add(gltf.scene);
-      this.propsGroup.add(group);
-    } else {
-      logger.error(`课程板卡 ${courseId} 加载失败`);
+      const [tip, ground, name] = split;
+      this.addTerminal(parent, device, tip, `${name} 信号端（探头）`, pos.clone().add(new THREE.Vector3(-0.003, 0, 0.003)), 0.0032);
+      this.addTerminal(parent, device, ground, `${name} 地夹`, pos.clone().add(new THREE.Vector3(0.006, 0, 0.002)), 0.0038);
     }
   }
 
   private enterCourse(courseId: CourseId): void {
     this.courseId = courseId;
+    this.lastSimOutput = null;
+    this.hudReadings.replaceChildren();
     this.leads.setCourse(courseId);
     this.controls.setCourse(courseId);
-    void this.mountKit(courseId);
+    this.chips?.setVisible(courseId === '08');
+    this.refreshTrainerLabels();
+    this.updateInstruments();
     this.publishProbe();
     this.scheduleSolve();
   }
@@ -608,7 +581,7 @@ export class SceneApp {
     if (!this.courseId) return null;
     const bench = getBench(this.courseId);
     const leads = getLeads(this.courseId);
-    const patches: Patch[] = leads.map((l, i) => ({
+    const patches: Patch[] = leads.filter((lead) => lead.a.device === 'trainer' && lead.b.device === 'trainer').map((l, i) => ({
       id: `patch-${i}`,
       from: l.a,
       to: l.b,
@@ -618,7 +591,7 @@ export class SceneApp {
     return {
       courseId: this.courseId,
       state: bench,
-      caseSettings: { courseId: this.courseId },
+      caseSettings: { courseId: this.courseId, power: bench.psu.pos.enabled || bench.trainer.switches.power === true },
       patches,
       leads,
       kit: { courseId: this.courseId, installed: {} },
@@ -628,16 +601,20 @@ export class SceneApp {
 
   private scheduleSolve(): void {
     if (this.simTimer) clearTimeout(this.simTimer);
-    this.simTimer = setTimeout(() => void this.solve(), 220);
+    const revision = ++this.solveRevision;
+    this.simTimer = setTimeout(() => void this.solve(revision), 220);
   }
 
-  private async solve(): Promise<void> {
+  private async solve(revision: number): Promise<void> {
     if (!this.sim) this.sim = await createSimClient();
+    if (revision !== this.solveRevision || this.disposed) return;
     const input = this.buildInput();
     if (!input) return;
     try {
       const output = await this.sim.solve(input);
+      if (revision !== this.solveRevision || this.disposed) return;
       this.lastSimOutput = output;
+      this.updateInstruments();
       bus.emit('sim:updated', { output });
       this.applyChipStatus(output);
       this.renderReadings(output);
@@ -661,6 +638,11 @@ export class SceneApp {
     }
   }
 
+  private updateInstruments(): void {
+    const course = this.courseId;
+    if (course) this.screens.update(getBench(course), this.lastSimOutput, this.controls.getEntry());
+  }
+
   private renderReadings(output: SimOutput): void {
     const fmt = (m: { display: string; unit: string }) => `${m.display} ${m.unit}`;
     this.hudReadings.innerHTML = '';
@@ -671,8 +653,8 @@ export class SceneApp {
       ['负电源', output.negativePowered ? '已上电' : '未上电'],
       ['起振', output.oscillating ? '是' : '否'],
     ];
-    if (typeof output.oscFreqHz === 'number') {
-      rows.push(['振荡频率', `${output.oscFreqHz.toFixed(1)} Hz`]);
+    if (this.courseId === '09' && output.oscillating && typeof output.oscDetectedHz === 'number') {
+      rows.push(['实测振荡频率', `${output.oscDetectedHz.toFixed(1)} Hz`]);
     }
     for (const [k, v] of rows) {
       const row = document.createElement('div');
@@ -783,6 +765,7 @@ export class SceneApp {
     this.picking.dispose();
     this.leads.dispose();
     this.controls.dispose();
+    this.screens.dispose();
     this.chips?.dispose();
     this.sim?.dispose();
     this.renderer.dispose();

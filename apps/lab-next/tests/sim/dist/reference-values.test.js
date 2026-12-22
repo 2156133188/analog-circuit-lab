@@ -876,22 +876,24 @@ function adaptInput(input) {
     vpp: s.afg.ampVpp ?? 0.05,
     frequency: s.afg.freqHz ?? 1e3,
     waveform: s.afg.wave ?? "sine",
-    psuOn: s.psu.pos.enabled,
+    psuOn: s.psu.pos.enabled || trainer.switches?.power === true || cs.power === true,
     voltage: s.psu.pos.voltage ?? 12,
-    negOn: s.psu.neg.enabled,
+    negOn: s.psu.neg.enabled || trainer.switches?.power === true || cs.power === true,
     negativeVoltage: s.psu.neg.voltage ?? 12,
     dmmMode: s.dmm.mode,
     load: Number(legacy("load", 1e9)),
     tail: trainer.switches?.tail === "current" || cs.tail === "current" ? "current" : "resistor",
     loop: trainer.switches?.loop === true || cs.loop === true,
     inputMode: trainer.switches?.inputMode ?? cs.inputMode ?? "single",
-    balance: Number(legacy("balance", 0)),
+    balance: Number(trainer.balance ?? legacy("balance", 0)),
     bias: Number(legacy("bias", 0.5)),
-    feedback: Number(legacy("feedback", 0.5)),
-    dc1: Number(legacy("dc1", 0)),
-    dc2: Number(legacy("dc2", 0)),
+    feedback: Number(trainer.feedbackPosition ?? legacy("feedback", 0.5)),
+    dc1: Number(trainer.dc1 ?? legacy("dc1", 0)),
+    dc2: Number(trainer.dc2 ?? legacy("dc2", 0)),
     chip: trainer.chip !== void 0 ? !!trainer.chip : cs.chip !== false,
-    power: cs.power !== false
+    // 旧契约在未提供 caseSettings.power 时默认按蓝箱已上电处理。
+    // 新应用会显式传入 true/false，因此关闭状态仍然严格生效。
+    power: trainer.switches?.power === true || cs.power !== false
   };
   const leads = {
     genTip: null,
@@ -903,7 +905,11 @@ function adaptInput(input) {
     meterTip: null,
     meterGnd: null,
     dmmRed: null,
-    dmmBlack: null
+    dmmBlack: null,
+    psuPlus: null,
+    psuMinus: null,
+    negMinus: null,
+    negCommon: null
   };
   const legacyLeads = s.leads;
   if (legacyLeads) {
@@ -935,6 +941,21 @@ function adaptInput(input) {
   pullEndpoint(s.millivolt.black, "meterGnd");
   const instrumentDevices = /* @__PURE__ */ new Set(["afg", "scope", "dmm", "millivolt"]);
   for (const lead of input.leads || []) {
+    if (lead.a.device === "psu" || lead.b.device === "psu") {
+      const psuEp = lead.a.device === "psu" ? lead.a : lead.b;
+      const train2 = psuEp === lead.a ? lead.b : lead.a;
+      const t = psuEp.terminal.trim();
+      const tu = t.toUpperCase();
+      if (tu === "GND" || tu === "COM" || tu.includes("GND")) {
+        if (!leads.psuMinus) leads.psuMinus = train2.terminal;
+        if (!leads.negCommon) leads.negCommon = train2.terminal;
+      } else if (t.includes("+")) {
+        if (!leads.psuPlus) leads.psuPlus = train2.terminal;
+      } else if (t.includes("-") || t.includes("\u2212") || t.includes("\uFF0D")) {
+        if (!leads.negMinus) leads.negMinus = train2.terminal;
+      }
+      continue;
+    }
     const inst = instrumentDevices.has(lead.a.device) ? lead.a : lead.b;
     const train = inst === lead.a ? lead.b : lead.a;
     const slotName = classify(inst.device, inst.terminal);
@@ -1009,7 +1030,6 @@ function buildNetwork(input) {
   const chipByRef = {};
   const seatForCourse = course === "08" ? { OA: "UQ" } : {};
   for (const chip of chips) {
-    if (chip.chipId) chipStatus[chip.chipId] = { phase: chip.phase, ok: false, code: null };
     if (chip.seatId) chipByRef[chip.seatId] = chip;
     if (chip.chipId) chipByRef[chip.chipId] = chip;
   }
@@ -1050,33 +1070,34 @@ function buildNetwork(input) {
     const r = node(rail);
     return !!p && !!r && p === r;
   };
-  if (state.power) {
-    const railDefs = [
-      ["plus", 12, "+12 V"],
-      ["minus", -12, "\u221212 V"],
-      ["plus5", 5, "+5 V"],
-      ["minus5", -5, "\u22125 V"],
-      ["dc1", state.dc1, "\u76F4\u6D41\u53EF\u8C03 1"],
-      ["dc2", state.dc2, "\u76F4\u6D41\u53EF\u8C03 2"]
-    ];
-    for (const [key, value, label] of railDefs) {
-      const id = RAILS[key];
-      const a = node(id);
-      if (active.has(a)) drive(a, "gnd", value, label);
-    }
+  const plusSourceOn = state.psuOn || state.power;
+  const minusSourceOn = state.negOn || state.power;
+  const externalPlusDirect = plusSourceOn && resolvedLead.psuPlus === node("KIT.VCC") && resolvedLead.psuMinus === "gnd";
+  const externalMinusDirect = minusSourceOn && resolvedLead.negMinus === node("KIT.VEE") && resolvedLead.negCommon === "gnd";
+  const railDefs = [
+    ["plus", state.voltage, "+12 V", plusSourceOn],
+    ["minus", -state.negativeVoltage, "\u221212 V", minusSourceOn],
+    ["plus5", 5, "+5 V", plusSourceOn],
+    ["minus5", -5, "\u22125 V", minusSourceOn],
+    ["dc1", state.dc1, "\u76F4\u6D41\u53EF\u8C03 1", plusSourceOn],
+    ["dc2", state.dc2, "\u76F4\u6D41\u53EF\u8C03 2", plusSourceOn]
+  ];
+  for (const [key, value, label, on] of railDefs) {
+    const railNode = node(RAILS[key]);
+    const skip = key === "plus" && externalPlusDirect || key === "minus" && externalMinusDirect;
+    if (on && active.has(railNode) && !skip) drive(railNode, "gnd", value, label);
   }
-  if (state.psuOn) drive(resolvedLead.psuPlus ?? null, resolvedLead.psuMinus ?? null, state.voltage, "\u5916\u7F6E\u7535\u6E90");
-  if (state.negOn) drive(resolvedLead.negMinus ?? null, resolvedLead.negCommon ?? null, -state.negativeVoltage, "\u5916\u7F6E\u8D1F\u7535\u6E90");
+  if (externalPlusDirect) drive(resolvedLead.psuPlus, resolvedLead.psuMinus, state.voltage, "\u5916\u7F6E\u7535\u6E90");
+  if (externalMinusDirect) drive(resolvedLead.negMinus, resolvedLead.negCommon, -state.negativeVoltage, "\u5916\u7F6E\u8D1F\u7535\u6E90");
   if (state.genOn) {
     drive(resolvedLead.genTip, resolvedLead.genGnd, 0, "\u4FE1\u53F7\u6E90", { freq: state.frequency, wave: state.waveform, amp: state.vpp / 2 });
   }
   const earths = ["ch1Gnd", "ch2Gnd", "genGnd", "meterGnd"].map((k) => resolvedLead[k]).filter(Boolean);
   if (new Set(earths).size > 1) fail("\u4FE1\u53F7\u6E90\u3001\u793A\u6CE2\u5668\u548C\u6BEB\u4F0F\u8868\u7684\u5730\u5939\u9700\u63A5\u516C\u5171\u5730");
-  const powered = (pin2, rail, on) => state.power && connected(pin2, rail) || on && resolvedLead.psuPlus === pin2 && resolvedLead.psuMinus === "gnd";
   if (course !== "01") {
-    reading.powered = powered("KIT.VCC", RAILS.plus, state.psuOn);
+    reading.powered = plusSourceOn && connected("KIT.VCC", RAILS.plus) || externalPlusDirect;
     if (course === "05" || course === "08") {
-      reading.negativePowered = powered("KIT.VEE", RAILS.minus, state.negOn);
+      reading.negativePowered = minusSourceOn && connected("KIT.VEE", RAILS.minus) || externalMinusDirect;
     }
   }
   const looseSeries = 1e5;
@@ -1128,7 +1149,7 @@ function buildNetwork(input) {
   if (course === "02") {
     add("R", kitNet("VCC"), kitNet("B"), 2e4 + state.bias * 1e5);
   }
-  if (course === "08" && state.chip) {
+  if (course === "08") {
     const chip = chipFor("UQ") ?? chipFor("OA");
     const phase = chip?.phase ?? "seated";
     const seatOk = reading.powered && reading.negativePowered;
@@ -1158,7 +1179,7 @@ function buildNetwork(input) {
       markChip("UQ", phase, true, null);
       elements.push({ type: "OA", p: node("KIT.NON"), n: node("KIT.INV"), out: node("KIT.Uo"), vcc, vee, A: 2e4, rin: 2e6, vos: offset * 2e4 });
     } else {
-      markChip("UQ", phase, false, "chip_missing");
+      markChip("UQ", phase, true, null);
     }
   }
   if (course === "09") {
@@ -1246,7 +1267,8 @@ function traceFromWave(time, wave, frequency) {
     vpp: vpp > 0 ? vpp : null,
     vrms: rms > 1e-9 ? rms : null,
     freqHz,
-    periodUs: freqHz && freqHz > 0 ? 1e6 / freqHz : null
+    periodUs: freqHz && freqHz > 0 ? 1e6 / freqHz : null,
+    sampleSpanSec: Math.max(0, time.at(-1) ?? 0) - Math.max(0, time[0] ?? 0)
   };
 }
 function clampFault(severity, message) {

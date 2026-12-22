@@ -94,22 +94,24 @@ export function adaptInput(input: BenchInput): { state: NormState; leads: Record
     vpp: s.afg.ampVpp ?? 0.05,
     frequency: s.afg.freqHz ?? 1000,
     waveform: s.afg.wave ?? 'sine',
-    psuOn: s.psu.pos.enabled,
+    psuOn: s.psu.pos.enabled || trainer.switches?.power === true || cs.power === true,
     voltage: s.psu.pos.voltage ?? 12,
-    negOn: s.psu.neg.enabled,
+    negOn: s.psu.neg.enabled || trainer.switches?.power === true || cs.power === true,
     negativeVoltage: s.psu.neg.voltage ?? 12,
     dmmMode: s.dmm.mode,
     load: Number(legacy('load', 1e9)),
     tail: (trainer.switches?.tail === 'current' || cs.tail === 'current') ? 'current' : 'resistor',
     loop: trainer.switches?.loop === true || cs.loop === true,
     inputMode: (trainer.switches?.inputMode as NormState['inputMode']) ?? (cs.inputMode as NormState['inputMode']) ?? 'single',
-    balance: Number(legacy('balance', 0)),
+    balance: Number(trainer.balance ?? legacy('balance', 0)),
     bias: Number(legacy('bias', 0.5)),
-    feedback: Number(legacy('feedback', 0.5)),
-    dc1: Number(legacy('dc1', 0)),
-    dc2: Number(legacy('dc2', 0)),
+    feedback: Number(trainer.feedbackPosition ?? legacy('feedback', 0.5)),
+    dc1: Number(trainer.dc1 ?? legacy('dc1', 0)),
+    dc2: Number(trainer.dc2 ?? legacy('dc2', 0)),
     chip: trainer.chip !== undefined ? !!trainer.chip : cs.chip !== false,
-    power: cs.power !== false,
+    // 旧契约在未提供 caseSettings.power 时默认按蓝箱已上电处理。
+    // 新应用会显式传入 true/false，因此关闭状态仍然严格生效。
+    power: trainer.switches?.power === true || cs.power !== false,
   };
 
   // 引线归并：优先 CONTRACT 的 leads 数组 / 仪器端点，兼容旧 state.leads 映射。
@@ -288,31 +290,43 @@ export function buildNetwork(input: BenchInput): NormNet {
     return !!p && !!r && p === r;
   };
 
-  if (state.power) {
-    const railDefs: [keyof typeof RAILS, number, string][] = [
-      ['plus', 12, '+12 V'], ['minus', -12, '−12 V'], ['plus5', 5, '+5 V'],
-      ['minus5', -5, '−5 V'], ['dc1', state.dc1, '直流可调 1'], ['dc2', state.dc2, '直流可调 2'],
-    ];
-    for (const [key, value, label] of railDefs) {
-      const id = RAILS[key]; const a = node(id);
-      if (active.has(a)) drive(a, 'gnd', value, label);
-    }
+  // 蓝箱电源从真实的电源轨出发，必须通过箱上的端子接到电路节点。
+  // psuOn / negOn 仍兼容旧自动演示流程。自动演示若把外置 PSU 直接接到
+  // KIT.VCC / KIT.VEE，则使用该直接接线作为电源源点，不重复给同一节点加源。
+  const plusSourceOn = state.psuOn || state.power;
+  const minusSourceOn = state.negOn || state.power;
+  const externalPlusDirect = plusSourceOn
+    && resolvedLead.psuPlus === node('KIT.VCC')
+    && resolvedLead.psuMinus === 'gnd';
+  const externalMinusDirect = minusSourceOn
+    && resolvedLead.negMinus === node('KIT.VEE')
+    && resolvedLead.negCommon === 'gnd';
+
+  const railDefs: [keyof typeof RAILS, number, string, boolean][] = [
+    ['plus', state.voltage, '+12 V', plusSourceOn],
+    ['minus', -state.negativeVoltage, '−12 V', minusSourceOn],
+    ['plus5', 5, '+5 V', plusSourceOn],
+    ['minus5', -5, '−5 V', minusSourceOn],
+    ['dc1', state.dc1, '直流可调 1', plusSourceOn],
+    ['dc2', state.dc2, '直流可调 2', plusSourceOn],
+  ];
+  for (const [key, value, label, on] of railDefs) {
+    const railNode = node(RAILS[key]);
+    const skip = (key === 'plus' && externalPlusDirect) || (key === 'minus' && externalMinusDirect);
+    if (on && active.has(railNode) && !skip) drive(railNode, 'gnd', value, label);
   }
-  if (state.psuOn) drive(resolvedLead.psuPlus ?? null, resolvedLead.psuMinus ?? null, state.voltage, '外置电源');
-  if (state.negOn) drive(resolvedLead.negMinus ?? null, resolvedLead.negCommon ?? null, -state.negativeVoltage, '外置负电源');
+  if (externalPlusDirect) drive(resolvedLead.psuPlus, resolvedLead.psuMinus, state.voltage, '外置电源');
+  if (externalMinusDirect) drive(resolvedLead.negMinus, resolvedLead.negCommon, -state.negativeVoltage, '外置负电源');
   if (state.genOn) {
     drive(resolvedLead.genTip, resolvedLead.genGnd, 0, '信号源', { freq: state.frequency, wave: state.waveform, amp: state.vpp / 2 });
   }
-
   const earths = ['ch1Gnd', 'ch2Gnd', 'genGnd', 'meterGnd'].map((k) => resolvedLead[k]).filter(Boolean);
   if (new Set(earths).size > 1) fail('信号源、示波器和毫伏表的地夹需接公共地');
 
-  const powered = (pin: string, rail: string, on: boolean, plusKey = 'psuPlus', minusKey = 'psuMinus') =>
-    (state.power && connected(pin, rail)) || (on && resolvedLead[plusKey] === node(pin) && resolvedLead[minusKey] === 'gnd');
   if (course !== '01') {
-    reading.powered = powered('KIT.VCC', RAILS.plus, state.psuOn);
+    reading.powered = (plusSourceOn && connected('KIT.VCC', RAILS.plus)) || externalPlusDirect;
     if (course === '05' || course === '08') {
-      reading.negativePowered = powered('KIT.VEE', RAILS.minus, state.negOn, 'negMinus', 'negCommon');
+      reading.negativePowered = (minusSourceOn && connected('KIT.VEE', RAILS.minus)) || externalMinusDirect;
     }
   }
 

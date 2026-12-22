@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import type { DeviceId, Endpoint } from '../types';
 
 export interface PickTarget {
-  kind: 'terminal' | 'device' | 'chip' | 'control' | 'unknown';
+  kind: 'terminal' | 'device' | 'chip' | 'control' | 'lead' | 'unknown';
   endpoint?: Endpoint;
   device?: DeviceId;
   chipId?: string;
+  leadId?: string;
   control?: unknown;
   object: THREE.Object3D;
 }
@@ -27,6 +28,8 @@ export class Picking {
   onTerminal?: (ep: Endpoint, obj: THREE.Object3D) => void;
   onDevice?: (device: DeviceId, obj: THREE.Object3D) => void;
   onChip?: (chipId: string, obj: THREE.Object3D) => void;
+  onLead?: (id: string) => void;
+  onControlStart?: (control: unknown, event: PointerEvent) => boolean;
   onControl?: (control: unknown, obj: THREE.Object3D) => void;
 
   constructor(dom: HTMLElement, camera: THREE.PerspectiveCamera, root: THREE.Object3D) {
@@ -52,6 +55,7 @@ export class Picking {
       if (ud?.kind === 'chip') {
         return { kind: 'chip', chipId: ud.chipId as string, object: cur };
       }
+      if (ud?.kind === 'lead') return { kind: 'lead', leadId: ud.leadId as string, object: cur };
       if (ud?.kind === 'control') {
         return { kind: 'control', control: ud.control, object: cur };
       }
@@ -70,11 +74,16 @@ export class Picking {
     const targets: THREE.Object3D[] = [];
     for (const child of this.root.children) {
       if (child.userData?.nonInteractive || (child as THREE.Light).isLight) continue;
-      child.traverse((o) => {
-        if (o.visible && o.userData?.kind) targets.push(o);
+      child.traverseVisible((o) => {
+        if (o.userData?.kind) targets.push(o);
       });
     }
     const hits = this.raycaster.intersectObjects(targets, false);
+    const priority = (hit: THREE.Intersection) => {
+      const kind = hit.object.userData.kind;
+      return kind === 'device' ? 2 : kind === 'lead' ? 1 : 0;
+    };
+    hits.sort((a, b) => priority(a) - priority(b));
     for (const hit of hits) {
       const target = this.resolveTarget(hit.object);
       if (target) return target;
@@ -103,6 +112,7 @@ export class Picking {
     if (now - this.lastHoverAt < 90) return;
     this.lastHoverAt = now;
     const target = this.pick(ev);
+    this.dom.title = String(target?.object.userData.label ?? (target?.kind === 'lead' ? '点击拔下导线' : ''));
     if (this.hovered !== target?.object) {
       if (this.hovered) this.setHighlight(this.hovered, false);
       this.hovered = target?.object ?? null;
@@ -111,6 +121,8 @@ export class Picking {
   };
 
   private handleDown = (ev: PointerEvent): void => {
+    const hit = ev.button === 0 ? this.pick(ev) : null;
+    if (hit?.kind === 'control' && this.onControlStart?.(hit.control, ev)) { this.down = null; return; }
     this.down = { x: ev.clientX, y: ev.clientY, button: ev.button, pointerId: ev.pointerId };
   };
 
@@ -130,6 +142,9 @@ export class Picking {
         break;
       case 'chip':
         this.onChip?.(target.chipId!, target.object);
+        break;
+      case 'lead':
+        this.onLead?.(target.leadId!);
         break;
       case 'control':
         this.onControl?.(target.control, target.object);

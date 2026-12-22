@@ -20,6 +20,7 @@ export interface ScopeTrace {
   vrms: number | null;
   freqHz: number | null;
   periodUs: number | null;
+  sampleSpanSec?: number;
 }
 
 export interface MeterReading {
@@ -54,6 +55,7 @@ export interface SimOutput {
   warnings?: SimFault[];
   /** 09 振荡器估算频率（Hz）；其余课程为 null。 */
   oscFreqHz?: number | null;
+  oscDetectedHz?: number | null;
   /** 芯片状态回显：位号/座号 -> 相位与仿真判定结果。 */
   chipStatus?: Record<string, SimChipStatus>;
 }

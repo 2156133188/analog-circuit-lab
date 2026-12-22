@@ -58,7 +58,7 @@ for (const id of COURSE_IDS) {
     }
     const d = spec.documents;
     assert.equal(d.indexUrl, `assets/docs/${id}/index.json`);
-    assert.equal(d.handoutUrl, `assets/docs/${id}/handout-reflow.html`);
+    assert.equal(d.handoutUrl, `assets/docs/${id}/handout-digital.html`);
     assert.equal(d.reportPrintUrl, `assets/docs/${id}/report-print.html`);
     assert.deepEqual(d.reportPages, [`assets/docs/${id}/report-1.svg`, `assets/docs/${id}/report-2.svg`]);
     // 清单内报告页文件真实存在

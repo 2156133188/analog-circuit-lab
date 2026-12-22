@@ -23,7 +23,7 @@ export function emptyLabSnapshot(): LabSnapshot {
 export function docUrls(id: CourseId): CourseDocuments {
   return {
     indexUrl: `assets/docs/${id}/index.json`,
-    handoutUrl: `assets/docs/${id}/handout-reflow.html`,
+    handoutUrl: `assets/docs/${id}/handout-digital.html`,
     reportPrintUrl: `assets/docs/${id}/report-print.html`,
     reportPages: [`assets/docs/${id}/report-1.svg`, `assets/docs/${id}/report-2.svg`],
   };

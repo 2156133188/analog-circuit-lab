@@ -16,7 +16,7 @@ function emptyLabSnapshot() {
 function docUrls(id) {
   return {
     indexUrl: `assets/docs/${id}/index.json`,
-    handoutUrl: `assets/docs/${id}/handout-reflow.html`,
+    handoutUrl: `assets/docs/${id}/handout-digital.html`,
     reportPrintUrl: `assets/docs/${id}/report-print.html`,
     reportPages: [`assets/docs/${id}/report-1.svg`, `assets/docs/${id}/report-2.svg`]
   };
@@ -513,7 +513,11 @@ var spec2 = {
       narration: "\u7535\u6E90\u6B63\u7AEF\u63A5 +12 V\uFF0C\u56DE\u8DEF\u63A5 0 V\uFF0C\u786E\u8BA4\u540E\u5408\u4E0A\u7535\u6E90\u3002",
       apply: (draft) => {
         draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: 0, enabled: false } };
-      }
+      },
+      leads: [
+        { id: "02:auto-psu-plus", color: "red", kind: "banana-red", a: { device: "psu", terminal: "+" }, b: { device: "trainer", terminal: "J266.48" } },
+        { id: "02:auto-psu-gnd", color: "black", kind: "banana-black", a: { device: "psu", terminal: "GND" }, b: { device: "trainer", terminal: "J103.232" } }
+      ]
     },
     {
       id: "02:demo-3",
@@ -752,7 +756,12 @@ var spec3 = {
           pos: { voltage: 12, enabled: true },
           neg: { voltage: -12, enabled: true }
         };
-      }
+      },
+      leads: [
+        { id: "05:auto-psu-plus", color: "red", kind: "banana-red", a: { device: "psu", terminal: "+" }, b: { device: "trainer", terminal: "J497.281" } },
+        { id: "05:auto-psu-gnd", color: "black", kind: "banana-black", a: { device: "psu", terminal: "GND" }, b: { device: "trainer", terminal: "J412.420" } },
+        { id: "05:auto-psu-neg", color: "blue", kind: "banana-blue", a: { device: "psu", terminal: "\u2212" }, b: { device: "trainer", terminal: "J497.502" } }
+      ]
     },
     {
       id: "05:demo-3",
@@ -996,7 +1005,12 @@ var spec4 = {
       narration: "\u6B63\u7535\u6E90\u63A5 +V/0 V\uFF0C\u8D1F\u7535\u6E90\u63A5 \u2212V/0 V\uFF0C\u4E24\u8DEF\u72EC\u7ACB\u5F00\u542F\u3002",
       apply: (draft) => {
         draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: -12, enabled: true } };
-      }
+      },
+      leads: [
+        { id: "08:auto-psu-plus", color: "red", kind: "banana-red", a: { device: "psu", terminal: "+" }, b: { device: "trainer", terminal: "J478.571" } },
+        { id: "08:auto-psu-gnd", color: "black", kind: "banana-black", a: { device: "psu", terminal: "GND" }, b: { device: "trainer", terminal: "J366.758" } },
+        { id: "08:auto-psu-neg", color: "blue", kind: "banana-blue", a: { device: "psu", terminal: "\u2212" }, b: { device: "trainer", terminal: "J552.648" } }
+      ]
     },
     {
       id: "08:demo-5",
@@ -1230,6 +1244,10 @@ var spec5 = {
         draft.psu = { pos: { voltage: 12, enabled: true }, neg: { voltage: 0, enabled: false } };
         draft.dmm = { mode: "dcV" };
       },
+      leads: [
+        { id: "09:auto-psu-plus", color: "red", kind: "banana-red", a: { device: "psu", terminal: "+" }, b: { device: "trainer", terminal: "J832.66" } },
+        { id: "09:auto-psu-gnd", color: "black", kind: "banana-black", a: { device: "psu", terminal: "GND" }, b: { device: "trainer", terminal: "J865.212" } }
+      ],
       waitMs: 600
     },
     {

@@ -32,7 +32,7 @@ export interface PropInstrument {
   station?: string;
   controls?: Record<string, PropControl>;
   terminals?: Record<string, PropTerminal>;
-  display?: { node?: string; pos?: [number, number, number] };
+  display?: { node?: string; pos?: [number, number, number]; widthCm?: number; heightCm?: number };
 }
 
 export interface PropKit {
@@ -86,6 +86,7 @@ export interface PropsData {
     glb: string;
     ports: Record<string, PropPort>;
     controls: Record<string, PropControl>;
+    coursePortLabels?: Record<string, Record<string, string>>;
     sockets: { kind: string; pos: [number, number, number] }[];
   };
   instruments: Record<string, PropInstrument>;
@@ -120,7 +121,7 @@ export async function loadPropsData(): Promise<PropsData> {
     const res = await fetch(`${BASE}props.json`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const raw = (await res.json()) as {
-      trainer?: { glb?: string; ports?: Record<string, PropPort>; controls?: Record<string, PropControl>; sockets?: { kind: string; pos: [number, number, number] }[] };
+      trainer?: { glb?: string; ports?: Record<string, PropPort>; controls?: Record<string, PropControl>; coursePortLabels?: Record<string, Record<string, string>>; sockets?: { kind: string; pos: [number, number, number] }[] };
       instruments?: Record<string, PropInstrument>;
       kits?: Record<string, PropKit>;
       boards?: Record<string, { glb: string; anchors?: string[] }>;
@@ -135,6 +136,7 @@ export async function loadPropsData(): Promise<PropsData> {
         glb: raw.trainer?.glb ?? 'trainer.glb',
         ports: raw.trainer?.ports ?? {},
         controls: raw.trainer?.controls ?? {},
+        coursePortLabels: raw.trainer?.coursePortLabels,
         sockets: raw.trainer?.sockets ?? [],
       },
       instruments: raw.instruments ?? {},
