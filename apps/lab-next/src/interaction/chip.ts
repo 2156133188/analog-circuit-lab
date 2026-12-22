@@ -513,6 +513,11 @@ export class ChipController {
     void this.attachChipGlb(spec, group);
   }
 
+  /** 芯片查看/夹持/对准持握期间，视角拖拽与滚轮让给芯片旋转/缩放。 */
+  isManipulating(): boolean {
+    return this.held !== null;
+  }
+
   /** 拖拽旋转 / 滚轮缩放（查看 / 对准阶段）。 */
   attachPointer(dom: HTMLElement): void {
     this.pointerDom = dom;

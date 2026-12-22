@@ -18,6 +18,8 @@ import { Picking } from '../interaction/picking';
 import { LeadManager } from '../interaction/leads';
 import { ControlsController } from '../interaction/controls';
 import { ChipController } from '../interaction/chip';
+import { CameraInput } from '../interaction/cameraControl';
+import { batchStaticMeshes, type BatchStats } from './batchStatic';
 import { createSimClient, type SimClient, type SimOutput } from '../core/simClient';
 import { getBench, getLeads, getChipStates, getSave } from '../state/save';
 import { loadPropsData, propsUrl, EMPTY_PROPS, type PropsData, type PropTerminal } from './propsStage';
@@ -55,6 +57,7 @@ export class SceneApp {
   private picking: Picking;
   private leads: LeadManager;
   private controls: ControlsController;
+  private cameraInput: CameraInput | null = null;
   private chips: ChipController | null = null;
   private sim: SimClient | null = null;
   private simTimer: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +69,15 @@ export class SceneApp {
   private discreteGroups = new Map<string, THREE.Group>();
   private gltfLoader = new GLTFLoader();
   private failedAssets: string[] = [];
+  private batchStats: BatchStats | null = null;
   private ready = false;
+  /** 自适应分辨率：dpr 上限 1.5，帧时间过高时逐级降采样到 0.75，保流畅不砍画质。 */
+  private maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  private currentDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  private perfAccum = 0;
+  private perfFrames = 0;
+  private fps = 0;
+  private lastPerfAdjust = 0;
   /** lab.glb 场景是否已 settled（成功加载或降级占位）；ready 必须等它为 true。 */
   private labLoaded = false;
   /** 最近一次仿真输出（__lab.simOutput / hudReadings 同源）。 */
@@ -80,20 +91,20 @@ export class SceneApp {
     this.manifest = manifest;
     this.shell = shell;
 
-    // 渲染器
+    // 渲染器：高 DPI 封顶 1.5（4K/缩放屏不做 2x 超采样，避免像素填充爆炸）
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 真实场景已烘焙室内光感：关闭每帧阴影贴图重算（大场景阴影会重复提交全部几何体）
+    this.renderer.shadowMap.enabled = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x10141a);
-    this.scene.fog = new THREE.Fog(0x10141a, 4, 12);
+    this.scene.background = new THREE.Color(0x1b232b);
+    // 不加雾：真实教室模型有窗外与墙面细节，雾会压灰远处；距离本身在 12m 内
 
     // 环境反射（PBR 占位接口；后期画质档位在此切换）
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -119,13 +130,20 @@ export class SceneApp {
     shell.getMount('hud').appendChild(this.hudReadings);
 
     // 交互装配
-    this.picking = new Picking(this.renderer.domElement, this.rig.camera);
+    this.picking = new Picking(this.renderer.domElement, this.rig.camera, this.scene);
     this.leads = new LeadManager(
       this.scene, this.lab.terminals, '01', this.renderer.domElement, this.rig.camera,
     );
     this.controls = new ControlsController(
       this.scene, this.lab.devices, '01', this.renderer.domElement,
     );
+    // 自由视角输入（左键拖拽旋转 / 右键拖拽平移 / 滚轮缩放 / WASD 漫游 / R 复位）
+    this.cameraInput = new CameraInput(
+      this.renderer.domElement,
+      this.rig,
+      () => (this.chips?.isManipulating() ?? false) || this.controls.isDraggingControl(),
+    );
+    this.mountCameraHelp();
     // ChipController 在 loadProps 拿到真实 props（seats/tools）后装配。
 
     this.bindPicking();
@@ -139,16 +157,29 @@ export class SceneApp {
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight(0xbcd4e8, 0x3a332c, 0.45);
+    const hemi = new THREE.HemisphereLight(0xe8f1fa, 0x4a433a, 1.05);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff2e0, 1.0);
-    key.position.set(2.5, 4, 2.5);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.22);
+    this.scene.add(ambient);
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.15);
+    key.position.set(6.5, 6, 2);
     this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0x88aaff, 0.25);
-    fill.position.set(-2, 2, -2);
+    const fill = new THREE.DirectionalLight(0xbfd8ff, 0.42);
+    fill.position.set(2, 3, -8);
     this.scene.add(fill);
+  }
+
+  /** 视角操作提示（底部居中细条，不拦截鼠标）。 */
+  private mountCameraHelp(): void {
+    const el = document.createElement('div');
+    el.id = 'camera-help';
+    el.dataset.hudRegion = 'camera-help';
+    el.style.cssText =
+      'position:absolute;left:50%;bottom:42px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;' +
+      'background:rgba(8,12,18,0.72);border:1px solid rgba(255,255,255,0.14);color:#dbe6ee;font-size:12px;' +
+      'line-height:1.4;white-space:nowrap;pointer-events:none;backdrop-filter:blur(6px);z-index:23;';
+    el.textContent = '自由视角：左键拖拽旋转 · 右键拖拽平移 · 滚轮缩放 · WASD 移动 · Q/E 升降 · R 复位';
+    this.shell.getMount('hud').appendChild(el);
   }
 
   private bindPicking(): void {
@@ -197,16 +228,34 @@ export class SceneApp {
     this.rig.returnSeat();
 
     if (this.manifest.lab.glbPresent) {
-      this.shell.setStatus('正在加载实验室场景模型（lab.glb，约 19.0 MiB）…');
+      this.shell.setStatus('正在加载实验室场景模型（用户提供的实验室总装模型）…');
       try {
         const gltf = await this.gltfLoader.loadAsync(`${import.meta.env.BASE_URL}assets/${this.manifest.lab.glb}`);
         if (this.disposed) return;
-        this.scene.add(gltf.scene);
-        // 按 trainer.slot 锚点（已换算 three 坐标）摆放首帧机位；不用房间包围盒估距。
+        // 使用用户提供的真实实验室模型（ENV_Classroom 导出自 model-source 空间与家具总装）：
+        // 1) 原模型学生侧朝 -Y（three +Z），旋转 180° 使工位朝向与本应用锚点一致；
+        // 2) 平移使源模型主工位桌心 (-0.75,-0.91) 对齐 trainer.slot (6.20,4.52) 锚点。
+        const labGroup = new THREE.Group();
+        labGroup.name = 'user-lab-env';
+        labGroup.userData = { nonInteractive: true };
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.frustumCulled = true;
+        });
+        labGroup.rotation.y = Math.PI;
+        labGroup.position.set(5.45, 0, -3.61);
+        labGroup.add(gltf.scene);
+        // 静态合并：把 120+ 个共享材质网格压成几十个 draw call（这是流畅度的关键）
+        this.batchStats = batchStaticMeshes(labGroup);
+        this.scene.add(labGroup);
+        logger.info(`lab.glb 已加载并合批：${JSON.stringify(this.batchStats)}`);
+        // 按 trainer.slot 锚点摆放初始机位
         const refSlot = resolveSlot(this.anchors, 'trainer.slot');
         const ref = refSlot ? new THREE.Vector3(...refSlot.pos) : new THREE.Vector3(...fallbackSeat.target);
         this.rig.setOverview(ref);
-        logger.info('lab.glb 已加载');
       } catch (err) {
         // 核心场景资产失败：记入 failedAssets 便于探针/E2E 可见，同时保留占位场景不静默崩溃。
         this.failedAssets.push(this.manifest.lab.glb);
@@ -355,6 +404,14 @@ export class SceneApp {
       discrete: Object.fromEntries(
         [...this.discreteGroups.entries()].map(([id, g]) => [id, { visible: g.visible }]),
       ),
+      camera: this.rig.getPose(),
+      performance: {
+        fps: Math.round(this.fps),
+        dpr: this.currentDpr,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        batch: this.batchStats,
+      },
     };
   }
 
@@ -434,6 +491,8 @@ export class SceneApp {
     const box2 = new THREE.Box3().setFromObject(inner);
     const center = box2.getCenter(new THREE.Vector3());
     inner.position.sub(center);
+    // 实验箱面板数百个零件合批，降低 draw call（保留端口交互节点）
+    batchStaticMeshes(inner);
 
     if (trainerHost) trainerHost.visible = false;
   }
@@ -477,27 +536,62 @@ export class SceneApp {
         gltf.scene.add(dot);
         this.lab.terminals.set({ device: devId, terminal: term }, dot);
       }
+      // 仪器外壳/旋钮等静态零件按材质合批（毫伏表/电源原为 200+ draw calls）
+      batchStaticMeshes(gltf.scene);
     });
     await Promise.allSettled(tasks);
   }
 
-  /** 按课程挂载套件 GLB（kits/01|02|05|08|09.glb）。 */
+  /** 按课程挂载真实课程板卡：优先使用用户提供的实训板 R2 模型（boards/r2-*.glb），
+   *  缺失时退回套件 GLB；统一放到 trainer.slot 实验箱面板上方居中。 */
   private async mountKit(courseId: CourseId): Promise<void> {
     const kit = this.props.kits[courseId];
-    if (!kit) return;
+    const board = this.props.boards?.[`r2-${courseId}`];
+    const glb = board?.glb ?? kit?.glb;
+    if (!glb) return;
     // 清掉旧套件
     const old = this.propsGroup.getObjectByName('active-kit');
     if (old) this.propsGroup.remove(old);
-    const gltf = await this.loadGltf(propsUrl(kit.glb), `kit-${courseId}.glb`);
+    const gltf = await this.loadGltf(propsUrl(glb), `board-${courseId}.glb`);
     if (this.disposed) return;
     if (gltf) {
       const group = new THREE.Group();
       group.name = 'active-kit';
-      group.position.set(0, 0.82, 0.18);
+      group.userData = { kind: 'active-kit', courseId };
+      const slot = this.slotPose('trainer.slot');
+      if (slot) {
+        group.position.copy(slot.pos);
+        group.rotation.y = slot.rotY;
+      } else {
+        group.position.set(6.2, 0.79, -4.52);
+      }
+      // 适配实验箱面板尺寸：真实实训板宽度约 0.30m，贴合箱体顶部中心
+      const bbox = new THREE.Box3().setFromObject(gltf.scene);
+      const size = bbox.getSize(new THREE.Vector3());
+      if (size.x > 1e-4) {
+        const s = THREE.MathUtils.clamp(0.31 / size.x, 0.8, 3.2);
+        gltf.scene.scale.setScalar(s);
+      }
+      const bbox2 = new THREE.Box3().setFromObject(gltf.scene);
+      const center = bbox2.getCenter(new THREE.Vector3());
+      gltf.scene.position.x -= center.x;
+      gltf.scene.position.z -= center.z;
+      gltf.scene.position.y -= bbox2.min.y;
+      gltf.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+        }
+      });
+      // 实验箱模型缩放后高度约 0.083m，板卡置于顶面略上方
+      group.position.y += 0.085;
+      // 真实实训板含 90–190 个多材质零件，挂载前按材质合批
+      batchStaticMeshes(gltf.scene);
       group.add(gltf.scene);
       this.propsGroup.add(group);
     } else {
-      logger.error(`套件 ${courseId} 加载失败`);
+      logger.error(`课程板卡 ${courseId} 加载失败`);
     }
   }
 
@@ -640,10 +734,39 @@ export class SceneApp {
   }
 
   private loop = (): void => {
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
+    this.cameraInput?.tick(dt);
     this.rig.update(dt);
     this.renderer.render(this.scene, this.rig.camera);
+    this.adaptQuality(rawDt);
   };
+
+  /** 帧时间自适应：低帧率时逐级降低渲染分辨率（不砍模型/贴图细节）。 */
+  private adaptQuality(rawDt: number): void {
+    if (rawDt <= 0 || rawDt > 0.5) return;
+    this.perfAccum += rawDt;
+    this.perfFrames += 1;
+    if (this.perfAccum < 1.25) return;
+    this.fps = this.perfFrames / this.perfAccum;
+    const now = performance.now();
+    let changed = false;
+    if (this.fps < 38 && this.currentDpr > 0.75) {
+      this.currentDpr = Math.max(0.75, +(this.currentDpr - 0.25).toFixed(2));
+      changed = true;
+    } else if (this.fps > 56 && this.currentDpr < this.maxDpr && now - this.lastPerfAdjust > 8000) {
+      this.currentDpr = Math.min(this.maxDpr, +(this.currentDpr + 0.25).toFixed(2));
+      changed = true;
+    }
+    if (changed) {
+      this.lastPerfAdjust = now;
+      this.renderer.setPixelRatio(this.currentDpr);
+      this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+      logger.info(`画质自适应：${Math.round(this.fps)} fps → DPR ${this.currentDpr}`);
+    }
+    this.perfAccum = 0;
+    this.perfFrames = 0;
+  }
 
   dispose(): void {
     this.disposed = true;
@@ -655,6 +778,8 @@ export class SceneApp {
     this.busUnsubs.forEach((off) => off());
     this.busUnsubs = [];
     window.removeEventListener('resize', this.onResize);
+    this.cameraInput?.dispose();
+    document.getElementById('camera-help')?.remove();
     this.picking.dispose();
     this.leads.dispose();
     this.controls.dispose();

@@ -90,6 +90,7 @@ export interface PropsData {
   };
   instruments: Record<string, PropInstrument>;
   kits: Record<string, PropKit>;
+  boards?: Record<string, { glb: string; anchors?: string[] }>;
   chips: Record<string, PropChip>;
   seats: Record<string, PropSeat>;
   tools: Record<string, { glb: string; kind: string }>;
@@ -104,6 +105,7 @@ export const EMPTY_PROPS: PropsData = {
   trainer: { glb: 'trainer.glb', ports: {}, controls: {}, sockets: [] },
   instruments: {},
   kits: {},
+  boards: {},
   chips: {},
   seats: {},
   tools: {},
@@ -121,6 +123,7 @@ export async function loadPropsData(): Promise<PropsData> {
       trainer?: { glb?: string; ports?: Record<string, PropPort>; controls?: Record<string, PropControl>; sockets?: { kind: string; pos: [number, number, number] }[] };
       instruments?: Record<string, PropInstrument>;
       kits?: Record<string, PropKit>;
+      boards?: Record<string, { glb: string; anchors?: string[] }>;
       chips?: Record<string, PropChip>;
       seats?: Record<string, PropSeat>;
       tools?: Record<string, { glb: string; kind: string }>;
@@ -136,6 +139,7 @@ export async function loadPropsData(): Promise<PropsData> {
       },
       instruments: raw.instruments ?? {},
       kits: raw.kits ?? {},
+      boards: raw.boards ?? {},
       chips: raw.chips ?? {},
       seats: raw.seats ?? {},
       tools: raw.tools ?? {},

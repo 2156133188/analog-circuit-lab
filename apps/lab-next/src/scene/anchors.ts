@@ -90,8 +90,9 @@ export function resolveSeat(anchors: AnchorMap): SeatPose {
   const trainer = anchors['trainer.slot'];
   if (trainer) {
     const [cx, cy, cz] = trainer.pos;
-    const target: [number, number, number] = [cx, cy - 0.02, cz];
-    const pos: [number, number, number] = [cx, cy + 1.05, cz + 1.95];
+    // 学生入座视角：位于工位学生侧（three -Z），眼高约 1.24m，略偏工位中心
+    const target: [number, number, number] = [cx + 0.02, cy + 0.08, cz];
+    const pos: [number, number, number] = [cx + 0.05, cy + 0.45, cz - 1.75];
     return { pos, target };
   }
   return FALLBACK_SEAT;

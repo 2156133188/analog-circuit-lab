@@ -90,6 +90,11 @@ export class ControlsController {
     updateBench(this.courseId, (bench) => def.apply(bench, null));
   }
 
+  /** 正在拖动旋钮/开关时，视角输入让位。 */
+  isDraggingControl(): boolean {
+    return this.drag !== null;
+  }
+
   private handleMove = (ev: PointerEvent): void => {
     if (!this.drag) return;
     const dy = this.drag.lastY === 0 ? 0 : ev.clientY - this.drag.lastY;
