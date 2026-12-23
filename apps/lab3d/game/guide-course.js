@@ -257,8 +257,6 @@ function experiment09Steps(data={}){
 
   phase=4;
   finished=!!captures.oscillator;
-  wire('osc-remove-meter-red','dmmRed',null);
-  wire('osc-remove-meter-black','dmmBlack',null);
   if(!equivalent(terminal('KIT.A'),terminal('KIT.B')))
     casePower('osc-power-off','关电后改接 A–B','关闭实验箱电源，再改接反馈跳线。',false);
   patch('osc-bridge','KIT.A','KIT.B',true,'用一根导线接 A–B','把箱面电路的 A、B 两点用一根跳线接通，形成正反馈。');

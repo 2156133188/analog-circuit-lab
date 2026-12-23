@@ -52,6 +52,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
   const orderOf=current=>lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
   const timelineCount=(lesson?.timeline??timelineEntries).length;
   const updateTimeline=createTimeline(card,focus,lesson?.timeline,{
+    phases,
     onJump(index,entry){if(helper?.locked||navigating)return;jumpToTimeline(index,entry?.[0]);},
     onCurrent:()=>{navStatus='';exitBrowse();}
   });

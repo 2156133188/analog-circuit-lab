@@ -48,7 +48,7 @@ export function timelineIndex(step){
 
 export const timelineEntries=steps;
 
-export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent=()=>{}}={}){
+export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent=()=>{},phases=[]}={}){
   const scroller=card.querySelector('.guide-timeline');
   const back=card.querySelector('[data-current]');
   const preview=card.querySelector('.guide-preview');
@@ -56,7 +56,7 @@ export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent
   const previous=card.querySelector('[data-step-back]');
   const next=card.querySelector('[data-step-forward]');
   function center(i,instant=false){
-    if(!rows[i])return;
+    if(!rows[i]||rows[i].item.hidden)return;
     const viewport=scroller.getBoundingClientRect(),row=rows[i].item.getBoundingClientRect();
     const rowTop=row.top-viewport.top+scroller.scrollTop,rowBottom=rowTop+row.height;
     const pad=10;
@@ -68,17 +68,60 @@ export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent
     if(Math.abs(top-scroller.scrollTop)<1)return;
     scroller.scrollTo({top,behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
-  const rows=entries.map(([,title],i)=>{
+  const rows=[];
+  const groups=[];
+  const manualOpen=new Set();
+  // Long course timelines (02/05/08/09) are split into collapsible phase
+  // groups so the student sees the phase outline first and only expands the
+  // steps they need; short timelines stay a single flat list.
+  const hasGroups=entries.length>=60&&entries.every(entry=>Number.isFinite(entry[5])&&entry[5]>0);
+  function addRow(i){
+    const title=entries[i][1];
     const item=document.createElement('li');
     const button=document.createElement('button');button.type='button';
-    button.title=title;
+    button.title=title;button.dataset.stepIndex=String(i);
     const number=document.createElement('span');number.className='guide-step-number';number.textContent=String(i+1);
     const label=document.createElement('span');label.className='guide-step-name';label.textContent=title;
     const state=document.createElement('small');state.className='guide-step-state';
     button.append(number,label,state);item.append(button);scroller.append(item);
     button.onclick=()=>onJump(i,entries[i]);
-    return {item,button,state};
-  });
+    rows[i]={item,button,state};
+  }
+  function expandGroup(group,open,manual=false){
+    if(manual){if(open)manualOpen.add(group);else manualOpen.delete(group);}
+    if(!group||group.expanded===open)return;
+    group.expanded=open;
+    group.toggle.setAttribute('aria-expanded',String(open));
+    group.caret.textContent=open?'▾':'▸';
+    group.headerRow.dataset.open=String(open);
+    for(let i=group.start;i<group.end;i++)if(rows[i])rows[i].item.hidden=!open;
+  }
+  if(hasGroups){
+    entries.forEach((entry,i)=>{
+      const phase=entry[5];
+      let group=groups[groups.length-1];
+      if(!group||group.phase!==phase){
+        group={phase,start:i,end:i+1,expanded:false};
+        const headerRow=document.createElement('li');headerRow.className='guide-group-row';
+        const toggle=document.createElement('button');toggle.type='button';toggle.className='guide-group-toggle';
+        toggle.setAttribute('aria-expanded','false');
+        const caret=document.createElement('span');caret.className='guide-group-caret';caret.textContent='▸';caret.setAttribute('aria-hidden','true');
+        const name=document.createElement('span');name.className='guide-group-name';
+        name.textContent='阶段 '+phase+(phases[phase-1]?' · '+phases[phase-1]:'');
+        const count=document.createElement('small');count.className='guide-group-count';
+        toggle.append(caret,name,count);headerRow.append(toggle);scroller.append(headerRow);
+        Object.assign(group,{headerRow,toggle,caret,name,count});
+        toggle.onclick=()=>expandGroup(group,!group.expanded,true);
+        groups.push(group);
+      }else group.end=i+1;
+      addRow(i);
+      rows[i].group=group;
+      rows[i].item.hidden=true;
+    });
+    for(const group of groups)group.count.textContent='0/'+(group.end-group.start);
+  }else{
+    entries.forEach((_,i)=>addRow(i));
+  }
   let cursor=-1,wasDone=false,wasLocked=false;
   back.onclick=()=>{onCurrent();if(cursor>=0)center(cursor);};
   previous.onclick=()=>{if(cursor>0)onJump(cursor-1,entries[cursor-1]);};
@@ -91,7 +134,22 @@ export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent
     back.disabled=locked;
     if(!rows[activeIndex]||(cursor===activeIndex&&done===wasDone&&locked===wasLocked))return;
     const first=cursor<0;
+    const moved=activeIndex!==cursor;
     cursor=activeIndex;wasDone=done;wasLocked=locked;
+    if(hasGroups){
+      if(moved){
+        const activeGroup=groups.find(group=>activeIndex>=group.start&&activeIndex<group.end);
+        if(activeGroup&&!activeGroup.expanded)expandGroup(activeGroup,true);
+        // Accordion: close groups that were only opened automatically while
+        // walking through them; groups the user opened by hand stay open.
+        for(const group of groups)if(group!==activeGroup&&group.expanded&&!manualOpen.has(group))expandGroup(group,false);
+      }
+      for(const group of groups){
+        const doneCount=done?group.end-group.start:Math.min(Math.max(cursor-group.start,0),group.end-group.start);
+        const text=doneCount+'/'+(group.end-group.start);
+        if(group.count.textContent!==text)group.count.textContent=text;
+      }
+    }
     rows.forEach(({item,button,state},i)=>{
       const stateName=i<cursor||done?'done':i===cursor?'now':'todo';
       item.dataset.state=stateName;

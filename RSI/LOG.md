@@ -30,3 +30,11 @@
 - 读数值实测：实验 02 集电极 8.087 V（`rsi-dmm-lab02-c3.png`）；断电 OHM 20kΩ 档显示 `OL kΩ`（`rsi-dmm-lab02-ohm2.png`）；DIODE `OL`（`rsi-dmm-lab02-diode2.png`）；ACV 750V~ `0.000 V`（`rsi-dmm-lab02-acv2.png`）；实验 05 B₁ −0.0436 V（`rsi-dmm-lab05-b1.png`）；实验 08 反相比例 U+ 0.0000 V（`rsi-dmm-lab08-uplus.png`）。
 - 缓存版本：`style.css?v=rsi-taskbar-3`、`start.js?v=rsi-delivery-6`、`runtime.js?v=rsi-dmm-4`；`npm run build`、`check:analog`、`check:kits` 全部通过。
 - 风险：实验 08 时间线 1361 行，步骤列表 DOM 重、浏览成本高；下轮考虑按测量任务折叠/合并重复拆接线步骤，并继续 09 与 5 实验完整实跑。
+
+## 2026-12-24 05:35
+- 时间线阶段分组 + 手风琴（guide-timeline.js + guide.js 传 phases + style.css）：02/05/08/09 长流程按阶段折叠（组头显示阶段名 + 已完成/总数，当前组自动展开、跨组自动收起仅自动打开的组、手动展开的组保持打开）；01（42 步）保持平铺。实验 08 首屏从 1361 行降为 302px 滚动高，首屏仅 1 组头 + 当前组步骤，`下一步`跨组正常，跳转表 8-1 U+ 只展开阶段 2（可见 319 行）；截图 rsi4-lab08-groups.png、rsi4-lab08-accordion.png。
+- 09 清理重复步骤：移除阶段 4 重复的 osc-remove-meter-red/black，时间线 222 → 220，红/黑表笔拔下各 1 次；8 组结构正常。
+- 09 实跑：测量 V₁(B₁) 2.1348 V；R_F+R_P 2999.1 Ω（OHM 20kΩ）；绘制原理图 SVG 拖拽一笔写入 0:2 并推进；公式 0:3 / 思考题 0:23 / 姓名 0:0 / 学号 0:1 填写并推进；提交弹成绩框（0/100，38 项待复核，报告未被代填）。
+- 5 实验回归：01 示波器 1 kHz 0.800 Vrms（CH1 Vpp 2.263 V，毫伏表 0.80005 V）→ 提交可完成（0 报告值）；02 8.0867 V 记录 0:17 → 提交步 313；05 −0.043579 V 记录 1:1 → 提交步 232；08 表 8-4 减法 Uo −3.9866 V；全部可直达/跳过/不填表提交。02 帮做一步只完成当前一步；自动演示 3.5s 仍在镜头移动阶段，慢速正常。
+- 缓存版本：style.css?v=rsi-taskbar-4、start.js?v=rsi-delivery-7、runtime.js?v=rsi-groups-3；build / check:analog / check:kits 全部 exit 0。
+- 风险/遗留：不跳步从第一根线逐根接线的长路径尚未全程手动重跑（下轮继续轮换）；实验 08 静态仍创建 1361 个步骤节点（视觉已折叠，DOM 量后续可懒建）。
