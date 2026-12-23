@@ -47,3 +47,13 @@
 - 缓存版本：`start.js?v=rsi-delivery-8`、`runtime.js?v=rsi-wire-5`；`npm run build`（893.5kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
 - 新增 `RSI/导师使用说明与验收记录.md`（启动、界面操作、万用表、5 实验要点、验收证据、已知边界）；QA `walk01.mjs` 适配 32 档与表笔拾取。
 - 风险/遗留：02/05/08/09 尚未从第一根线逐根手动走完全程（当前为 09 手动接线补测 + 关键读数/报告提交回归）；实验 08 DOM 仍全量创建（可选优化）。main 仍 `03cbbf6` 未动未推。
+
+## 2026-12-24 07:55
+- 实验 02 不跳步完整学生路径实跑（全部真实鼠标点击、无跳步/无自动化捷径）：打开讲义 → 逐根拆线/接线（patch on/off、拾取并放置 DMM/信号源/示波器探头）→ 上电 → DMM 切 DC 20V → 信号源 keypad 设频/幅值 → CH1/CH2 与示波器开关 → 13 组 capture 全部完成（表 2-1 2.46438/8.08665/1.80667 V；表 2-2 三组 Ui/Uo；表 2-3 四组负载；表 2-4 Ri 7.51014 kΩ/Ro 2.36498 kΩ；表 2-5 削顶 2.70/9.88 Vpp）→ 记录表 59 个值键（实测自动回填 + 真实键入公式/预习/估算/思考题 + 46 笔原理图 + 2 笔 ui/uo 反相波形）→ 提交 **100/100，0 项复核**。证据 `walk02_r6a/b/c/d.log`、`rsi6-lab02-report-page2.png`、`rsi6-lab02-submitted.png`。
+- 修复实跑缺陷 1：步骤“拿起万用表黑/红表笔”在板面视角下表笔落在任务栏/气泡下方（1298,653），原“找位置”点第一次只改标签不移动镜头。`guide.js` 新增 `focusRef(ref)`（task→task；lead→工位非 home/task/record 则聚焦该工位，否则 home；port→board；report→record；control/display→station 或 home）；`locate.onclick` 改为单击即 `forced=true; linger=null; layoutDirty=true; focusRef(step.anchor); flash(...)`；`jumpToCue` 复用 `focusRef`。
+- 修复实跑缺陷 2：未连接表笔 anchor.station 原固定 `home`，DMM 探针在板面视角常被任务栏遮挡、定位也不清；`analog-course-guide.js` 改为 DMM 表笔 `'dmm'`、信号源/示波器探头 `'home'`（聚焦 gen 会把桌上探头挤出屏幕，hard home 时全部可见）、已握持/改线仍 `'board'`。
+- 修复体验缺陷 3：`guide.js` 跳步快进期间向任务栏状态行显示“正在补齐前面步骤的实验台状态与读数…”，避免 08 等长流程跳步时看似卡死；`rsi6-lab02-jump-status.png` 确认单行不溢出。
+- 回归（新构建、真实点击/跳步）：05 前 24 步真实点击走完表 5-1 全部 7 组与表 5-2 差模/共模（−0.04358 V、1.3048 Vpp、0.40993 Vpp）；09 单击“找位置”直接聚焦 DMM，手动放红表笔到 V₁ 基极 B₁ 得 2.1348 V，LCD 2.135 V（`rsi6-lab09-locate-once.png`、`rsi6-lab09-b1-locate-once.png`）；08 表 8-1 U+ 0.000004089 V、表 8-4 减法 Uo −3.9866 V；01 步骤 2 单击找位置保持 home 并高亮信号源探头（`rsi6-lab01-locate-once.png`）；新开 02 直达提交自动补齐 13 组 capture 但报告为空，提交 0/100、57 项待复核（`rsi6-lab02-skip-submit-empty.png`）。
+- 缓存版本：`start.js?v=rsi-delivery-11`、`runtime.js?v=rsi-wire-8`（`style.css?v=rsi-taskbar-4` 不变）；`npm run build`（893.4kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
+- 新增 QA：`tools/qa/lab3d/walk02.mjs`、`fill02.mjs`、`sketch02-amp.json`、`sketch02-wave.json`。
+- 风险/遗留：05/08/09 尚未从第一根线不跳步走完全程；08 从开头直接跳到阶段 5 的 1248 步需约 30–60 秒自动补齐（已有状态提示，可后续优化等待间隔）；08 DOM 仍全量创建 1361 行（视觉折叠）。main 仍 `03cbbf6` 未动未推。

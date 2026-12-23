@@ -164,7 +164,7 @@ export function createAnalogCourseGuide(course){
       }
       const label=portLabel(physical), inHand=held===id;
       add('lead:'+id,name+'接 '+label,'拿起'+name+'，接到 '+label+'。',
-        inHand?{type:'port',id:physical,station:'board'}:{type:'lead',id,station:current?'board':'home'},
+        inHand?{type:'port',id:physical,station:'board'}:{type:'lead',id,station:current?'board':instrument==='dmm'?'dmm':'home'},
         !!current&&equivalent(current,physical),{automation:{type:'lead',id,port:physical},
           expected:{lead:id,port:physical,physical:true},secondary:{type:'port',id:physical,station:'board'},
           aim:inHand,portName:label,detail:'在'+({gen:'函数发生器',scope:'示波器',dmm:'万用表'}[instrument])+'上读取本次结果。'});

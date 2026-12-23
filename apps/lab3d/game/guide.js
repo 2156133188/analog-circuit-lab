@@ -299,7 +299,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     card.dataset.alert=String(Boolean(step.alert||step.wrong));
     if(helper){
       const toolView=helper.view(activeStep);
-      timelineTools?.({...toolView,busy:toolView.busy||navigating,status:navStatus||toolView.status});
+      timelineTools?.({...toolView,busy:toolView.busy||navigating,status:navigating?'正在补齐前面步骤的实验台状态与读数…':(navStatus||toolView.status)});
     }
     if(!lesson){
       const rows=[['device:0:1','二极管 A/B · 红A 黑B'],['device:0:2','二极管 A/B · 红B 黑A'],
@@ -348,16 +348,24 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     layoutDirty=true;reaction=mood;flashUntil=performance.now()+duration*1000;
     avatar.react(pose,mood);
   }
+  // 找位置：一次点击就把镜头带到当前目标所在的仪器/箱面，不再需要先点一次“锁定”再点一次。
+  function focusRef(ref){
+    if(!ref)return focus('home');
+    if(ref.type==='task'){task();return;}
+    if(ref.type==='lead'){
+      const st=ref.station;
+      return st&&!['home','task','record'].includes(st)?focus(st):focus('home');
+    }
+    if(ref.type==='port')return focus('board');
+    if(ref.type==='report')return focus('record');
+    const station=ref.station??null;
+    station?focus(station):focus('home');
+  }
   locate.onclick=()=>{
     if(!step)return;
-    if(forced||card.classList.contains('guide-offscreen')){
-      if(step.anchor.type==='task'){task();return;}
-      if(step.anchor.type==='lead'){focus('home');linger=null;forced=true;flash('idle','curieux');return;}
-      if(step.anchor.type==='port'){focus('board');linger=null;forced=true;flash('idle','curieux');return;}
-      const station=step.anchor.station??null;
-      station?focus(station):focus('home');
-    }
-    linger=null;forced=true;flash('idle','curieux');
+    forced=true;linger=null;layoutDirty=true;
+    focusRef(step.anchor);
+    flash('idle','curieux');
   };
   more.onclick=()=>{detailsOpen=!detailsOpen;refresh();};
   trace.onclick=()=>{if(step.anchor.type==='lead')onTrace(step.anchor.id);};
@@ -384,13 +392,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     return '';
   }
   function jumpToCue(ref){
-    linger=null;forced=true;flash('idle','curieux');
-    if(ref.type==='task'){task();return;}
-    if(ref.type==='lead'){focus('home');return;}
-    if(ref.type==='port'){focus('board');return;}
-    if(ref.type==='report'){focus('record');return;}
-    if(ref.type==='control'||ref.type==='display'){focus(ref.station||'home');return;}
-    focus('home');
+    linger=null;forced=true;layoutDirty=true;flash('idle','curieux');
+    focusRef(ref);
   }
   function updateCues(data,width,height){
     const wanted=[];
