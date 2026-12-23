@@ -21,11 +21,11 @@ export const DMM_DIAL=[
   {id:'ac20v',mode:'ACV',range:20,label:'20V~'},
   {id:'ac2v',mode:'ACV',range:2,label:'2V~'},
   {id:'ac200mv',mode:'ACV',range:.2,label:'200mV~'},
-  {id:'ac20a',mode:'ACA',range:20,label:'20A~'},
-  {id:'ac200ma',mode:'ACA',range:.2,label:'200mA~'},
-  {id:'ac20ma',mode:'ACA',range:.02,label:'20mA~'},
-  {id:'ac2ma',mode:'ACA',range:.002,label:'2mA~'},
   {id:'ns',mode:'NS',range:200,label:'ns'},
+  {id:'ac2ma',mode:'ACA',range:.002,label:'2mA~'},
+  {id:'ac20ma',mode:'ACA',range:.02,label:'20mA~'},
+  {id:'ac200ma',mode:'ACA',range:.2,label:'200mA~'},
+  {id:'ac20a',mode:'ACA',range:20,label:'20A~'},
   {id:'dc20a',mode:'A',range:20,label:'20A'},
   {id:'dc200ma',mode:'A',range:.2,label:'200mA'},
   {id:'dc20ma',mode:'A',range:.02,label:'20mA'},
@@ -41,9 +41,11 @@ export const DMM_DIAL=[
 ];
 const DMM_DEFAULT=7;
 const dmmById=Object.fromEntries(DMM_DIAL.map((entry,index)=>[entry.id,index]));
-// At zero rotation the printed pointer sits at 45° on screen (4:30).
-// A positive Y rotation moves the pointer clockwise; detents run -95°..215°.
-const dmmAngle=index=>(45-(-95+index*10))*Math.PI/180;
+// Each detent points at its printed mark on the VC9806+ faceplate. The marks are
+// spaced around the panel (degrees, right=0, CCW positive); the knob pointer reads
+// -45° at zero Y rotation, so rotation = printedAngle + 45°.
+const DMM_ANGLES=[150,137,123,107,95,80,73,66,60,51,37,23,11,0,-10,-25,-32,-43,-58,-74,-95,-105,-117,-125,-135,-144,-153,-163,-172,-180,-185,-197];
+const dmmAngle=index=>(DMM_ANGLES[index]??150)*Math.PI/180;
 
 export function createDevices({scene, state, course, extraControls, instruments, controlSource=scene, onChange}) {
   const pf=8.79;
@@ -256,25 +258,40 @@ export function createDevices({scene, state, course, extraControls, instruments,
     const pos=DMM_DIAL[state.dmmIndex]??DMM_DIAL[DMM_DEFAULT];
     const raw=dmmHold?heldDmm:result?.dmm;
     const active=state.dmmMode!=='OFF';
-    let shown='';
+    const over=typeof raw==='number'&&Number.isFinite(raw)&&Math.abs(raw-relative)>pos.range*1.02;
+    let shown='',unit='';
     if(active){
       if(raw==null||(typeof raw==='number'&&!Number.isFinite(raw)))shown='----';
       else if(typeof raw==='string')shown=raw;
       else if(pos.mode==='V'){
         const value=(raw-relative)*(pos.range===.2?1000:1);
         shown=Math.abs(raw-relative)>pos.range*1.02?'OL':value.toFixed(pos.digits??3);
+        unit=pos.range===.2?'mV':'V';
+      }else if(pos.mode==='ACV'){
+        // AC voltage mode is capacitively coupled, so a DC bench signal reads zero.
+        shown=over?'OL':'0.000';unit='V';
       }else if(pos.mode==='OHM'){
         const value=Math.abs(raw-relative);
         shown=value>pos.range*1.02?'OL':(value*(pos.scale??1)).toFixed(pos.digits??2);
+        unit=pos.unit??'Ω';
       }else if(pos.mode==='DIODE'){
         const value=raw-relative;
-        shown=value>3||value<-.1?'OL':value.toFixed(3);
+        shown=value>3||value<-.1?'OL':value.toFixed(3);unit=value>3||value<-.1?'':'V';
+      }else if(pos.mode==='CONT'){
+        shown=Math.abs(raw)<.01?'0.0':'OL';
+      }else if(pos.mode==='A'||pos.mode==='ACA'){
+        // Bench circuits here have no series current path; probes read an open lead.
+        shown=over?'OL':'0.000';unit='A';
       }else shown='----';
     }
-    text(c,shown,65,320,150,'#23372b');
-    text(c,active?(pos.mode==='V'?'DC '+pos.label:pos.mode==='OHM'?'Ω '+pos.label:pos.label):'OFF',700,110,52,'#23372b');
-    if(dmmHold)text(c,'HOLD',65,95,45,'#23372b');
-    if(relativeOn)text(c,'REL',270,95,45,'#23372b');
+    const fn=active?(pos.mode==='V'?'DC '+pos.label:pos.mode==='OHM'?'Ω '+pos.label:pos.mode==='A'?'DC '+pos.label:pos.mode==='ACA'?'AC '+pos.label:pos.mode==='NS'||pos.mode==='HFE'||pos.mode==='FREQ'||pos.mode==='CAP'?pos.label:pos.mode==='DIODE'?'DIODE':pos.mode==='CONT'?'CONT':'AC '+pos.label):'OFF';
+    text(c,shown,42,325,shown.length>5?108:130,'#23372b');
+    if(unit)text(c,unit,42+Math.min(420,shown.length*72),315,50,'#23372b');
+    c.textAlign='right';
+    text(c,fn,730,100,46,'#23372b');
+    c.textAlign='left';
+    if(dmmHold)text(c,'HOLD',42,74,36,'#23372b');
+    if(relativeOn)text(c,'REL',205,74,36,'#23372b');
     drawScope(displays.scope.ctx,state,state.scopeRunning?result?.scope:heldScope,course,result?.fault);
     for(const d of Object.values(displays))d.texture.needsUpdate=true;
   }

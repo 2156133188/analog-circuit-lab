@@ -24,3 +24,9 @@
 - QA 验证（实验 02，1440×900）：`rsi-taskbar-1.png` 正常无溢出；点击第 9 步成功跳到“接通 箱内 +12 V ↔ 单管区 +UCC”且前 8 步自动补齐并标记已完成（`rsi-taskbar-browse.png`）；“下一步”推进到“打开总电源”（`rsi-taskbar-next.png`）；折叠 245px 标题完整（`rsi-taskbar-collapsed2.png`）。
 - `npm run check:analog`、`npm run check:kits` 均 exit 0。
 - 遗留：万用表全档位/拖动、5 实验真实学生路径实跑待下一轮。
+## 2026-12-24 04:40
+- 万用表 32 档旋钮/指针/LCD 本轮闭环：逐档点击 0→31 与边界钳制通过；拖动 ±120/−60px 分别换 10/5 档；重排 `DMM_DIAL`（ACA/nS 顺序对齐印刷面板）、新增 `DMM_ANGLES` 32 档角度表；重写 LCD 绘制（768×512 下量程标签右对齐 x=730/字号 46，补单位/ACV/ACA/A/CONT/DIODE）。
+- 修复引导压屏：DMM 读数目标环下移 50px 到 LCD 下沿；聚焦万用表时气泡保护区扩至整机、目标不可见时固定最左；阶段胶囊改“阶段 2/7 · …”并加省略号截断（`rsi-taskbar-lab08.png` 确认不压折叠按钮）。
+- 读数值实测：实验 02 集电极 8.087 V（`rsi-dmm-lab02-c3.png`）；断电 OHM 20kΩ 档显示 `OL kΩ`（`rsi-dmm-lab02-ohm2.png`）；DIODE `OL`（`rsi-dmm-lab02-diode2.png`）；ACV 750V~ `0.000 V`（`rsi-dmm-lab02-acv2.png`）；实验 05 B₁ −0.0436 V（`rsi-dmm-lab05-b1.png`）；实验 08 反相比例 U+ 0.0000 V（`rsi-dmm-lab08-uplus.png`）。
+- 缓存版本：`style.css?v=rsi-taskbar-3`、`start.js?v=rsi-delivery-6`、`runtime.js?v=rsi-dmm-4`；`npm run build`、`check:analog`、`check:kits` 全部通过。
+- 风险：实验 08 时间线 1361 行，步骤列表 DOM 重、浏览成本高；下轮考虑按测量任务折叠/合并重复拆接线步骤，并继续 09 与 5 实验完整实跑。

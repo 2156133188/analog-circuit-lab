@@ -270,7 +270,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
       keySignature=signature;layoutDirty=true;
       heading.textContent=step.title;
       summary.textContent=step.text;
-      card.querySelector('.guide-count').textContent=step.phase+' / '+phases.length+' · '+phases[step.phase-1];
+      card.querySelector('.guide-count').textContent='阶段 '+step.phase+'/'+phases.length+' · '+phases[step.phase-1];
       card.querySelectorAll('.guide-progress i').forEach((part,i)=>part.dataset.state=i<step.phase-1?'done':i===step.phase-1?'now':'');
       primary.hidden=!step.action;
       const labels={task:'打开讲义',capture:'确认本次读数',report:'在记录表填写',submit:'提交报告',result:'查看结果',
@@ -523,7 +523,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     const dmm=data.focused==='dmm';
     card.classList.toggle('guide-offscreen',!real);
     if(step.id==='done'&&!reaction){hideCues();return;}
-    const point=real?projectedPoint:{x:width*.24,y:height*.43};
+    const point=real?projectedPoint:(dmm?{x:width*.12,y:height*.43}:{x:width*.24,y:height*.43});
+    // 万用表读数时把目标环移到屏幕下沿，避免圆环压住数字和单位。
+    if(real&&!linger&&ref.type==='display'&&ref.station==='dmm')point.y+=50;
     const close=real&&world.distanceTo(camera.position)<43;
     const aimed=!linger&&step.aim&&close;
     const aligned=aimed&&data.candidate===ref.id;
@@ -559,7 +561,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     ];
     const reportView=data.focused==='record';
     const face=['scope','gen','dmm','millivolt'].includes(data.focused);
-    const protect=face?{left:width*(dmm?.38:.24),right:width*(dmm?.62:.76),top:height*.17,bottom:height*.83}:
+    const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
       reportView?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
     function overlap(x,y,r){
       return Math.max(0,Math.min(x+bw,r.right)-Math.max(x,r.left))*Math.max(0,Math.min(y+bh,r.bottom)-Math.max(y,r.top));
