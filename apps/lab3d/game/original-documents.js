@@ -10,11 +10,15 @@ export async function loadCourseDocuments(id) {
   const folder=DIR+id+'/';
   for(const page of manifest.report)page.url=folder+page.file;
   manifest.reportUrl=folder+'report-print.html';
-  manifest.handoutUrl=folder+'handout-reflow.html';
+  manifest.reportSourceUrl=folder+'report-original.pdf';
+  manifest.handoutUrl=folder+'handout-reflow.html?rev=clean-typeset-1';
+  manifest.handoutScans=[...new Map(manifest.handout.map(page=>[page.file,{
+    ...page,url:folder+page.file
+  }])).values()];
   return manifest;
 }
 
-function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
+function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUrl,sourceUrl}){
   const reader=document.createElement('dialog');
   reader.className='original-reader';
   reader.setAttribute('aria-label',title);
@@ -37,6 +41,12 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
     original.rel='noopener';
     original.textContent='打开打印版';
     $('.original-close').before(original);
+    if(sourceUrl){
+      const source=original.cloneNode();
+      source.href=sourceUrl;
+      source.textContent='原版报告 PDF';
+      original.before(source);
+    }
   }
   const paper=$('.original-paper'),scroll=$('.original-scroll'),status=$('.original-status');
   let values={};
@@ -45,6 +55,20 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
     if(saved&&typeof saved==='object'&&!Array.isArray(saved))values=saved;
   }catch{}
   let pageIndex=0,zoom=1,pending,returnFocus;
+  let showScans=false,scanPageIndex=0;
+  if(scans.length){
+    const switchMode=document.createElement('button');
+    switchMode.type='button';
+    switchMode.textContent='查看原始扫描';
+    switchMode.setAttribute('aria-pressed','false');
+    $('.original-close').before(switchMode);
+    switchMode.onclick=()=>{
+      showScans=!showScans;
+      switchMode.textContent=showScans?'返回电子讲义':'查看原始扫描';
+      switchMode.setAttribute('aria-pressed',String(showScans));
+      draw();
+    };
+  }
   const reportPages=new Map();
   function showReader(){
     if(reader.open)return;
@@ -136,8 +160,26 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
     paper.append(area,undo);
   }
   function draw(){
+    if(showScans){
+      const scan=scans[scanPageIndex];
+      const quarterTurn=Math.abs(scan.turn)===90;
+      const image=document.createElement('img');
+      const sheet=document.createElement('div');
+      image.alt='原始讲义扫描，第 '+(scanPageIndex+1)+' 张';
+      image.src=scan.url;
+      image.style.width=(quarterTurn?scan.height/scan.width*100:100)+'%';
+      image.style.transform='translate(-50%,-50%) rotate('+scan.turn+'deg)';
+      sheet.className='original-scan';
+      sheet.style.aspectRatio=scan.width+'/'+scan.height;
+      sheet.append(image);
+      paper.classList.remove('typeset-handout');
+      paper.replaceChildren(sheet);
+      status.textContent='';
+      updatePager();
+      return;
+    }
     const page=pages[pageIndex];
-    if(!page)return;
+    if(!page){paper.replaceChildren();updatePager();return;}
     paper.replaceChildren();
     if(loadPages){
       paper.classList.add('typeset-handout');
@@ -174,9 +216,11 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
     }
   }
   function updatePager(){
-    $('[data-page]').value=(pageIndex+1)+' / '+pages.length;
-    $('[data-prev]').disabled=pageIndex===0;
-    $('[data-next]').disabled=pageIndex===pages.length-1;
+    const index=showScans?scanPageIndex:pageIndex;
+    const count=showScans?scans.length:pages.length;
+    $('[data-page]').value=count?(index+1)+' / '+count:'';
+    $('[data-prev]').disabled=index===0;
+    $('[data-next]').disabled=index+1>=count;
     scroll.scrollTo(0,0);
   }
   function resize(next){
@@ -184,8 +228,18 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
     paper.style.setProperty('--paper-scale',String(zoom));
     $('[data-fit]').textContent=Math.round(zoom*100)+'%';
   }
-  $('[data-prev]').onclick=()=>{if(pageIndex>0){fieldToFocus=undefined;pageIndex--;draw();}};
-  $('[data-next]').onclick=()=>{if(pageIndex<pages.length-1){fieldToFocus=undefined;pageIndex++;draw();}};
+  function turnPage(direction){
+    const index=showScans?scanPageIndex:pageIndex;
+    const count=showScans?scans.length:pages.length;
+    const next=index+direction;
+    if(next<0||next>=count)return;
+    fieldToFocus=undefined;
+    if(showScans)scanPageIndex=next;
+    else pageIndex=next;
+    draw();
+  }
+  $('[data-prev]').onclick=()=>turnPage(-1);
+  $('[data-next]').onclick=()=>turnPage(1);
   $('[data-more]').onclick=()=>resize(zoom+.25);
   $('[data-less]').onclick=()=>resize(zoom-.25);
   $('[data-fit]').onclick=()=>resize(1);
@@ -220,7 +274,7 @@ function originalReader({pages=[],loadPages,title,key,onSave,originalUrl}){
         status.textContent='';
         draw();
       }).catch(()=>{
-        status.textContent='电子讲义加载失败。关闭后重新打开可重试。';
+        if(!showScans)status.textContent='电子讲义加载失败。可查看原始扫描，或关闭后重新打开。';
       }).finally(()=>{pending=null;});
     }
   },{
@@ -283,7 +337,9 @@ export function createHandoutOnStand(scene,course){
 export function createOriginalReport({scene,course,redraw,documents,onSave}){
   const page=documents.report[0];
   const width=19,height=width*page.height/page.width;
-  const open=originalReader({pages:documents.report,title:'实验记录表 · '+course.title,key:'bench-public-report-v1-'+course.id,onSave,originalUrl:documents.reportUrl});
+  const open=originalReader({pages:documents.report,title:'实验记录表 · '+course.title,
+    key:'bench-public-report-v1-'+course.id,onSave,originalUrl:documents.reportUrl,
+    sourceUrl:documents.reportSourceUrl});
   const print=document.createElement('canvas');
   print.width=1024;print.height=Math.round(1024*page.height/page.width);
   const ink=print.getContext('2d',{alpha:false});
@@ -325,4 +381,3 @@ export function createOriginalReport({scene,course,redraw,documents,onSave}){
     dispose(){disposed=true;cover.dispose();open.dispose();}
   };
 }
-

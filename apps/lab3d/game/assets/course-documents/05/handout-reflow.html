@@ -1,1 +1,59 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>差分放大电路</title><body><article><h2>实验 05　差分放大电路</h2><p>项目练习讲义</p><h3>实验步骤</h3><ol><li>为电路接入正负电源，设置共同参考点。测量两支路的直流工作点，并观察调零对输出的影响。</li><li>分别施加差模和共模信号，记录两个输出和差分输出。</li><li>比较尾电阻与恒流源两种接法，计算增益和共模抑制比。</li></ol><p>请记录真实仿真读数，并写明电源、仪器档位和测量点。</p></article></body></html>
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>实验五　差分放大电路</title><style>body{margin:0;background:#e7eceb;color:#202624;font:18px/1.8 "Microsoft YaHei",sans-serif}article{max-width:850px;margin:24px auto;padding:clamp(16px,5vw,55px);background:#fffefa;border:1px solid #d4dbd7;box-sizing:border-box}h3{font-size:1.65em;text-align:center;margin:0 0 1em}h4{font-size:1.25em;border-bottom:1px solid #aebdb5;padding-bottom:.25em}h5{font-size:1em;margin:1em 0 .3em}p{margin:.5em 0}figure{margin:1.2em 0}figcaption{text-align:center;margin:.4em 0}svg{display:block;width:100%;height:auto}table{width:100%;border-collapse:collapse;text-align:center;font-size:.85em}th,td{border:1px solid #60716c;padding:.24em .4em;min-width:1.2em;height:1.4em}th{background:#eef3f0}.handout-table{overflow:auto}.handout-equation{text-align:center;font-family:"Cambria Math",serif}@media print{body{background:white}article{margin:0 auto;border:0;break-after:page}figure{break-inside:avoid}}</style><body>
+<article aria-label="讲义第 1 节">
+<h3>实验五　差分放大电路</h3>
+<h4>一、实验目的</h4>
+<p>1. 熟悉差分放大电路工作原理。</p>
+<p>2. 掌握差分放大电路的基本测试方法。</p>
+<h4>二、实验仪器</h4>
+<p>1. 双踪示波器  2. 万用表  3. 函数发生器  4. 模拟电子技术实验箱</p>
+<h4>三、实验原理</h4>
+<p>图 5-1 是差分放大电路的基本结构。它由两个元件参数相同的基本共射放大电路组成。当开关 K 拨向左边时，构成典型的差分放大电路。调零电位器 R_P 用来调节 V₁、V₂ 管的静态</p>
+<figure class="handout-diagram"><svg viewBox="0 0 730 495" role="img" aria-label="图5-1　差分放大电路原理图"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M284,30H647 M284,30v22m0,64v29 M435,30v22m0,64v29 M284,130h46 M435,130h-46"/><path d="M48,183h71m64,0h56 M48,322h71m64,0h145q6,-14 12,0h61q6,-14 12,0h80V183h-13"/><path d="M84,183v15m0,64v-13m0,0h65 M84,249v6m0,64v3"/><path d="M284,221v22h40m64,0h47v-22 M356,249v26l-22,18 M334,299v54m0,64v49h313"/><path d="M407,299v43h-7 M400,418v4 M400,466H334"/><path d="M610,30V131m0,64v187m0,64v20 M610,380H445"/><path d="M239,183H260M260,160v46M260,175L284,158v-13M260,191L284,208v13M280,198L284,208L273,207"/><path d="M480,183H459M459,160v46M459,175L435,158v-13M459,191L435,208v13M439,198L435,208L446,207"/><path d="M445,380H424M424,357v46M424,372L400,355v-13M424,388L400,405v13M404,395L400,405L411,404"/><path d="M284,52v14h-6v36h12v-36h-6m0,36v14"/><path d="M435,52v14h-6v36h12v-36h-6m0,36v14"/><path d="M119,183h14v-6h36v12h-36v-6m36,0h14"/><path d="M119,322h14v-6h36v12h-36v-6m36,0h14"/><path d="M84,198v14h-6v36h12v-36h-6m0,36v14"/><path d="M84,255v14h-6v36h12v-36h-6m0,36v14"/><path d="M324,243h14v-6h36v12h-36v-6m36,0h14"/><path d="M334,353v14h-6v36h12v-36h-6m0,36v14"/><path d="M400,412v14h-6v36h12v-36h-6m0,36v14"/><path d="M610,131v14h-6v36h12v-36h-6m0,36v14"/><path d="M610,382v14h-6v36h12v-36h-6m0,36v14"/><path d="M149,249v10m-11,0h22m-16,5h10m-8,4h6"/><path d="M42,183a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M42,322a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M330,130a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M383,130a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M331,296a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M404,296a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M647,30a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M647,466a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><circle cx="84" cy="183" r="3" fill="currentColor" stroke="none"/><circle cx="84" cy="249" r="3" fill="currentColor" stroke="none"/><circle cx="84" cy="322" r="3" fill="currentColor" stroke="none"/><circle cx="284" cy="130" r="3" fill="currentColor" stroke="none"/><circle cx="435" cy="30" r="3" fill="currentColor" stroke="none"/><circle cx="435" cy="130" r="3" fill="currentColor" stroke="none"/><circle cx="610" cy="30" r="3" fill="currentColor" stroke="none"/><circle cx="610" cy="380" r="3" fill="currentColor" stroke="none"/><circle cx="610" cy="466" r="3" fill="currentColor" stroke="none"/><circle cx="400" cy="466" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="626" y="21" text-anchor="start">+UCC</text><text x="655" y="50" text-anchor="start">+12V</text><text x="626" y="459" text-anchor="start">−UEE</text><text x="655" y="483" text-anchor="start">−12V</text><text x="215" y="84" text-anchor="start">RC₁ 10K</text><text x="446" y="84" text-anchor="start">RC₂ 10K</text><text x="129" y="170" text-anchor="start">RB₁ 10K</text><text x="129" y="348" text-anchor="start">RB₂ 10K</text><text x="346" y="231" text-anchor="start">RP 100</text><text x="267" y="386" text-anchor="start">RE 10K</text><text x="412" y="437" text-anchor="start">RE₃ 5.1K</text><text x="621" y="164" text-anchor="start">R₁ 68K</text><text x="621" y="415" text-anchor="start">R₂ 36K</text><text x="33" y="173" text-anchor="start">A</text><text x="33" y="346" text-anchor="start">B</text><text x="285" y="191" text-anchor="start">V₁</text><text x="409" y="191" text-anchor="start">V₂</text><text x="408" y="369" text-anchor="start">V₃</text><text x="367" y="310" text-anchor="start">K</text><text x="260" y="137" text-anchor="start">uo₁</text><text x="443" y="137" text-anchor="start">uo₂</text><text x="350" y="143" text-anchor="start">uo</text><text x="98" y="230" text-anchor="start">R₃ 510</text><text x="98" y="289" text-anchor="start">R₄ 510</text><text x="33" y="258" text-anchor="start">ui</text></g></svg><figcaption>图5-1　差分放大电路原理图</figcaption></figure>
+<p>工作点，使得输入信号 u_i=0 时，双端输出电压 u_o=0。R_E 为两个晶体管管共用的发射极电阻，它对差模信号无负反馈作用，因而不影响差模电压放大倍数，但对共模信号有较强的负反馈作用，故可以有效地抑制零漂，稳定静态工作点。</p>
+<p>当开关 K 拨向右边时，构成具有恒流源的差分放大电路。它用晶体管恒流源代替发射极电阻 R_E，可以进一步提高差分放大电路抑制共模信号的能力。</p>
+<p>1. 静态工作点的估算。</p>
+<p class="handout-equation">典型电路：I_BQ1≈I_BQ2=−U_BQ1/R_B1，I_CQ1=I_CQ2≈½I_RE=U_RE/(2R_E)</p>
+<p class="handout-equation">恒流源电路：I_CQ3≈I_EQ3=[R₂/(R₁+R₂)·(U_CC+U_EE)−U_BEQ]/R_E3，I_CQ1=I_CQ2=½I_CQ3</p>
+<p>2. 差模电压放大倍数和共模电压放大倍数。</p>
+<p>当差分放大电路的射极电阻 R_E 足够大，或采用恒流源电路时，差模电压放大倍数 A_d 由输出端方式决定，而与输入方式无关。</p>
+<p class="handout-equation">双端输出，当 R_E=∞，R_P 在中心位置时，A_d=ΔU_o/ΔU_i=−βR_C/[R_B+r_be+½(1+β)R_P]</p>
+<p class="handout-equation">单端输出，A_d1=ΔU_C1/ΔU_i=½A_d，A_d2=ΔU_C2/ΔU_i=½A_d</p>
+<p class="handout-equation">当输入共模信号时，若为单端输出，则有，A_c1=A_c2=ΔU_C1/ΔU_i=−βR_C/[R_B+r_be+(1+β)(½R_P+2R_E)]≈−R_C/(2R_E)</p>
+<p class="handout-equation">若为双端输出，在理想情况下，A_c=ΔU_o/ΔU_i=0</p>
+<p>实际上由于元件不可能完全对称，因此 A_c 也不会绝对等于零。</p>
+<p>3. 共模抑制比 K_CMR。</p>
+<p>为了表征差分放大电路对差模信号的放大作用和对共模信号的抑制能力，引入共模抑制比 K_CMR，其定义为放大电路对差模信号的放大倍数 A_d 与对共模信号的放大倍数 A_c 之比值。K_CMR=|A_d/A_c| 或 K_CMR=20lg|A_d/A_c| (dB)</p>
+</article>
+<article aria-label="讲义第 2 节">
+<h4>四、实验内容</h4>
+<p>1. 接线。</p>
+<p>如图 5-1 所示，将直流电压 +12V、−12V 以及 GND 分别接入差分放大电路的“+12V”、“−12V”和“0V”，开关 K 拨向左边构成典型差动放大电路。</p>
+<p>2. 典型差动放大电路的性能测试。</p>
+<p>(1) 测量静态工作点。</p>
+<p>① 调节差分放大电路零点。</p>
+<p>用导线将差分放大电路输入端 A、B 分别与地短接，用万用电表测量输出电压 U_o，调节电位器 R_P 使双端输出电压 U_o=0。调节要仔细，力求准确。</p>
+<p>② 测量静态工作点。</p>
+<p>用万用表测量 V₁、V₂ 各电极对地电压及射极电阻 R_E 两端电压 U_RE，记入表 5-1。</p>
+<figure class="handout-data"><figcaption>表5-1　静态工作点的测量</figcaption><div class="handout-table"><table><thead><tr><th scope="colgroup" colspan="7">测量值（V）</th><th scope="colgroup" colspan="3">计算值</th></tr><tr><th scope="col">U<sub>CQ1</sub></th><th scope="col">U<sub>BQ1</sub></th><th scope="col">U<sub>EQ1</sub></th><th scope="col">U<sub>CQ2</sub></th><th scope="col">U<sub>BQ2</sub></th><th scope="col">U<sub>EQ2</sub></th><th scope="col">U<sub>RE</sub></th><th scope="col">I<sub>CQ</sub>(mA)</th><th scope="col">I<sub>BQ</sub>(μA)</th><th scope="col">U<sub>CEQ</sub>(V)</th></tr></thead><tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div></figure>
+<p>(2) 测量差模电压放大倍数。</p>
+<p>去掉差分放大电路输入端 A、B 的对地短接导线。调节函数发生器，使其输出 f=1KHz、有效值 U_i=50mV 的正弦信号，将函数发生器的输出端接差分放大电路输入 A 端，地端接差分放大电路输入 B 端，构成双端输入方式。</p>
+<p>用双踪示波器分别观察 u_i、u_o1、u_o2 波形，注意它们之间的相位关系。若 u_o1 或 u_o2 有失真，可以适当减小输入信号的有效值。在输出波形不失真的情况下，测量 u_i、u_o1、u_o2 的有效值，记入表 5-2 中。</p>
+<p>注意：利用示波器和交流毫伏表测量输入输出电压时，仪器必须接地才能得到正确的数据。因此不能直接测量 A、B 两端的电压作为输入电压，而必须分别测量 A 端对地电压和 B 端对地电压，再根据差模输入的定义进行运算。差模输入时，输入电压 U_i 应为 A 端对地电压与 B 端对地电压之和。输出电压类似，U_o 应为“+”端对地电压 U_o1 与“−”端对地电压 U_o2 之和。</p>
+<p>(3) 测量共模电压放大倍数。</p>
+<p>用导线将差分放大电路输入端 A、B 短接。调节函数发生器，使其输出 f=1KHz、有效值 U_i=1V 的正弦信号。将函数发生器的输出端加在差分放大电路的 A 端，函数发生器的地端接在放大电路的地端。用双踪示波器分别观察 u_i、u_o1、u_o2 波形，注意它们之间的相位关系。若 u_o1 或 u_o2 有失真，可以适当减小输入信号的有效值。在输出波形不失真的情况下，测量 u_i、u_o1、u_o2 的有效值，记入表 5-2 中。</p>
+<p>3. 具有恒流源的差分放大电路性能测试。</p>
+<p>将图 5-1 电路中开关 K 拨向右边，构成具有恒流源的差分放大电路。重复内容 2 之(2)、2 之(3)的要求，记入表 5-2。</p>
+</article>
+<article aria-label="讲义第 3 节">
+<figure class="handout-data"><figcaption>表5-2　差分放大电路放大倍数的测量</figcaption><div class="handout-table"><table><thead><tr><th scope="colgroup" colspan="2"></th><th scope="colgroup" colspan="2">典型差动放大电路</th><th scope="colgroup" colspan="2">具有恒流源差动放大电路</th></tr><tr><th scope="col"></th><th scope="col"></th><th scope="col">差模输入</th><th scope="col">共模输入</th><th scope="col">差模输入</th><th scope="col">共模输入</th></tr></thead><tbody><tr><td>测量值</td><td>U<sub>i</sub>(mV)</td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>U<sub>o1</sub>(V)</td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>U<sub>o2</sub>(V)</td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>U<sub>o</sub>(V)</td><td></td><td></td><td></td><td></td></tr><tr><td>计算值</td><td>A<sub>d1</sub>(A<sub>c1</sub>)=U<sub>o1</sub>／U<sub>i</sub></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>A<sub>d2</sub>(A<sub>c2</sub>)=U<sub>o2</sub>／U<sub>i</sub></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>A<sub>d</sub>(A<sub>c</sub>)=U<sub>o</sub>／U<sub>i</sub></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td>K<sub>CMR</sub>=|A<sub>d</sub>／A<sub>c</sub>|</td><td></td><td></td><td></td><td></td></tr></tbody></table></div></figure>
+<h4>五、预习要求</h4>
+<p>1. 差分放大电路在差模输入，双端输出时的电压放大倍数与单管放大倍数________。</p>
+<p>2. 典型差分放大电路在输入差模信号时，两管流过 R_E 的电流一个是增大，另一个是________，流经发射极电阻 R_E 的电流基本________，所以 R_E 对差模信号不起负反馈作用。在输入共模信号时，两管流过 R_E 的电流____________________，所以 R_E 对共模信号起了________反馈作用，________了共模电压放大倍数。</p>
+<p>3. 晶体管的温度，电源电压等变化所引起的工作点变化，在差分放大电路中相当于________信号，因此受到了抑制。</p>
+<p>4. 计算图 5-1 的静态工作点（设 r_be=3K，β=100）及电压放大倍数。</p>
+<h4>六、实验总结</h4>
+<p>1. 根据实测数据计算图 5-1 电路的静态工作点，与预习计算结果相比较。</p>
+<p>2. 比较典型差分放大电路 K_CMR 的实测值与具有恒流源的差分放大电路 K_CMR 实测值，总结电阻 R_E 和恒流源的作用。</p>
+</article>
+</body></html>

@@ -1,4 +1,5 @@
 import {courses} from './courses.js?v=labcase-1';
+import {createControlsGuide} from './controls-guide.js';
 
 const loading=document.getElementById('boot');
 const menu=document.getElementById('menu');
@@ -6,6 +7,8 @@ const cover=document.getElementById('cover');
 const selection=document.getElementById('selection');
 const navigation=document.getElementById('course-nav');
 const linkBack=navigation.querySelector('a');
+const controlsGuide=createControlsGuide();
+navigation.querySelector('#controls-help').addEventListener('click',()=>controlsGuide.open());
 const names=new Map();
 const guidance=document.getElementById('guide-choice');
 const guideDescription=document.getElementById('guide-description');
@@ -67,7 +70,7 @@ async function open(definition){
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=analog-v2-2');
+    runtime=await import('./runtime.js?v=surface-chip-holder-4');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
@@ -81,6 +84,7 @@ async function open(definition){
     menu.hidden=true;
     navigation.hidden=false;
     linkBack.href=menuUrl();
+    controlsGuide.showFirstVisit();
   }catch(error){
     console.error(error);
     showMenu();

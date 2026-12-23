@@ -4,9 +4,9 @@ import {analogNetwork} from './analog-network.js';
 import {emptyReading} from './real-case-circuit.js';
 import {addCaseComponents} from './case-components.js';
 import {createChipHolder} from './chip-holder.js';
+import {createPatchCables} from './patch-cables.js';
 
 const path='game/assets/analog-v2/';
-const colors=[0xd4544e,0xe1a747,0x4e91b1,0x39826a,0x7e6caf];
 let assetPromise;
 async function json(url){
   const response=await fetch(url);
@@ -29,6 +29,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   box.position.set(-8,-18,1.04);
   board.add(box);
   board.updateWorldMatrix(true,true);
+  const surface=box.position.z+geometry.deckHeight*100;
   const world=p=>box.localToWorld(new THREE.Vector3(p.x,p.y,p.z));
   const targets=panel.ports.map(p=>({...p,slot:p.id,pos:world(p)}));
   const byId=new Map(targets.map(p=>[p.id,p]));
@@ -60,59 +61,131 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   if(course.id==='08'){
     const {scene:chip}=await loader.loadAsync(kit.chip.asset);
     const seat=geometry.sockets.find(socket=>socket.u===497&&socket.v===609);
-    chipHolder=createChipHolder({board,chip,box,installedPosition:new THREE.Vector3(seat.x,.05635,seat.z),
+    chipHolder=createChipHolder({board,chip,box,surface,installedPosition:new THREE.Vector3(seat.x,.05635,seat.z),
       rotation:0,socketName:'第二组 8P',powered:()=>settings.power||state.psuOn||state.negOn,
       notify,redraw,changed(message){settings.chip=chipHolder.installed;changed(message);}});
   }
-  const materials=colors.map(color=>new THREE.MeshStandardMaterial({color,roughness:.61}));
+  const deckBounds=new THREE.Box3().setFromObject(box);
+  const cables=createPatchCables(board,surface,deckBounds);
   const jumps=new Map();
+  const stacks=new Map();
   let nextColor=0,pending=null;
   const signature=(a,b)=>[a,b].sort().join('/');
-  const cursor=new THREE.Mesh(new THREE.TorusGeometry(.24,.032,8,24),new THREE.MeshBasicMaterial({color:0xffd880}));
-  cursor.visible=false;
-  board.add(cursor);
+  const atSocket=(port,slot=stacks.get(port.id)?.length??0)=>port.pos.clone().add(new THREE.Vector3(0,0,slot*cables.height));
+  const pointerPlane=new THREE.Plane(new THREE.Vector3(0,0,1),-(surface+.53));
+  const pointerPoint=new THREE.Vector3(),endPoint=new THREE.Vector3(),aim=new THREE.Vector3();
+  const connectorRay=new THREE.Raycaster();
+
   function cancelPatch(){
     if(!pending)return false;
-    pending=null;cursor.visible=false;redraw?.();return true;
+    cables.remove(pending.wire);
+    pending=null;
+    cables.ring.visible=false;
+    redraw?.();
+    return true;
   }
-  function changePatch(a,b,connected){
+  function relayCables(){
+    stacks.clear();
+    const lower=[];
+    for(const wire of jumps.values()){
+      for(const id of [wire.a,wire.b])if(!stacks.has(id))stacks.set(id,[]);
+      const left=stacks.get(wire.a),right=stacks.get(wire.b);
+      cables.layout(wire,atSocket(byId.get(wire.a),left.length),atSocket(byId.get(wire.b),right.length),
+        left.length,right.length,lower);
+      left.push(wire);right.push(wire);lower.push(wire);
+    }
+  }
+  function changePatch(a,b,connected,loose,relay=true){
     const key=signature(a,b),existing=jumps.get(key);
     if(!!existing===connected)return;
     if(existing){
-      existing.mesh.removeFromParent();
-      existing.mesh.traverse(item=>item.geometry?.dispose());
+      cables.remove(existing);
       jumps.delete(key);
-      return;
+    }else{
+      const wire=loose??cables.create(nextColor++);
+      wire.a=a;wire.b=b;
+      wire.mesh.name=byId.get(a).label+' → '+byId.get(b).label;
+      jumps.set(key,wire);
     }
-    const p=byId.get(a).pos,q=byId.get(b).pos;
-    const lift=THREE.MathUtils.clamp(p.distanceTo(q)*.13,.6,5);
-    const center=p.clone().lerp(q,.5);center.z=Math.max(p.z,q.z)+lift;
-    const raised=v=>v.clone().add(new THREE.Vector3(0,0,.45));
-    const cable=new THREE.CatmullRomCurve3([p,raised(p),center,raised(q),q]);
-    const material=materials[nextColor++%materials.length];
-    const mesh=new THREE.Group();
-    mesh.add(new THREE.Mesh(new THREE.TubeGeometry(cable,32,.064,6),material));
-    for(const [point,id] of [[p,a],[q,b]]){
-      const radius=byId.get(id).style==='jack'?.104:.074;
-      const plug=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.27,10),material);
-      plug.rotation.x=Math.PI/2;
-      plug.position.copy(point);
-      plug.position.z+=.11;
-      mesh.add(plug);
-    }
-    mesh.name=byId.get(a).label+' → '+byId.get(b).label;
-    board.add(mesh);jumps.set(key,{a,b,mesh});
+    if(relay)relayCables();
   }
-  const direction=new THREE.Vector3();
   const terminal=panel.terminal;
-  function closest(ray){
-    let best=null,distance=.43;
+  function closest(ray,limit){
+    let best=null,distance=.39;
     for(const port of targets){
-      if(direction.copy(port.pos).sub(ray.origin).dot(ray.direction)<=0)continue;
-      const d=ray.distanceToPoint(port.pos);
-      if(d<distance){distance=d;best=port;}
+      aim.copy(port.pos);
+      aim.z+=(stacks.get(port.id)?.length??0)*cables.height;
+      const depth=aim.sub(ray.origin).dot(ray.direction);
+      if(depth<=0||depth>limit)continue;
+      aim.add(ray.origin);
+      const d=ray.distanceToPoint(aim);
+      if(d<distance){distance=d;best={port,distance:depth};}
     }
     return best;
+  }
+  function pickPatch(ray,limit=Infinity){
+    connectorRay.ray.copy(ray);
+    connectorRay.far=limit;
+    const socketHit=closest(ray,limit);
+    if(pending){
+      if(socketHit){
+        const {port,distance}=socketHit;
+        if(port.id===pending.port.id)return {action:'cancel',distance};
+        if(jumps.has(signature(port.id,pending.port.id)))return {action:'duplicate',port,distance};
+        return {action:'finish',port,distance};
+      }
+      connectorRay.far=Infinity;
+      const plug=pending.wire.bPlug;
+      const hit=connectorRay.intersectObjects([...plug.body,plug.inlet],false)[0];
+      // The free plug follows the pointer. Allow a small margin around the grip.
+      aim.copy(plug.group.position);
+      aim.z+=.32;
+      if(hit||ray.distanceToPoint(aim)<.58)return {action:'cancel',distance:hit?.distance??ray.origin.distanceTo(aim)};
+      return null;
+    }
+    let nearest=null;
+    for(const wire of jumps.values()){
+      for(const [id,plug] of [[wire.a,wire.aPlug],[wire.b,wire.bPlug]]){
+        if(ray.distanceToPoint(plug.group.position)>.95)continue;
+        const port=byId.get(id);
+        const top=stacks.get(id).at(-1)===wire;
+        const hit=connectorRay.intersectObjects(top?[...plug.body,plug.inlet]:plug.body,false)[0];
+        if(hit&&(!nearest||hit.distance<nearest.distance)){
+          nearest=hit.object===plug.inlet
+            ?{action:'start',port,distance:hit.distance}
+            :{action:'remove',wire,distance:hit.distance};
+        }
+      }
+    }
+    if(nearest)return nearest;
+    if(socketHit&&!stacks.has(socketHit.port.id))return {action:'start',...socketHit};
+    return null;
+  }
+  function movePatch(ray,dt,limit){
+    if(!pending)return false;
+    const {wire,port}=pending;
+    const start=atSocket(port);
+    const target=closest(ray,limit)?.port;
+    const snap=target&&target!==port&&!jumps.has(signature(port.id,target.id))?target:null;
+    if(snap){
+      endPoint.copy(atSocket(snap));
+      cables.ring.position.copy(endPoint).add(new THREE.Vector3(0,0,.035));
+    }else{
+      if(!ray.intersectPlane(pointerPlane,pointerPoint))return false;
+      endPoint.set(THREE.MathUtils.clamp(pointerPoint.x,start.x-65,start.x+65),
+        THREE.MathUtils.clamp(pointerPoint.y,start.y-65,start.y+65),surface+.53);
+      // Show both ends as soon as a lead is picked up.
+      if(endPoint.distanceToSquared(start)<.24)endPoint.set(start.x+1.32,start.y-.30,start.z+.24);
+    }
+    const ringChanged=cables.ring.visible!==!!snap;
+    cables.ring.visible=!!snap;
+    if(!ringChanged&&pending.target===snap&&wire.bPlug.group.position.distanceToSquared(endPoint)<.0004)return false;
+    const end=wire.bPlug.group.position.clone().lerp(endPoint,dt>0?1-Math.exp(-dt*28):1);
+    pending.moving=end.distanceToSquared(endPoint)>.0004;
+    pending.target=snap;
+    cables.layout(wire,start,end,stacks.get(port.id)?.length??0,stacks.get(snap?.id)?.length??0,jumps.values());
+    redraw?.();
+    return true;
   }
   function setPatch(a,b,connected){
     a=terminal(a);b=terminal(b);
@@ -124,21 +197,40 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     }
     return true;
   }
-  function patch(ray){
-    const target=closest(ray);if(!target)return false;
-    if(!pending){
-      pending=target;cursor.position.copy(target.pos);cursor.position.z+=.1;cursor.visible=true;
-      notify('跳线已拿起 · '+target.label+' · 点击另一接点');redraw?.();return true;
+  function patch(hit){
+    const {action,port,wire}=hit;
+    if(action==='start'){
+      const loose=cables.create(nextColor++);
+      const start=atSocket(port);
+      pending={port,wire:loose,target:null};
+      cables.layout(loose,start,start.clone().add(new THREE.Vector3(1.32,-.30,.24)),stacks.get(port.id)?.length??0,0,jumps.values());
+      notify('已插入 '+port.label+' · 移到另一孔位接线，点击悬空接头取消');
+    }else if(action==='cancel'){
+      cancelPatch();
+    }else if(action==='remove'){
+      setPatch(wire.a,wire.b,false);
+    }else if(action==='duplicate'){
+      notify('这两个孔位已经连通，请选择另一孔位');
+    }else if(action==='finish'){
+      const first=pending.port;
+      const loose=pending.wire;
+      pending=null;cables.ring.visible=false;
+      changePatch(first.id,port.id,true,loose);
+      loose.awake=true;
+      loose.stillFor=0;
+      changed('已接通 '+first.label+' → '+port.label);
     }
-    const first=pending;cancelPatch();
-    if(first===target)return true;
-    return setPatch(first.id,target.id,!jumps.has(signature(first.id,target.id)));
+    return true;
   }
-  function describePort(ray){
-    const target=closest(ray);if(!target)return null;
-    if(!pending)return target.label+' · 点击拿起跳线';
-    if(pending===target)return '点击放下跳线';
-    return pending.label+' → '+target.label+(jumps.has(signature(pending.id,target.id))?' · 点击拔出':' · 点击接入');
+  function describePatch(hit){
+    switch(hit?.action){
+      case 'start':return hit.port.label+(stacks.has(hit.port.id)?' · 点击叠插跳线':' · 点击插入跳线');
+      case 'finish':return pending.port.label+' → '+hit.port.label+' · 点击接入';
+      case 'cancel':return '点击接头取消接线';
+      case 'duplicate':return '两孔已接通 · 请选择另一孔';
+      case 'remove':return hit.wire.mesh.name+' · 点击拔线';
+      default:return pending?'移到孔位接线 · 点击悬空接头取消':null;
+    }
   }
   const visuals=[];
   for(const spec of geometry.controls){
@@ -249,7 +341,6 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     if(settings.power!==enabled)controls.find(control=>control.key==='case:POWER').execute(1);
     return settings.power===enabled;
   }
-  const surface=box.position.z+geometry.deckHeight*100;
   const bounds=new THREE.Box3().setFromObject(box);
   const extent=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
   // The exact sockets are resolved separately. Use one cabinet volume for
@@ -262,7 +353,11 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   board.add(pickSurface);
   const supports=[{x:center.x,y:center.y,width:extent.x,depth:extent.y,z:surface}];
   return {board,targets,controls,chipHolder,sockets:{},sharedGeometries,sharedMaterials,supports,surface,focusBounds:bounds,
-    terminal,describePort,patch,cancelPatch,measure,equivalent,setPatch,setPower,
+    terminal,pickPatch,describePatch,patch,movePatch,cancelPatch,measure,equivalent,setPatch,setPower,
+    stepPatch:dt=>cables.update(dt),
+    patchAnchor(id){const port=byId.get(id);return port?atSocket(port):null;},
+    get patchHeld(){return !!pending;},
+    get patchMoving(){return !!pending?.moving;},
     hasPatch:(a,b)=>jumps.has(signature(terminal(a),terminal(b))),
     get powered(){return settings.power;},
     get settings(){return settings;},
@@ -271,8 +366,9 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     restoreCase(saved){
       cancelPatch();
       const keep=new Set(saved.patches.map(([a,b])=>signature(a,b)));
-      for(const [key,{a,b}] of jumps)if(!keep.has(key))changePatch(a,b,false);
-      for(const [a,b] of saved.patches)changePatch(a,b,true);
+      for(const [key,{a,b}] of jumps)if(!keep.has(key))changePatch(a,b,false,undefined,false);
+      for(const [a,b] of saved.patches)changePatch(a,b,true,undefined,false);
+      relayCables();
       settings=structuredClone(saved.settings);
       if(chipHolder&&chipHolder.installed!==settings.chip)chipHolder.setInstalled(settings.chip);
       for(const update of visuals)update();
@@ -283,8 +379,9 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       chipHolder.setInstalled(true);return true;
     },
     dispose(){
+      cancelPatch();
       closed=true;worker?.terminate();
-      for(const material of materials)material.dispose();
+      cables.dispose();
     }
   };
 }

@@ -259,7 +259,7 @@ function experiment09Steps(data={}){
   finished=!!captures.oscillator;
   wire('osc-remove-meter-red','dmmRed',null);
   wire('osc-remove-meter-black','dmmBlack',null);
-  if(!equivalent(terminal('KIT.A'),terminal('KIT.B'))||data.casePower)
+  if(!equivalent(terminal('KIT.A'),terminal('KIT.B')))
     casePower('osc-power-off','关电后改接 A–B','关闭实验箱电源，再改接反馈跳线。',false);
   patch('osc-bridge','KIT.A','KIT.B',true,'用一根导线接 A–B','把箱面电路的 A、B 两点用一根跳线接通，形成正反馈。');
   casePower('osc-power-on','打开蓝箱电源','完成 A–B 接线后开启实验箱电源，使用箱内 +12 V 电源。',true);
@@ -285,7 +285,7 @@ function experiment09Steps(data={}){
     const reversed=reverse.every(Boolean)||(!forward.some(Boolean)&&reverse.some(Boolean));
     const [a,b,x,y]=reversed?[row.ends[0],row.ends[1],row.ends[3],row.ends[2]]:row.ends;
     const connected=equivalent(terminal(a),terminal(x))&&equivalent(terminal(b),terminal(y));
-    if(!connected||data.casePower)casePower('sub-power-off:'+row.id,'关电后改变阻容','关闭实验箱电源后再改接本组。',false);
+    if(!connected)casePower('sub-power-off:'+row.id,'关电后改变阻容','关闭实验箱电源后再改接本组。',false);
     patch('sub-wire:'+row.id+':1',a,x,true,row.title+'：接第一端','把本次并入元件的第一端接到原器件的一端。',noteSource);
     patch('sub-wire:'+row.id+':2',b,y,true,row.title+'：接第二端','把并入元件的另一端接到原器件的另一端。',noteSource);
     casePower('sub-power-on:'+row.id,'打开蓝箱电源','完成本组并联接线后开启实验箱电源。',true);
@@ -302,7 +302,7 @@ function experiment09Steps(data={}){
     const removeConnected=forward.every(Boolean)||reverse.every(Boolean)||
       (data.patchConnected?data.patchConnected(terminal(a),terminal(x))||data.patchConnected(terminal(b),terminal(y)):
         forward.some(Boolean)||reverse.some(Boolean));
-    if(removeConnected||data.casePower)casePower('sub-remove-power:'+row.id,'关电后拆下本组并联元件','关闭实验箱电源，再拆除本组的两根导线。',false);
+    if(removeConnected)casePower('sub-remove-power:'+row.id,'关电后拆下本组并联元件','关闭实验箱电源，再拆除本组的两根导线。',false);
     patch('sub-remove:'+row.id+':1',a,x,false,'拔下本组的第一端','拆下本组并联元件的一端，恢复原来的选频网络。');
     patch('sub-remove:'+row.id+':2',b,y,false,'拔下本组的第二端','拆下另一端，下一组从原电路开始。');
   }
@@ -316,7 +316,7 @@ function experiment09Steps(data={}){
     stable?[scope.frequency,scope.vpp1/2]:null);
   finished=!!captures.feedbackUf;
   const bridge=equivalent(terminal('KIT.A'),terminal('KIT.B'));
-  if(bridge||data.casePower)casePower('feedback-power-off','关闭电源再断 A–B','关闭实验箱电源，再拔掉 A–B 导线。',false);
+  if(bridge)casePower('feedback-power-off','关闭电源再断 A–B','关闭实验箱电源，再拔掉 A–B 导线。',false);
   patch('feedback-open','KIT.A','KIT.B',false,'断开 A–B','拔下 A–B 跳线，并保持 RP 的位置。');
   wire('feedback-gen-tip','genTip','KIT.B','用同频正弦信号驱动 B 点。');
   wire('feedback-gen-ground','genGnd','KIT.GND');
@@ -482,7 +482,7 @@ export function createCourseGuide(course){
     const phases=['领任务','测选频网络','测静态工作点','闭环起振','改变阻容','测负反馈','填写报告','提交实验'];
     const timeline=experiment09Steps().map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]);
     const order=new Map(timeline.map(([id],index)=>[id,index]));
-    return {title:'实验 09 · RC 正弦波振荡电路',phases,timeline,
+    return {id:course.id,mode:course.mode,title:'实验 09 · RC 正弦波振荡电路',phases,timeline,
       getStep(data){return experiment09Step(data);},
       advance(){},timelineIndex(step){return order.get(step.id)??timeline.length-1;},score:scoreExperiment09};
   }
@@ -492,7 +492,7 @@ export function createCourseGuide(course){
     ...steps.map(([title,text,station],index)=>['step:'+index,title,text,station]),
     ['report','填写记录表','把实测数据、波形和分析写入记录表。','record']];
   let current=0;
-  return {title:'实验 '+course.id+' · 操作时间线',phases,timeline,
+  return {id:course.id,mode:course.mode,title:'实验 '+course.id+' · 操作时间线',phases,timeline,
     advance(){current=Math.min(current+1,timeline.length-1);},
     getStep(){
       const [id,title,text,station]=timeline[current];

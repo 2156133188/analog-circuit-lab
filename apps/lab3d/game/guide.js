@@ -9,6 +9,7 @@ const lab01Phases=['领任务','并联接线','测量并记录','器件测试','
 
 export function createGuide({camera,canvas,report,read,anchor,visible,focus,task,onTrace,lesson,assist}){
   const phases=lesson?.phases??lab01Phases;
+  const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
   const root=document.createElement('aside');
   root.className='lab-guide';root.hidden=true;
   root.innerHTML=`
@@ -87,11 +88,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
   }
   function restoreProgress(saved){
     taken=saved.taken;captures=structuredClone(saved.captures);submitted=structuredClone(saved.submitted);
+    save();
   }
   function exitBrowse(){browsedIndex=null;refresh();}
   if(assist&&lesson?.timeline){
     helper=createGuideAssist({lesson,assist,report,refresh:()=>{refresh();layoutDirty=true;},
-      focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];},
+      focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
       getIndex:current=>lesson.timelineIndex(current),isBrowsing:()=>browsedIndex!==null,exitBrowse,
       });
@@ -101,13 +103,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     });
   }
   try {
-    const saved=lesson?null:JSON.parse(localStorage.getItem(storageKey));
-    if(saved){captures=saved.captures??{};submitted=saved.submitted??null;}
+    const saved=JSON.parse(localStorage.getItem(progressKey));
+    if(saved){taken=Boolean(saved.taken);captures=saved.captures??{};submitted=saved.submitted??null;}
   } catch {}
   function save(){
-    if(lesson)return;
     try{
-      localStorage.setItem(storageKey,JSON.stringify({captures,submitted}));
+      localStorage.setItem(progressKey,JSON.stringify({taken,captures,submitted}));
       guideStatus='';
     }catch{guideStatus='本地存储不可用，本次核对只保留在当前窗口。';}
   }
@@ -401,7 +402,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     refresh,
     frame,
     setActive(value){active=value;layoutDirty=true;root.hidden=!value;if(value)refresh();else {linger=null;reaction=null;hideCues();}},
-    taskRead(){if(!taken&&!helper?.locked){taken=true;lesson?.advance?.();refresh();}},
+    taskRead(){if(!taken&&!helper?.locked){taken=true;lesson?.advance?.();save();refresh();}},
     connected(id,port){
       if(!port)return;
       const expected=activeStep?.expected;

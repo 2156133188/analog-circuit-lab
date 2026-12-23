@@ -34,6 +34,16 @@ const lab05=check('05',diffState,[...supplies['05'],['KIT.B','KIT.GND']]);
 const mode05=check('05',diffState,[...supplies['05'],['KIT.A','KIT.B']],{tail:'current'});
 assert(lab05.powered&&lab05.negativePowered&&lab05.scope.vpp1>0&&lab05.scope.vpp2>0);
 assert(mode05.scope.vpp1<lab05.scope.vpp1);
+const lab05DifferentialPhysical=check('05',{genOn:true,vpp:.1*Math.SQRT2,leads:{genTip:'KIT.A',genGnd:'KIT.B',
+  ch1Tip:'KIT.A',ch1Gnd:'GND.2',ch2Tip:'KIT.B',ch2Gnd:'GND.3'}},supplies['05']);
+const lab05CommonPhysical=check('05',{genOn:true,vpp:2*Math.SQRT2,leads:{genTip:'KIT.A',genGnd:'GND.1',
+  ch1Tip:'KIT.A',ch1Gnd:'GND.2',ch2Tip:'KIT.Uo1',ch2Gnd:'GND.3'}},[...supplies['05'],['KIT.A','KIT.B']]);
+assert(lab05DifferentialPhysical.scope.vpp1>0&&lab05DifferentialPhysical.scope.vpp2>0);
+assert(lab05CommonPhysical.scope.vpp1>0&&lab05CommonPhysical.scope.vpp2>0);
+const differentialInput=lab05DifferentialPhysical.scope.ch1.map((value,index)=>value-lab05DifferentialPhysical.scope.ch2[index]);
+const differentialInputRms=Math.sqrt(differentialInput.slice(0,-1).reduce((sum,value)=>sum+value*value,0)/
+  (differentialInput.length-1));
+assert(Math.abs(differentialInputRms-.05)<.005);
 const expected={inverting:-2,noninverting:2.2,sum:-3,difference:-1};
 for(const [mode,pairs] of Object.entries(opAmpConfigurations)){
   const ac=['integral','differential'].includes(mode);

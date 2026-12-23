@@ -98,6 +98,7 @@ function stopTravel(){
 }
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),clock=new THREE.Clock(),keys=new Set();
 let model,devices,leads,research,report,hardware,openTask,roomReady=false,dressingDone=false,down=null,lastX=0,lastY=0,moving=false,result,hoverControl=null,mouseX=0,mouseY=0;
+let patchLimit=0;
 let course, state, lessonRoot, lessonDisposers=[], guide, playing=false, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
 const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
@@ -113,7 +114,7 @@ const faces={
   psu:{center:[-28.2,8.79,8.52],width:15,height:15.8,angle:13,rise:4},
   negPsu:{center:[-28.2,8.79,8.52],width:15,height:15.8,angle:-9,rise:8},
   board:{center:[-5,-12.4,4.35],width:47.35,height:30.54},
-  dmm:{center:[33,-17.6,4],width:10,height:19}
+  dmm:instrumentFace('dmm')
 };
 function refresh(){
   redraw();
@@ -166,7 +167,7 @@ function focusStation(station){
     if(station==='dmm'){
       // A slight offset along the meter's long axis keeps its display upright.
       const yaw=stationAngle('dmm');
-      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance*.18,-Math.cos(yaw)*distance*.18,distance));
+      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance*.04,-Math.cos(yaw)*distance,distance*.08));
     } else {
       const yaw=face.heading??stationAngle(station);
       goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance,-Math.cos(yaw)*distance,face.rise));
@@ -208,6 +209,7 @@ function focusReport(){
 }
 function focusBook(){focused='research';goalFov=baseFov();goalTarget.copy(research.targets[0].position);const dist=Math.max(16/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))),12.6/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))*camera.aspect))*1.18;goalPos.copy(goalTarget).add(new THREE.Vector3(0,-dist*.12,dist));beginCloseView();show('点击纸面记录或翻页 · Esc 总览',3000)}
 function goHome(instant=false){
+  hardware?.cancelPatch?.();
   focused=null;
   goalPos.copy(homePos);goalTarget.copy(homeTarget);goalFov=baseFov();
   if(instant){
@@ -255,6 +257,11 @@ function hitScene(){
  const paper=report&&raycaster.intersectObject(report.surface,false)[0];
  const rh=research?raycaster.intersectObjects(research.targets,true)[0]:null;
  const leadHit=leads?.pickHit(raycaster);const dh=devices?raycaster.intersectObjects(devices.targets,true)[0]:null;
+ const trackPatch=hardware?.patchHeld||focused==='board';
+ if(trackPatch)patchLimit=limit;
+ const patch=trackPatch&&!leads?.held?hardware?.pickPatch?.(raycaster.ray,limit):null;
+ if(patch&&(hardware.patchHeld||patch.distance<=Math.min(leadHit?.distance??Infinity,dh?.distance??Infinity,paper?.distance??Infinity,rh?.distance??Infinity)))
+   return {type:'patch',target:patch,sceneHit};
  const physical=sceneHit&&devices?.hit(sceneHit.object);if(physical&&(!leadHit||sceneHit.distance<leadHit.distance))return {type:'device',target:physical,sceneHit,sceneStation:stationOf(sceneHit.object)};
  const lead=leadHit&&leadHit.distance<=limit?leadHit:null,device=dh&&dh.distance<=limit?{target:devices.hit(dh.object),distance:dh.distance}:null;
  if(paper&&paper.distance<=limit&&!lead&&(!device||paper.distance<device.distance))return {type:'report',intersection:paper,sceneHit};
@@ -264,16 +271,13 @@ function hitScene(){
  return {type:'scene',hit:sceneHit,sceneHit,station:sceneHit&&stationOf(sceneHit.object),sceneStation:sceneHit&&stationOf(sceneHit.object)};
 }
 function describe(hit){const chip=hardware?.chipHolder?.describe(raycaster.ray);if(chip&&!leads?.held)return chip;
+ if(hit.type==='patch'||hardware?.patchHeld)return hardware.describePatch(hit.target);
  if(leads?.held){const name=leads.info[leads.held]?.name||'导线';return leads.candidate?`${name} → ${leads.candidateLabel||pointNames[leads.candidate]||leads.candidate} · 点击连接`:`${name} · 移至测点点击放下 · Esc 取消`}
  if(hit.type==='lead')return `${leads.info[hit.id]?.name||'导线'} · 点击拿起或拔出`;
  if(hit.type==='report')return '实验记录表 · 点击填写';
  if(hit.station==='task')return '实验讲义 · 点击阅读';
  if(hit.type==='research')return '实验记录本 · 点击阅读';
  if(hit.type==='device')return `${(typeof hit.target.label==='function'?hit.target.label():hit.target.label)} · ${hit.target.kind==='dial'?'拖动或点击调节':'点击操作'}`;
- if(hit.station==='board'&&focused==='board'){
-   const port=hardware.describePort?.(raycaster.ray);
-   if(port)return port;
- }
  if(hit.station==='lamp')return '工作台灯 · 点击开关';
  return names[hit.station]?`${names[hit.station]} · 点击靠近`:'';
 }
@@ -283,6 +287,7 @@ const noHit={intersectObjects:()=>[]};
 function clearPointer(){
  if(down?.device)devices?.cancel();
  down=null;pendingHover=null;moving=false;keys.clear();hoverTarget=null;hoverControl=null;
+ patchLimit=0;
  devices?.hover(null);leads?.hover(noHit);showTip('');
  canvas.style.cursor='default';redraw();
 }
@@ -299,7 +304,8 @@ function updateHover(){
    leads?.hover(hit.type==='lead'?raycaster:noHit);
    redraw();
  }
- canvas.style.cursor=(id||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp'||hardware?.chipHolder?.describe(raycaster.ray))?'pointer':'default';
+ canvas.style.cursor=hardware?.patchHeld?'crosshair':
+   (id||hit.type==='patch'||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp'||hardware?.chipHolder?.describe(raycaster.ray))?'pointer':'default';
  showTip(describe(hit));
 }
 canvas.addEventListener('contextmenu',event=>event.preventDefault());
@@ -308,7 +314,7 @@ canvas.addEventListener('pointerdown',event=>{
  if(guide?.demoLocked)return;
  feedback.unlock();setRay(event);
  const hit=event.button===0 && !leads.held ? hitScene():null;
- down={x:event.clientX,y:event.clientY,button:event.button,hit,device:hit?.type==='device'?hit.target:null};
+ down={x:event.clientX,y:event.clientY,button:event.button,hit,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
  pendingHover=null;
  lastX=event.clientX;lastY=event.clientY;moving=false;
  canvas.setPointerCapture(event.pointerId);
@@ -322,7 +328,7 @@ canvas.addEventListener('pointermove',event=>{
    if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
    if(moving){
      if(down.device){devices.drag(down.device,dx,dy);redraw();return;}
-     if(down.hit?.type!=='lead'){rotate(dx,dy);setRay(event);return;}
+     if(down.hit?.type!=='lead'){rotate(dx,dy);setRay(event);if(hardware?.patchHeld)pendingHover=event;return;}
    }
  }
  pendingHover=event;
@@ -334,6 +340,14 @@ canvas.addEventListener('pointerup',event=>{
  if(pressed.button!==event.button)return;
  if(pressed.device && moving){devices.release(pressed.device);return;}
  if(moving)return;
+ if(hardware?.patchHeld||pressed.hit?.type==='patch'){
+   const hit=hitScene();
+   if(hit.type==='patch'&&hit.target.action===(pressed.hit?.target?.action??'')){
+     hardware.patch(hit.target);
+     pendingHover=event;
+   }
+   return;
+ }
  if(!leads.held&&hardware?.chipHolder?.press(raycaster.ray)){redraw();return;}
  if(leads.held){
    const hit=hitScene();
@@ -353,7 +367,6 @@ canvas.addEventListener('pointerup',event=>{
    leads.press(raycaster);
    show('移动导线到测点，点击连接',2200);
  }else if(pressed.hit?.type==='scene'&&hit.type==='scene'&&pressed.hit.station===hit.station){
-   if(hit.station==='board'&&focused==='board'&&hardware?.patch?.(raycaster.ray)){refresh();return;}
    if(hit.station==='lamp')toggleLamp();else focusStation(hit.station);
  }
  pendingHover=event;
@@ -401,7 +414,6 @@ window.addEventListener('keydown',event=>{
   if(hoverControl&&['arrowup','arrowright','arrowdown','arrowleft'].includes(key)){
     event.preventDefault();devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1);
   }
-  if(key==='r'&&!event.repeat&&hardware?.chipHolder?.rotate())redraw();
   if(key==='home'&&!event.repeat){event.preventDefault();goHome();}
 });
 window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
@@ -512,6 +524,7 @@ export function pause(){
   guide?.setActive(false);
   clearPointer();
   leads?.cancel();
+  hardware?.cancelPatch?.();
   hardware?.chipHolder?.cancel();
 }
 
@@ -560,7 +573,7 @@ export async function enter(nextCourse){
     nextReport.open.onEscape(()=>goHome());
     const nextDevices=createDevices({scene:nextRoot,controlSource:model,state:nextState,course:nextCourse,extraControls:nextHardware.controls,instruments,
       onChange:()=>{feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();}});
-    const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets},
+    const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets,...instruments.dmm.sockets},
 
       onInteraction:()=>guide?.refresh?.(),
       onConnect:(id,point)=>{
@@ -571,6 +584,7 @@ export async function enter(nextCourse){
       }});
 
     clearPointer();
+    hardware?.cancelPatch?.();
     if(lessonRoot)releaseLesson(lessonRoot,lessonDisposers,hardware);
     guide=null;
     lessonRoot=nextRoot;lessonDisposers=nextDisposers;
@@ -668,7 +682,7 @@ function prepareGuide(handout){
       portLabel:id=>ports.get(id)?.label??id}),
     anchor:ref=>{
       switch(ref.type){
-        case 'port':return ports.get(ref.id)?.pos;
+        case 'port':return ref.patch?hardware.patchAnchor?.(ref.id)??ports.get(ref.id)?.pos:ports.get(ref.id)?.pos;
         case 'lead':return leads.leadPosition(ref.id);
         case 'control':return devices.controls.get(ref.id)?.mesh.getWorldPosition(new THREE.Vector3());
         case 'display':return scene.getObjectByName('live display '+ref.station)?.getWorldPosition(new THREE.Vector3())??stationPoint(ref.station);
@@ -740,15 +754,20 @@ function animate(){
  if(!playing||gl.isContextLost())return;
  const movingView=updateCamera(dt);
  if(hardware?.tick?.(dt))redraw();
+ const patchMoving=hardware?.stepPatch?.(dt)??false;
  if(movingView&&!down)pendingHover={clientX:mouseX,clientY:mouseY};
  updateHover();
+ if(hardware?.patchHeld&&patchLimit>0){
+   raycaster.setFromCamera(pointer,camera);
+   hardware.movePatch(raycaster.ray,dt,patchLimit);
+ }
  const tool=hardware?.chipHolder;
  if(tool?.active){
    raycaster.setFromCamera(pointer,camera);
    if(tool.update(dt,raycaster.ray))redraw();
  }
  const movingLead=leads?.moving;
- if(!frameDirty&&!movingView&&!movingLead){
+ if(!frameDirty&&!movingView&&!movingLead&&!hardware?.patchMoving&&!patchMoving){
    guide?.frame?.(performance.now());
    return;
  }

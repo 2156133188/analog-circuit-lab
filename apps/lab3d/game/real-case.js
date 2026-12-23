@@ -34,6 +34,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   board.add(box);
   const layout=caseCourseLayout(id,panel,kit);
   board.updateWorldMatrix(true,true);
+  const surface=box.position.z+panel.deckHeight*100;
   function world(item,p){return item.localToWorld(new THREE.Vector3(p.x,p.y,p.z));}
   const sockets={},controls=[],targets=[];
   const sharedGeometries=new Set(),sharedMaterials=new Set();
@@ -70,7 +71,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
     const socket=panel.sockets.find(pin=>pin.id===kit.chip.socket);
     if(!socket)throw new Error('实验箱找不到芯片插座 '+kit.chip.socket);
     const {scene:chip}=await loader.loadAsync(kit.chip.asset);
-    chipHolder=createChipHolder({board,chip,box,installedPosition:new THREE.Vector3(socket.x,socket.y+(kit.chip.yOffset||0),socket.z),
+    chipHolder=createChipHolder({board,chip,box,surface,installedPosition:new THREE.Vector3(socket.x,socket.y+(kit.chip.yOffset||0),socket.z),
       rotation:kit.chip.rotationY??0,powered:()=>settings.power||state.psuOn||state.negOn,
       notify,redraw,changed(message){settings.chip=chipHolder.installed;changed(message);}});
   }
@@ -322,7 +323,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
     ['发生器、示波器 CH1 和交流毫伏表使用 UA 的 1、2、3 号并联测点，地夹接 GND。',
       '自由接线点 1、2 接二极管。三极管依次用自由接线点 3、4、5。']:
     ['箱面散件与接点用于搭建本课电路。外置电源与箱内 +5 V 分开使用。'];
-  if(chipHolder)task.push('关掉电源，拿起夹具，夹起 µA741，按 R 对齐缺口，插入 UQ，再把夹具放回桌面。');
+  if(chipHolder)task.push('关掉电源，拿起芯片夹并夹起 µA741。把夹具移到 UQ 插座，缺口自动对齐后插入芯片，再将夹具放回桌面。');
   if(id!=='01'&&id!=='09'){
     task.push('仿真接点表：'+kit.ports.map(pin=>pin.label+' → '+label(pin.id)).join('；')+'。');
     for(const config of Object.values(kit.configurations??{})){
@@ -375,7 +376,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   }
   updateLamps();
   return {board,targets,equivalent,terminal,chipHolder,controls,sockets,sharedGeometries,sharedMaterials,components:kit.components,task,
-    surface:box.position.z+panel.deckHeight*100,supports,describePort,patch,cancelPatch,measure,update,tick,
+    surface,supports,describePort,patch,cancelPatch,measure,update,tick,
     setPatch,hasPatch:(a,b)=>leads.has(portKey(terminal(a),terminal(b))),restoreCase,setPower,
     get powered(){return settings.power;},
     get solverReady(){return solvedRevision===revision&&!busy&&!queued;},

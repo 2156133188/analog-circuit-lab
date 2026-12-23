@@ -72,7 +72,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   // The board and meter are solids. The instruments are behind their sockets;
   // their leads emerge toward the user, so their tops must not lift the cable.
   function support(x,y,r=.1) {
-    const board=localPoint('board',[x,y,0]),meter=localPoint('dmm',[x,y,0]);
+    const board=localPoint('board',[x,y,0]);
     if(!courseTargets && board[0]>=-30-r && board[0]<=20+r && board[1]>=-28.9-r && board[1]<=4.1+r)
       return worldPoint('board',[0,0,4.58+r])[2];
     if(boardBounds?.supports){
@@ -81,8 +81,9 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       }
     }else if(boardBounds && x>=boardBounds.min.x-r && x<=boardBounds.max.x+r &&
       y>=boardBounds.min.y-r && y<=boardBounds.max.y+r)return boardBounds.surface+r;
-    if(meter[0]>=28-r && meter[0]<=38+r && meter[1]>=-27.2-r && meter[1]<=-8+r)
-      return worldPoint('dmm',[0,0,4.55+r])[2];
+    // The VC9806+ stands upright on the desk. Its lower sockets sit above the
+    // tabletop, but the probe cables must fall to the desk instead of treating
+    // the meter's front panel as a raised support surface.
     return (x>=-40&&x<=91&&y>=-44&&y<=10 ? 1.0 : .24)+r;
   }
   // A damped position-based rope. Length is set once from the work area's reach,

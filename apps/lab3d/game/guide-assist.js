@@ -47,9 +47,13 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     if(!step?.reading?.length||step.reading.some(value=>value==null||
       (typeof value==='number'&&!Number.isFinite(value))||
       (Array.isArray(value)&&value.some(row=>!Array.isArray(row)||row.some(point=>!Number.isFinite(point))))))return false;
+    // Some measurements are required by the handout but have no dedicated
+    // blank in the supplied report, such as the two UBEQ checks in experiment
+    // 09. They still need to be confirmed and included in the measurement
+    // history. Only write when the step actually has report fields.
+    if(write&&entriesFor(step).length&&!record(step,!!sandbox))return false;
     if(sandbox)sandbox.captures[step.key]=[...step.reading];
     else onCapture(step);
-    if(write)record(step,!!sandbox);
     if(!sandbox&&!write)status='已确认读数 · '+step.reading.map(value=>Array.isArray(value)?'波形':typeof value==='number'?
       Number(value.toPrecision(5)):value).join(' / ');
     return true;
@@ -114,7 +118,17 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     if(runUntil!==null&&getIndex(step)>=runUntil){
       runUntil=null;demo='paused';status='已演示到所选位置。可单步、继续或退出。';refresh();return;
     }
-    if(step.id!==lastStep){attempts=0;lastStep=step.id;}
+    if(step.id!==lastStep){
+      attempts=0;
+      lastStep=step.id;
+      if(demo==='playing'&&step.anchor?.station&&step.anchor.station!=='task'){
+        focus(step.anchor.station);
+        status='镜头移到「'+step.title+'」，稍后执行这一步。';
+        refresh();
+        schedule(1050);
+        return;
+      }
+    }
     if(['submit','result','openReport'].includes(step.action)){end(true);return;}
     if(++attempts>22){
       demo='paused';status='演示停在「'+step.title+'」。'+(step.text??'');refresh();return;
@@ -123,7 +137,11 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     try{
       if(step.action==='task')sandbox.taken=true;
       else if(step.action==='capture'){
-        capture(step,true);
+        if(!capture(step,true)){
+          demo='paused';
+          refresh();
+          return;
+        }
         const station=step.anchor.station;
         if(['scope','dmm','millivolt'].includes(station))focus(station);
       }else if(step.action==='report'){
@@ -137,7 +155,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
       else if(!step.waiting){demo='paused';status=step.text;}
     }finally{busy=false;}
     refresh();
-    schedule(step.waiting?280:680);
+    schedule(step.waiting?520:1180);
   }
   function toggle(){
     if(demo==='playing'){clearTimer();demo='paused';refresh();}

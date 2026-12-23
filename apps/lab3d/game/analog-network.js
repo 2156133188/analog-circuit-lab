@@ -58,7 +58,10 @@ export function analogNetwork(panel,kit,state,patches,settings){
   if(state.psuOn)drive(lead.psuPlus,lead.psuMinus,+state.voltage,'外置电源');
   if(state.negOn)drive(lead.negMinus,lead.negCommon,-state.negativeVoltage,'外置负电源');
   if(state.genOn)drive(lead.genTip,lead.genGnd,0,'信号源',{freq:state.frequency,wave:state.waveform,amp:state.vpp/2});
-  if(new Set(['ch1Gnd','ch2Gnd','genGnd','meterGnd'].map(key=>lead[key]).filter(Boolean)).size>1)
+  const differentialInputGround=course==='05'&&lead.genTip===node('KIT.A')&&lead.genGnd===node('KIT.B');
+  const measurementGrounds=['ch1Gnd','ch2Gnd','meterGnd',...(differentialInputGround?[]:['genGnd'])]
+    .map(key=>lead[key]).filter(Boolean);
+  if(new Set(measurementGrounds).size>1)
     fail('信号源、示波器和毫伏表的地夹需接公共地');
   const powered=(pin,rail,a,b,on)=>settings.power&&connected(pin,rail)||on&&a===node(pin)&&b===ground;
   if(course!=='01'){

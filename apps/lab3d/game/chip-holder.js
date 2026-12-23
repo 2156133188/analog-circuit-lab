@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 
-export function createChipHolder({board,chip,box,installedPosition,rotation,powered,changed,notify,redraw,
+export function createChipHolder({board,chip,box,surface,installedPosition,rotation,powered,changed,notify,redraw,
   socketName='UQ'}){
-  const home=new THREE.Vector3(-29,-37,2.1);
+  const bounds=new THREE.Box3().setFromObject(box);
+  const center=bounds.getCenter(new THREE.Vector3());
+  const deskHeight=surface??bounds.max.z;
+  const home=new THREE.Vector3(bounds.min.x-4.8,center.y,deskHeight+1.3);
   const seat=box.localToWorld(installedPosition.clone());
   const loose=new THREE.Group();
   loose.name='µA741 · DIP-8';
@@ -45,14 +48,14 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
     return raycaster.intersectObject(group,true).length>0;
   };
   const near=(ray,target,radius)=>delta.copy(target).sub(ray.origin).dot(ray.direction)>0&&ray.distanceToPoint(target)<radius;
-  let phase='parked',installed=false,flipped=true,aligned=false,animation=null;
+  let phase='parked',installed=false,aligned=false,animation=null;
   function setPose(){
     if(installed){
       loose.position.copy(seat);
       loose.rotation.z=rotation;
     }else{
       loose.position.copy(phase==='chip'?holder.position:pocket);
-      loose.rotation.z=rotation+(flipped?Math.PI:0);
+      loose.rotation.z=rotation;
     }
   }
   setPose();
@@ -62,7 +65,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
   function describe(ray){
     if(phase==='parked'&&(find(ray,holder)||find(ray,station)))return '芯片架 · 点击拿起夹具';
     if(phase==='tool'&&near(ray,pocket,1.1))return 'µA741 · 点击夹取芯片';
-    if(phase==='chip')return aligned?socketName+' · 点击插入 µA741':'对准 '+socketName+' 缺口 · R 转向 · Esc 归位';
+    if(phase==='chip')return aligned?socketName+' · 点击安装 µA741':'移动夹具到 '+socketName+' · 缺口会自动对齐';
     if(phase==='return')return '点击桌面上的芯片架归位';
     if(phase==='tool')return '移到芯片上点击夹取 · Esc 放回';
     return '';
@@ -78,7 +81,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
       cancel();return true;
     }
     if(phase==='tool'&&near(ray,pocket,1.1)){
-      change('chip','夹住 µA741 · 对准 '+socketName+' 缺口，R 转向');return true;
+      change('chip','夹住 µA741 · 移到 '+socketName+' 插座，缺口将自动对齐');return true;
     }
     if(phase==='extract'&&near(ray,seat,1.05)){
       if(powered()){notify('先关掉实验箱及外置电源，再拔芯片');return true;}
@@ -91,7 +94,6 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
     }
     if(phase==='chip'&&near(ray,seat,1.05)){
       if(powered()){notify('先关掉实验箱及外置电源，再插芯片');return true;}
-      if(flipped){notify('缺口方向相反 · 按 R 转向后再插入');return true;}
       animation={kind:'insert',from:holder.position.clone(),elapsed:0};
       ring.visible=false;redraw();return true;
     }
@@ -114,7 +116,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
         holder.position.lerpVectors(seat,above,progress);
         loose.position.copy(holder.position);
         if(progress===1){
-          animation=null;installed=false;flipped=false;
+          animation=null;installed=false;
           change('chip','芯片已拔出 · 点击芯片架放回');
         }
       }else{
@@ -129,7 +131,7 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
       return true;
     }
     if(phase==='parked'||!ray.intersectPlane(plane,point))return false;
-    aligned=phase==='chip'&&!flipped&&near(ray,seat,1.05);
+    aligned=phase==='chip'&&near(ray,seat,1.05);
     ring.visible=aligned;
     if(aligned)point.copy(seat).add(new THREE.Vector3(0,0,1.3));
     else if(phase==='tool'&&near(ray,pocket,1.1))point.copy(pocket).add(new THREE.Vector3(0,0,.8));
@@ -148,10 +150,9 @@ export function createChipHolder({board,chip,box,installedPosition,rotation,powe
   return {
     get active(){return phase!=='parked';},get installed(){return installed;},
     setInstalled(value){
-      installed=!!value;flipped=!installed;animation=null;holder.position.copy(home);
+      installed=!!value;animation=null;holder.position.copy(home);
       change('parked');
     },
-    describe,press,update,cancel,
-    rotate(){if(phase!=='chip'||animation)return false;flipped=!flipped;setPose();redraw();return true;}
+    describe,press,update,cancel
   };
 }

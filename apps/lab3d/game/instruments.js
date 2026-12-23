@@ -4,12 +4,13 @@ import {stationAngle,worldPoint} from './layout.js';
 // Model coordinates are metre-scale Blender geometry with the origin at the front of the case.
 const models={
   scope:{model:'GDS-1102A-U',front:[28,13.57,0],width:31,height:14.2,depth:11.5,rise:8},
-  gen:{model:'AFG-2005',front:[-3,9.8,0],width:26.6,height:10.7,depth:28.2,rise:9}
+  gen:{model:'AFG-2005',front:[-3,9.8,0],width:26.6,height:10.7,depth:28.2,rise:9},
+  dmm:{model:'VICTOR-VC9806+',front:[33,-17.6,0],center:[33,-21.8,0],width:10.2,height:19.5,depth:4.2,rise:1.5}
 };
 
 export function instrumentFace(station){
   const spec=models[station];
-  return {center:[spec.front[0],spec.front[1],spec.height/2],width:spec.width,height:spec.height,angle:0,rise:spec.rise};
+  return {center:spec.center??[spec.front[0],spec.front[1],spec.height/2],width:spec.width,height:spec.height,angle:0,rise:spec.rise};
 }
 
 export async function loadInstruments(loader){
@@ -20,7 +21,7 @@ export async function loadInstruments(loader){
     group.userData.station=station;
     group.position.fromArray(worldPoint(station,spec.front));
     group.rotation.z=stationAngle(station);
-    asset.rotation.x=Math.PI/2;
+    asset.rotation.x=station==='dmm'?Math.PI:Math.PI/2;
     asset.scale.setScalar(100);
     group.add(asset);
     asset.traverse(o=>{if(o.isMesh)o.userData.instrumentVisual=true;});
@@ -30,7 +31,7 @@ export async function loadInstruments(loader){
       new THREE.MeshBasicMaterial({visible:false}));
     pick.name=spec.model+' housing pick';
     pick.userData.pickOnly=true;
-    pick.position.set(0,spec.depth/2,spec.height/2);
+    pick.position.set(0,station==='dmm'?-spec.depth/2:spec.depth/2,station==='dmm'?0:spec.height/2);
     group.add(pick);
     group.updateMatrixWorld(true);
 
@@ -44,9 +45,18 @@ export async function loadInstruments(loader){
         width:o.userData.widthCm,height:o.userData.heightCm
       };
       if(o.userData.socketKey)sockets[o.userData.socketKey]={
-        position:o.getWorldPosition(new THREE.Vector3()),direction:direction.clone(),kind:'bnc'
+        position:o.getWorldPosition(new THREE.Vector3()),
+        direction:station==='dmm'?direction.clone():o.getWorldDirection(new THREE.Vector3()),
+        kind:o.userData.socketKind==='banana'?'banana':'bnc'
       };
       if(o.userData.instrumentControl){
+        if(o.userData.widthCm&&o.userData.heightCm){
+          controls.set(o.userData.gameKey,{
+            position:o.getWorldPosition(new THREE.Vector3()),
+            width:o.userData.widthCm,height:o.userData.heightCm,object:o
+          });
+          return;
+        }
         const geometryBounds=new THREE.Box3();
         o.traverse(part=>{
           if(!part.isMesh)return;
@@ -60,7 +70,8 @@ export async function loadInstruments(loader){
         controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1});
       }
     });
-    if(!lcd || !controls.size || Object.keys(sockets).length!==(station==='scope'?2:1)){
+    const expectedSockets=station==='scope'?2:station==='dmm'?4:1;
+    if(!lcd || !controls.size || Object.keys(sockets).length!==expectedSockets){
       throw new Error(spec.model+' 模型缺少屏幕、操作控件或接线口。');
     }
     return [station,{group,lcd,controls,sockets}];

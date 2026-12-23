@@ -8,22 +8,23 @@ export function createDevices({scene, state, course, extraControls, instruments,
   const targets=[], controls=new Map(), displays={};
   const limits={voltage:[0,15,.5],negativeVoltage:[0,15,.5],frequency:[100,course.id==='01'?50000:5000,100],vpp:[.001,course.id==='02'?1:10,.01],rb:[10000,1000000,5000]};
   const choices={scale1:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],scale2:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],timebase:[.000002,.000005,.00001,.00002,.00005,.0001,.0002,.0005,.001,.002,.005,.01],rc:[1200,2400],load:[2400,5100,1e9],dmmMode:course.id==='01'?['OFF','V','mV','DIODE']:course.id==='09'?['OFF','V','mV','OHM']:['OFF','V','mV']};
-  Object.assign(state,{scale1:state.scale1??.01,scale2:state.scale2??.5,timebase:state.timebase??.0002,dmmMode:state.dmmMode??'V',ch1On:state.ch1On??true,ch2On:state.ch2On??true,scopeRunning:state.scopeRunning??true});
+  Object.assign(state,{scale1:state.scale1??.01,scale2:state.scale2??.5,timebase:state.timebase??.0002,dmmMode:state.dmmMode??'V',dmmBacklight:state.dmmBacklight??false,ch1On:state.ch1On??true,ch2On:state.ch2On??true,scopeRunning:state.scopeRunning??true});
   state.dmmHold=false;state.dmmRelative=0;
   let result=null, heldScope=null, selected='frequency', entry='', digit=null, hoverKey=null, pressed=null, dragPixels=0, dragged=false, heldDmm=null, relative=0, relativeOn=false, dmmHold=false;
+  let dmmPreviousMode='V';
+  let dmmBacklight=Boolean(state.dmmBacklight);
   const positions={scope:{position:[28,1,8],target:[28,13.57,7.1]},gen:{position:[-3,-1,7],target:[-3,12.6,5.35]},psu:{position:[-28,-4,10],target:[-28,pf,9]},dmm:{position:[33,-22,28],target:[33,-17.6,3]},board:{position:[-5,-20,40],target:[-5,-12.4,4]}};
   function screen(name,position,w,h,top=false,physical=false){
-    const canvas=document.createElement('canvas');canvas.width=physical?640:1024;canvas.height=physical?480:512;
+    const canvas=document.createElement('canvas');canvas.width=physical?(name==='dmm'?768:640):1024;canvas.height=physical?512:512;
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
     const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false});
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
     mesh.position.copy(physical?position:new THREE.Vector3(...worldPoint(name,position)));mesh.rotation.order='ZYX';if(!top)mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(name);mesh.name='live display '+name;scene.add(mesh);
     displays[name]={canvas,ctx:canvas.getContext('2d'),texture,mesh};
   }
-  for(const [name,{lcd}] of Object.entries(instruments))screen(name,lcd.position,lcd.width,lcd.height,false,true);
+  for(const [name,{lcd}] of Object.entries(instruments))screen(name,lcd.position,lcd.width,lcd.height,name!=='dmm',true);
   if(course.id!=='01')screen('psu',[-28.2,pf-.19,10.95],11,4.2);
   if(course.dual)screen('negPsu',[-28.2,pf-.19,10.95],11,4.2);
-  screen('dmm',[33,-12.85,4.065],6.4,3.54,true);
   function add(key,label,x,y,z,w,h,kind='button',top=false,override,physical=null){
     const geometry=new THREE.PlaneGeometry(w,h);
     const material=new THREE.MeshBasicMaterial({color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide});
@@ -39,12 +40,13 @@ export function createDevices({scene, state, course, extraControls, instruments,
     single:['单次采集'],force:['强制触发'],pos1:['CH1 垂直位置','dial'],pos2:['CH2 垂直位置','dial'],
     frequency:['调节当前参数','dial'],genOn:['主输出开关'],genFreq:['选择频率'],vpp:['选择幅度'],
     waveform:['切换波形'],genEnter:['确认输入'],genLeft:['选择左侧数位'],genRight:['选择右侧数位'],
-    genUnit:['确认 Hz／Vpp'],genKiloRms:['以 kHz 或 Vrms 确认'],genMegaDbm:['以 MHz 确认频率']
+    genUnit:['确认 Hz／Vpp'],genKiloRms:['以 kHz 或 Vrms 确认'],genMegaDbm:['以 MHz 确认频率'],
+    dmmMode:['万用表量程','dial'],dmmHold:['保持读数'],dmmPower:['万用表电源'],dmmBacklight:['万用表背光']
   };
   for(const [station,instrument] of Object.entries(instruments)){
     for(const [key,physical] of instrument.controls){
       const [label,kind='button']=instrumentControls[key]??['输入 '+key.slice(5)];
-      add(key,label,0,0,0,physical.width,physical.height,kind,false,station,physical);
+      add(key,label,0,0,0,physical.width,physical.height,kind,station!=='dmm',station,physical);
     }
   }
   if(course.id!=='01'){
@@ -55,7 +57,6 @@ export function createDevices({scene, state, course, extraControls, instruments,
     add('negativeVoltage','负电源电压',-27.08,pf-.78,6.54,2.3,2.3,'dial',false,'negPsu');
     add('negOn','负电源输出',-23.7,pf-.24,6.45,1.75,1,'button',false,'negPsu');
   }
-  add('dmmMode','万用表量程',33,-19.7,4.8,3.5,3.5,'dial',true);add('dmmHold','保持读数',30.2,-15.97,4.02,1.3,.7,'button',true);add('dmmRel','相对归零',33.9,-15.97,4.02,1.3,.7,'button',true);
 
   for(const item of extraControls){item.mesh.userData.deviceKey=item.key;controls.set(item.key,item);targets.push(item.mesh);}
   const controlModels=new Map();
@@ -65,9 +66,9 @@ export function createDevices({scene, state, course, extraControls, instruments,
   });
   const groupFor=key=>controlModels.get(key);
   const groupOrigins=new WeakMap();
-  function rotate(){for(const [key,item] of controls){const g=groupFor(key);if(!g)continue;if(!item.top && !item.physical && g.rotation.order!=='ZYX')g.rotation.reorder('ZYX');if(!groupOrigins.has(g))groupOrigins.set(g,g.position.clone());const origin=groupOrigins.get(g);if(key==='rc'||key==='load'){const arr=choices[key],i=Math.max(0,arr.indexOf(state[key]));g.position.x=origin.x+(i===0?0:.71);g.position.y=origin.y+(key==='load'&&i===2?.85:0);continue;}if(key==='rsOpen'){g.position.y=origin.y+(state.rsOpen?.85:0);continue;}if(item.kind!=='dial')continue;let v=state[key], a=0;if(key==='frequency'){const q=selected;const [lo,hi]=limits[q];a=-2.2+4.4*(Number(state[q])-lo)/(hi-lo);}else if(choices[key]){const arr=choices[key];a=-2.2+4.4*Math.max(0,arr.indexOf(v))/Math.max(1,arr.length-1);}else if(limits[key]){const [lo,hi]=limits[key];a=-2.2+4.4*(Number(v)-lo)/(hi-lo);}else if(key==='pos1'||key==='pos2')a=(state[key]||0)*.3;g.rotation[item.top||item.physical?'z':'y']=a;}}
+  function rotate(){for(const [key,item] of controls){const g=groupFor(key);if(!g)continue;if(!item.top && !item.physical && g.rotation.order!=='ZYX')g.rotation.reorder('ZYX');if(!groupOrigins.has(g))groupOrigins.set(g,g.position.clone());const origin=groupOrigins.get(g);if(key==='rc'||key==='load'){const arr=choices[key],i=Math.max(0,arr.indexOf(state[key]));g.position.x=origin.x+(i===0?0:.71);g.position.y=origin.y+(key==='load'&&i===2?.85:0);continue;}if(key==='rsOpen'){g.position.y=origin.y+(state.rsOpen?.85:0);continue;}if(item.kind!=='dial')continue;let v=state[key], a=0;if(key==='frequency'){const q=selected;const [lo,hi]=limits[q];a=-2.2+4.4*(Number(state[q])-lo)/(hi-lo);}else if(choices[key]){const arr=choices[key];a=-2.2+4.4*Math.max(0,arr.indexOf(v))/Math.max(1,arr.length-1);}else if(limits[key]){const [lo,hi]=limits[key];a=-2.2+4.4*(Number(v)-lo)/(hi-lo);}else if(key==='pos1'||key==='pos2')a=(state[key]||0)*.3;g.rotation[key==='dmmMode'?'y':item.top||item.physical?'z':'y']=a;}}
   function autoScope(){const s=result?.scope;for(const ch of [1,2]){const values=s?.['ch'+ch];if(!values?.length)continue;let min=Math.min(...values),max=Math.max(...values),needed=Math.max((max-min)/6,.001);const a=choices['scale'+ch];state['scale'+ch]=a.find(v=>v>=needed)||a[a.length-1];state['pos'+ch]=-(max+min)/2/state['scale'+ch];}const ideal=2/(Math.max(1,s?.frequency||state.frequency)*10);state.timebase=choices.timebase.reduce((a,b)=>Math.abs(Math.log(b/ideal))<Math.abs(Math.log(a/ideal))?b:a);state.scopeRunning=true;}
-  function notify(key){state.dmmHold=dmmHold;state.dmmRelative=relative;state.dmmRelativeOn=relativeOn;rotate();if(onChange)onChange(state,key);else update(result);}
+  function notify(key){state.dmmHold=dmmHold;state.dmmRelative=relative;state.dmmRelativeOn=relativeOn;state.dmmBacklight=dmmBacklight;rotate();if(onChange)onChange(state,key);else update(result);}
   function setParameter(key,value){
     const [lo,hi]=limits[key];
     state[key]=Math.max(lo,Math.min(hi,Math.round(value*1e6)/1e6));
@@ -86,6 +87,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
     }else if(choices[key]){
       const values=choices[key],index=values.indexOf(state[key]);
       state[key]=values[Math.max(0,Math.min(values.length-1,(index<0?0:index)+dir))];
+      if(key==='dmmMode'&&state.dmmMode!=='OFF')dmmPreviousMode=state.dmmMode;
     }else if(limits[key]){
       setParameter(key,Number(state[key])+limits[key][2]*dir);
     }else return;
@@ -133,6 +135,11 @@ export function createDevices({scene, state, course, extraControls, instruments,
       dmmHold=!dmmHold;heldDmm=dmmHold?result?.dmm:null;
     }else if(key==='dmmRel'){
       relativeOn=!relativeOn;relative=relativeOn&&Number.isFinite(result?.dmm)?result.dmm:0;
+    }else if(key==='dmmPower'){
+      if(state.dmmMode==='OFF')state.dmmMode=dmmPreviousMode;
+      else {dmmPreviousMode=state.dmmMode;state.dmmMode='OFF';}
+    }else if(key==='dmmBacklight'){
+      dmmBacklight=!dmmBacklight;
     }else if(key==='negOn'||key==='psuOn'||key==='genOn'||key==='rsOpen'){
       state[key]=!state[key];
     }else return;
@@ -158,9 +165,11 @@ export function createDevices({scene, state, course, extraControls, instruments,
     if(limits[key])setParameter(key,value);
     else if(choices[key]?.includes(value)||['waveform','ch1On','ch2On','scopeRunning','genOn','psuOn'].includes(key))state[key]=value;
     else if(key==='dmmHold'){dmmHold=Boolean(value);heldDmm=dmmHold?result?.dmm:null;}
+    else if(key==='dmmBacklight')dmmBacklight=Boolean(value);
     else if(key==='dmmRelativeOn'){relativeOn=Boolean(value);relative=relativeOn&&Number.isFinite(result?.dmm)?result.dmm:0;}
     else return false;
     if(key==='frequency'||key==='vpp'){selected=key;entry='';digit=null;}
+    if(key==='dmmMode'&&state.dmmMode!=='OFF')dmmPreviousMode=state.dmmMode;
     notify(key);
     return true;
   }
@@ -177,7 +186,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
       text(c,on?(connected?'CV  CONNECTED':'OUTPUT ON / OPEN'):'STANDBY',60,390,38,result?.fault?'#ff776b':'#80d9ab');
     }
     drawGenerator(displays.gen.ctx,state,{selected,entry,digit});
-    const c=displays.dmm.ctx;c.fillStyle='#a7b99a';c.fillRect(0,0,1024,512);let d=dmmHold?heldDmm:result?.dmm;let active=state.dmmMode!=='OFF';let factor=state.dmmMode==='mV'?1000:1;text(c,active?(d==null?'----':typeof d==='string'?d:((d-relative)*factor).toFixed(state.dmmMode==='OHM'?1:3)):'',65,320,150,'#23372b');text(c,active?(state.dmmMode==='DIODE'?'DIODE':state.dmmMode==='OHM'?'Ω':'DC '+state.dmmMode):'OFF',700,110,52,'#23372b');if(dmmHold)text(c,'HOLD',65,95,45,'#23372b');if(relativeOn)text(c,'REL',270,95,45,'#23372b');
+    const c=displays.dmm.ctx;c.fillStyle=dmmBacklight?'#dcf2b7':'#a7b99a';c.fillRect(0,0,1024,512);let d=dmmHold?heldDmm:result?.dmm;let active=state.dmmMode!=='OFF';let factor=state.dmmMode==='mV'?1000:1;text(c,active?(d==null?'----':typeof d==='string'?d:((d-relative)*factor).toFixed(state.dmmMode==='OHM'?1:3)):'',65,320,150,'#23372b');text(c,active?(state.dmmMode==='DIODE'?'DIODE':state.dmmMode==='OHM'?'Ω':'DC '+state.dmmMode):'OFF',700,110,52,'#23372b');if(dmmHold)text(c,'HOLD',65,95,45,'#23372b');if(relativeOn)text(c,'REL',270,95,45,'#23372b');
     drawScope(displays.scope.ctx,state,state.scopeRunning?result?.scope:heldScope,course,result?.fault);
     for(const d of Object.values(displays))d.texture.needsUpdate=true;
   }
