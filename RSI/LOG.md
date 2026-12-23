@@ -38,3 +38,12 @@
 - 5 实验回归：01 示波器 1 kHz 0.800 Vrms（CH1 Vpp 2.263 V，毫伏表 0.80005 V）→ 提交可完成（0 报告值）；02 8.0867 V 记录 0:17 → 提交步 313；05 −0.043579 V 记录 1:1 → 提交步 232；08 表 8-4 减法 Uo −3.9866 V；全部可直达/跳过/不填表提交。02 帮做一步只完成当前一步；自动演示 3.5s 仍在镜头移动阶段，慢速正常。
 - 缓存版本：style.css?v=rsi-taskbar-4、start.js?v=rsi-delivery-7、runtime.js?v=rsi-groups-3；build / check:analog / check:kits 全部 exit 0。
 - 风险/遗留：不跳步从第一根线逐根接线的长路径尚未全程手动重跑（下轮继续轮换）；实验 08 静态仍创建 1361 个步骤节点（视觉已折叠，DOM 量后续可懒建）。
+
+## 2026-12-24 06:45
+- 实验 01 不跳步完整学生路径实跑（真实鼠标，无跳步）：6 根导线/表笔逐根接线 → 信号源 1k/100/10k/50k（0.800 Vrms、0.200 Vrms、1.000 Vpp、3.000 Vpp）→ 示波器/毫伏表读数 → DMM 旋钮从 DC 20V 逐档点到 DIODE → 二极管 0.652 V / OL、三极管 OL/0.6778/OL/OL/0.6676/OL（判定 B=2、NPN、硅）→ 26 格报告逐格填写 → 提交 **100/100（26/26，0 错）**。证据 `walk01_r5.log`、`walk01_r5c.log`。
+- 修复实跑发现的视觉缺陷：红表笔停在 DMM 右侧时松弛导线鼓向表身、从面板右下角上方绕过（`rsi5-lab01-diode-step.png`）。`leads.js` `rope()` 对 clearDmm 表笔把松弛环方向改为朝外+朝台面前方；修复后红线从插孔向下绕到台面（`rsi5-dmm-park-fixed.png`、`rsi5-dmm-park-fixed-crop.png`），实测点选红表笔与接到二极管 A 仍正常。
+- 09 静态工作点手动补测：手动点红表笔 + 找位置 + 点 V₁ 基极 B₁，气泡显示实测 2.1348 V，DMM 聚焦 LCD 2.135 V（DC 20V）。截图 `rsi5-lab09-red-placed.png`、`rsi5-lab09-b1-focus.png`。
+- 02/05/08 回归：02 集电极 8.0867 V（`rsi5-lab02-collector.png`）；05 B₁ −0.04358 V（`rsi5-lab05-b1.png`）；08 表 8-1 U+ 0.000004089 V（`rsi5-lab08-uplus.png`）；表笔走线不再压表身，阶段分组显示正常。
+- 缓存版本：`start.js?v=rsi-delivery-8`、`runtime.js?v=rsi-wire-5`；`npm run build`（893.5kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
+- 新增 `RSI/导师使用说明与验收记录.md`（启动、界面操作、万用表、5 实验要点、验收证据、已知边界）；QA `walk01.mjs` 适配 32 档与表笔拾取。
+- 风险/遗留：02/05/08/09 尚未从第一根线逐根手动走完全程（当前为 09 手动接线补测 + 关键读数/报告提交回归）；实验 08 DOM 仍全量创建（可选优化）。main 仍 `03cbbf6` 未动未推。

@@ -40,16 +40,20 @@ async function keypad(btn,text,unit){
   await clickControl(unit,'gen');await sleep(350);
 }
 async function doLead(leadId,portId){
-  await home();
-  let lw=await worldOf('lead',leadId),lp=null,held=null;
-  for(let attempt=0;attempt<12;attempt++){
-    await rpc('key',{key:'Home'}).catch(()=>{});await settle();await sleep(600);
+  let lw=null,lp=null,held=null;
+  for(let attempt=0;attempt<10;attempt++){
+    await settle();
+    if(leadId.startsWith('dmm') && await ev('return window.BenchGame.focused')!=='dmm'){await focusStation('dmm');await sleep(650);}
     lw=await worldOf('lead',leadId);lp=await rpc('project',{world:lw});
     if(!(lp&&lp.x>24&&lp.x<1090&&lp.y>70&&lp.y<845&&lp.ndcZ<=1)){
-      await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await sleep(250);await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await settle();await sleep(450);
+      await focusStation('home');await sleep(650);
       lp=await rpc('project',{world:lw});
     }
-    await rpc('mouse',{x:lp.x,y:lp.y,action:'move',steps:3});await sleep(110);await click(lp.x,lp.y);await sleep(260);
+    if(!(lp&&lp.x>24&&lp.x<1090&&lp.y>70&&lp.y<845&&lp.ndcZ<=1)){
+      await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await settle();await sleep(600);
+      lp=await rpc('project',{world:lw});
+    }
+    await rpc('mouse',{x:lp.x,y:lp.y,action:'move',steps:4});await sleep(230);await click(lp.x,lp.y);await sleep(320);
     held=await ev('return window.BenchGame.leads.held');
     if(held===leadId)break;
     if(held){
@@ -57,7 +61,7 @@ async function doLead(leadId,portId){
       await rpc('mouse',{x:dx,y:dy,action:'move',steps:6});await sleep(160);await click(dx,dy);await sleep(300);
       log('   peeled '+held+' aside');held=null;
       const pw=await ev(`const g=window.BenchGame;const w=g.leads.leadPosition(${JSON.stringify(leadId)});return w?[w.x,w.y,w.z]:null`);
-      if(pw){const a=await rpc('project',{world:pw});if(a&&a.x>24&&a.x<1090&&a.y>70&&a.y<845&&a.ndcZ<=1){await rpc('mouse',{x:a.x,y:a.y,action:'move',steps:3});await sleep(110);await click(a.x,a.y);await sleep(260);held=await ev('return window.BenchGame.leads.held');if(held===leadId)break;}}
+      if(pw){const a=await rpc('project',{world:pw});if(a&&a.x>24&&a.x<1090&&a.y>70&&a.y<845&&a.ndcZ<=1){await rpc('mouse',{x:a.x,y:a.y,action:'move',steps:4});await sleep(230);await click(a.x,a.y);await sleep(320);held=await ev('return window.BenchGame.leads.held');if(held===leadId)break;}}
     }
   }
   if(held!==leadId)throw new Error('could not pick lead '+leadId+' (held='+held+')');
@@ -72,7 +76,7 @@ async function clickPort(portId){
     const pos=await ev(`const g=window.BenchGame;const t=g.hardware.targets.find(t=>t.id===${JSON.stringify(portId)}||t.slot===${JSON.stringify(portId)});return t?[t.pos.x,t.pos.y,t.pos.z]:null`);
     if(!pos)throw new Error('target not found '+portId);
     let tp=await rpc('project',{world:pos});
-    if(tp.x<15||tp.x>1085||tp.y<40||tp.y>845){await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await sleep(250);await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await settle();await sleep(350);tp=await rpc('project',{world:pos});}
+    if(tp.x<15||tp.x>1085||tp.y<40||tp.y>845){await ev('document.querySelector(".lab-guide [data-locate]")?.click();return 1');await settle();await sleep(600);tp=await rpc('project',{world:pos});}
     await rpc('mouse',{x:tp.x,y:tp.y,action:'move',steps:8});await sleep(240);
     const cand=await ev('return window.BenchGame.leads.candidate');
     await click(tp.x,tp.y);await settle();await sleep(450);
@@ -243,7 +247,7 @@ sock.on('connect',async()=>{
         done++;continue;}
       if(['settle','meter-wait','device-wait'].includes(id)){await sleep(600);continue;}
       if(id==='output-off'){if(await ev('return window.BenchGame.state.genOn')){await clickControl('genOn','gen');await sleep(450);}log('genOn ->',await ev('return window.BenchGame.state.genOn'));done++;continue;}
-      if(id==='diode-mode'){let m='';for(let k=0;k<8;k++){m=await ev('return window.BenchGame.state.dmmMode');if(m==='DIODE')break;await clickControl('dmmMode','dmm');await sleep(320);}log('dmmMode ->',m);if(m!=='DIODE'){log('STOP diode mode');break;}done++;continue;}
+      if(id==='diode-mode'){let m='';for(let k=0;k<40;k++){m=await ev('return window.BenchGame.state.dmmMode');if(m==='DIODE')break;await clickControl('dmmMode','dmm');await sleep(220);}log('dmmMode ->',m,'idx',await ev('return window.BenchGame.state.dmmIndex'));if(m!=='DIODE'){log('STOP diode mode');break;}done++;continue;}
       if(id==='dmm-live'){if(await ev('return window.BenchGame.state.dmmHold')){await clickControl('dmmHold','dmm');await sleep(300);}if(await ev('return window.BenchGame.state.dmmRelativeOn')){await clickControl('dmmRel','dmm');await sleep(300);}log('dmm hold/rel cleared');done++;continue;}
       if(id==='device-fault'){log('STOP device-fault: '+g.summary);break;}
       if(id.startsWith('record:')){continue;}

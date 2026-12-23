@@ -101,6 +101,12 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       w.length=Math.max(dist*slack, dist+(workReach?5:.5), reach);
       w.nodes=[]; w.prev=[];
       const d=b.clone().sub(a), side=new THREE.Vector3(-d.y,d.x,0).normalize();
+      if(clearDmm){
+        // Parked / connected DMM probes must not throw their slack loop over the
+        // meter body or faceplate: bias the loop outward and toward the bench front.
+        const mid=a.clone().add(b).multiplyScalar(.5), localMid=localPoint('dmm',[mid.x,mid.y,mid.z]);
+        side.set(localMid[0]>=33?.55:-.55,-1,0).normalize();
+      }
       for(let i=0;i<=n;i++) {
         const t=i/n, p=a.clone().lerp(b,t).addScaledVector(side,Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*Math.min(13,Math.sqrt(Math.max(0,w.length-dist)*dist)*.5));
         p.z=Math.max(support(p.x,p.y,w.radius),p.z);
