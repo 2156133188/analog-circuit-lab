@@ -1,5 +1,5 @@
 import {courses} from './courses.js?v=labcase-1';
-import {createControlsGuide} from './controls-guide.js';
+import {createControlsGuide} from './controls-guide.js?v=guide-2';
 
 const loading=document.getElementById('boot');
 const menu=document.getElementById('menu');
@@ -70,7 +70,7 @@ async function open(definition){
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=surface-chip-holder-4');
+    runtime=await import('./runtime.js?v=rsi-delivery-1');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);

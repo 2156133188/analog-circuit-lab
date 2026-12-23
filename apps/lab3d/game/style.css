@@ -27,8 +27,16 @@ canvas { display:block; width:100%; height:100%; outline:none; }
 .course-card:hover,.course-card:focus-visible{border-color:#d4e2c3;background:#39514a}
 .course-card img{width:100%;aspect-ratio:2;object-fit:cover}
 .course-card span{padding:15px}
-#course-nav{position:fixed;top:13px;left:15px;display:flex;align-items:center;gap:10px;color:#e9ece5;background:#14211edb;border-radius:4px;padding:7px 10px;font:13px "Microsoft YaHei",sans-serif}
-#course-nav span{color:#ccdbcd}
+#course-nav{position:fixed;top:12px;left:14px;z-index:20;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 6px;border:1px solid #8fb0de52;border-radius:14px;background:linear-gradient(155deg,#17243df2,#0b1322eb);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 12px 32px #02081473,inset 0 1px #ffffff12;color:#e8f1ff;font:13px "Microsoft YaHei",sans-serif}
+#course-nav .nav-back{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 11px 0 8px;border:1px solid #7da1d659;border-radius:10px;background:#2c42668c;color:#e7f1ff;text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap;transition:background .18s,border-color .18s}
+#course-nav .nav-back:hover,#course-nav .nav-back:focus-visible{background:#3b5a88cc;border-color:#a9ccff;outline:none}
+#course-nav .nav-arrow{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#0e1a2e;color:#8fd4ff;font-size:14px;line-height:1}
+#course-nav .nav-course{display:flex;align-items:center;gap:9px;min-width:0;padding:0 10px 0 2px}
+#course-nav .nav-badge{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 9px;border-radius:8px;background:linear-gradient(150deg,#8ce5ff,#5f8fff);color:#07182c;font-size:11px;font-weight:800;letter-spacing:.03em;white-space:nowrap;box-shadow:0 4px 16px #5fa8ff4d}
+#course-nav .nav-course-copy{display:flex;flex-direction:column;min-width:0;max-width:240px;line-height:1.15}
+#course-nav #nav-course-title{font-size:13px;font-weight:700;color:#f4f8ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#course-nav #nav-course-meta{margin-top:3px;font-size:10px;color:#9fb4d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:900px){#course-nav .nav-course-copy{max-width:150px}#course-nav .nav-back span:last-child{display:none}}
 .paper-editor{color:#243a32;border:1px solid #9eab97;background:#f7f2df;border-radius:5px;padding:24px;max-width:min(650px,85vw);font:16px "Microsoft YaHei",sans-serif}
 .paper-editor::backdrop{background:#14201b44}
 .paper-editor form{display:grid;gap:10px}

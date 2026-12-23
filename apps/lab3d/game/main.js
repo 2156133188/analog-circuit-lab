@@ -626,7 +626,13 @@ export async function enter(nextCourse){
     renderer.shadowMap.needsUpdate=true;
     benchPainted=false;
     playing=true;
-    courseNavigation.querySelector('span').textContent=(course.guided?'模电箱 V2.0 · 引导模式':course.mode==='case'?'模电箱 V2.0 · 自由模式':'教学实训板')+' · 实验 '+course.id+' · '+course.title;
+    const navMode=course.guided?'引导模式':course.mode==='case'?'自由模式':'教学实训板';
+    const navBadge=courseNavigation.querySelector('#nav-course-badge');
+    const navTitle=courseNavigation.querySelector('#nav-course-title');
+    const navMeta=courseNavigation.querySelector('#nav-course-meta');
+    if(navBadge)navBadge.textContent='实验 '+course.id;
+    if(navTitle)navTitle.textContent=course.title;
+    if(navMeta)navMeta.textContent=(course.mode==='case'?'模电箱 V2.0':'教学实训板')+' · '+navMode;
     show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
     if(!roomPromise)roomPromise=new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,200))).then(prepareRoom);
     const activeRoot=lessonRoot, activeHardware=hardware;

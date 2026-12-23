@@ -13,12 +13,17 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 万用表探针已移到表身左右两侧台面（`leads.js` parking: dmmRed [51.4,-29], dmmBlack [31.6,-29]），表笔线从插孔直出前缘，不再横跨表盘；已截图确认 `dmm-dial-new5.png`。
 - `npm run build` 成功（runtime.js ~890.6kb）。
 
+## 本轮已完成（2026-12-24 02:20）
+- 左上角导航重做为组件：返回按钮（箭头）+ 渐变“实验 02”徽章 + 标题/模式副标题 + “操作指南 ?”按钮；`index.html` `style.css` `main.js` 已改，runtime 缓存版本更新为 `rsi-delivery-1`。
+- 按键教学整页重写：去掉绿色，统一蓝黑玻璃主题；7 张编号卡片（01–07）+ 标签 + 清晰键帽 + 蓝色主按钮；文案重写更贴合真实操作；`controls-guide.js/css` 已替换。
+- QA 截图：`rsi-nav-after3.png`、`rsi-guide-after3.png`、`rsi-after-close.png`；`npm run build` 成功，`check:analog`、`check:kits` 均 exit 0。
+
 ## 待验证 / 未完成
-- [ ] 万用表旋钮逐档点击/拖动实测（index 0..31、指针与刻度、LCD 量程/OL、POWER/HOLD/REL）。
+- [ ] 万用表旋钮逐档点击/拖动实测（index 0..31、指针与刻度、LCD 量程/OL、POWER/HOLD/REL）。（已测点击 7→8→9）
 - [ ] 5 个实验引导里 `setForGuide('dmmMode', ...)` 的 DIODE/OHM/V 映射与读数回归。
 - [ ] 5 个实验完整实跑（真实学生路径），找堵塞点。
-- [ ] 前端改造：右上任务栏、左上实验切换、按键教学（去绿色重写）。
-- [ ] `npm run check:analog` / `npm run check:kits` 回归。
+- [ ] 右上角任务栏重设计（本轮未动）。
+- [ ] `npm run check:analog` / `npm run check:kits` 回归（已通过）。
 
 ## 环境
 - 静态服务：http://127.0.0.1:8765 （apps/lab3d）

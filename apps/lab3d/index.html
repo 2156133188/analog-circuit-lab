@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>模拟电子技术实验室</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="game/style.css?v=workbench-documents-4">
-<link rel="stylesheet" href="game/controls-guide.css?v=guide-1">
+<link rel="stylesheet" href="game/style.css?v=workbench-documents-5">
+<link rel="stylesheet" href="game/controls-guide.css?v=guide-2">
 </head>
 <body>
 <div id="view"></div>
@@ -40,12 +40,29 @@
     <div id="course-list"></div>
   </section>
 </main>
-<nav id="course-nav" hidden><a href="./#experiments">切换实验</a><span></span><button id="controls-help" type="button" aria-label="重新打开操作指南">操作指南 <kbd>?</kbd></button></nav>
+<nav id="course-nav" hidden aria-label="实验导航">
+  <a class="nav-back" href="./#experiments" aria-label="切换实验">
+    <span class="nav-arrow" aria-hidden="true">←</span>
+    <span>切换实验</span>
+  </a>
+  <div class="nav-course">
+    <span class="nav-badge" id="nav-course-badge">实验</span>
+    <div class="nav-course-copy">
+      <strong id="nav-course-title">模拟电子技术实验</strong>
+      <small id="nav-course-meta">模电箱 V2.0</small>
+    </div>
+  </div>
+  <button id="controls-help" type="button" aria-label="重新打开操作指南">
+    <span class="nav-help-icon" aria-hidden="true">?</span>
+    <span>操作指南</span>
+    <kbd>?</kbd>
+  </button>
+</nav>
 <div id="hint" class="hidden" aria-live="polite"></div>
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=surface-chip-holder-4"></script>
+<script type="module" src="game/start.js?v=rsi-delivery-1"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>
