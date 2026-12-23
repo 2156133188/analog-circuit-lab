@@ -58,12 +58,20 @@ export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent
   function center(i,instant=false){
     if(!rows[i])return;
     const viewport=scroller.getBoundingClientRect(),row=rows[i].item.getBoundingClientRect();
-    scroller.scrollTo({top:scroller.scrollTop+row.top-viewport.top+(row.height-viewport.height)/2,
-      behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    const rowTop=row.top-viewport.top+scroller.scrollTop,rowBottom=rowTop+row.height;
+    const pad=10;
+    let top=scroller.scrollTop;
+    if(rowTop<top+pad)top=rowTop-6;
+    else if(rowBottom>top+viewport.height-pad)top=rowBottom-viewport.height+6;
+    const maxTop=Math.max(0,scroller.scrollHeight-viewport.height);
+    top=Math.max(0,Math.min(top,maxTop));
+    if(Math.abs(top-scroller.scrollTop)<1)return;
+    scroller.scrollTo({top,behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   const rows=entries.map(([,title],i)=>{
     const item=document.createElement('li');
     const button=document.createElement('button');button.type='button';
+    button.title=title;
     const number=document.createElement('span');number.className='guide-step-number';number.textContent=String(i+1);
     const label=document.createElement('span');label.className='guide-step-name';label.textContent=title;
     const state=document.createElement('small');state.className='guide-step-state';
