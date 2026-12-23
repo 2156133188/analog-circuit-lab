@@ -5,12 +5,13 @@ import {stationAngle,worldPoint} from './layout.js';
 const models={
   scope:{model:'GDS-1102A-U',front:[28,13.57,0],width:31,height:14.2,depth:11.5,rise:8},
   gen:{model:'AFG-2005',front:[-3,9.8,0],width:26.6,height:10.7,depth:28.2,rise:9},
-  dmm:{model:'VICTOR-VC9806+',front:[33,-17.6,0],center:[33,-21.8,0],width:10.2,height:19.5,depth:4.2,rise:1.5}
+  dmm:{model:'VICTOR-VC9806+',front:[33,-17.6,0],center:[33,-17.6,4.8],width:13.3,height:8.6,depth:19.5,faceWidth:13.3,faceHeight:19.5,rise:1.5}
 };
 
 export function instrumentFace(station){
   const spec=models[station];
-  return {center:spec.center??[spec.front[0],spec.front[1],spec.height/2],width:spec.width,height:spec.height,angle:0,rise:spec.rise};
+  return {center:spec.center??[spec.front[0],spec.front[1],spec.height/2],width:spec.faceWidth??spec.width,
+    height:spec.faceHeight??spec.height,angle:0,rise:spec.rise};
 }
 
 export async function loadInstruments(loader){
@@ -21,19 +22,34 @@ export async function loadInstruments(loader){
     group.userData.station=station;
     group.position.fromArray(worldPoint(station,spec.front));
     group.rotation.z=stationAngle(station);
-    asset.rotation.x=station==='dmm'?Math.PI:Math.PI/2;
+    // Handheld meters lie face-up on the bench; the benchtop instruments stand upright.
+    asset.rotation.x=Math.PI/2;
     asset.scale.setScalar(100);
     group.add(asset);
     asset.traverse(o=>{if(o.isMesh)o.userData.instrumentVisual=true;});
 
     // Pick the cabinet by its coarse envelope. The face controls have separate pick surfaces.
-    const pick=new THREE.Mesh(new THREE.BoxGeometry(spec.width,spec.depth,spec.height),
+    // The handheld meter lies flat and is only ~4.3 cm thick; its original upright
+    // envelope would sit 4 cm above the keys and swallow every control click.
+    const pickHeight=station==='dmm'?4.35:spec.height;
+    const pick=new THREE.Mesh(new THREE.BoxGeometry(spec.width,spec.depth,pickHeight),
       new THREE.MeshBasicMaterial({visible:false}));
     pick.name=spec.model+' housing pick';
     pick.userData.pickOnly=true;
-    pick.position.set(0,station==='dmm'?-spec.depth/2:spec.depth/2,station==='dmm'?0:spec.height/2);
+    pick.position.set(0,station==='dmm'?0:spec.depth/2,station==='dmm'?pickHeight/2:spec.height/2);
     group.add(pick);
     group.updateMatrixWorld(true);
+
+    // The handheld meter's glTF keeps each control mesh at the same local
+    // coordinates as its anchor instead of relative to it. That doubled the
+    // offset and left the keys and dial floating beside the body.
+    if(station==='dmm'){
+      asset.traverse(o=>{
+        if(!o.userData.instrumentControl)return;
+        for(const child of o.children)child.position.sub(o.position);
+      });
+      asset.updateMatrixWorld(true);
+    }
 
     let lcd;
     const controls=new Map(),sockets={};
@@ -46,7 +62,7 @@ export async function loadInstruments(loader){
       };
       if(o.userData.socketKey)sockets[o.userData.socketKey]={
         position:o.getWorldPosition(new THREE.Vector3()),
-        direction:station==='dmm'?direction.clone():o.getWorldDirection(new THREE.Vector3()),
+        direction:station==='dmm'?new THREE.Vector3(0,0,1):o.getWorldDirection(new THREE.Vector3()),
         kind:o.userData.socketKind==='banana'?'banana':'bnc'
       };
       if(o.userData.instrumentControl){
@@ -65,11 +81,27 @@ export async function loadInstruments(loader){
         });
         const size=geometryBounds.getSize(new THREE.Vector3());
         const position=geometryBounds.getCenter(new THREE.Vector3());
-        position.y=geometryBounds.min.y-.035;
+        // Put the pick plane just above the face so a lying meter stays easy to press.
+        position.y=station==='dmm'?geometryBounds.max.y+.02:geometryBounds.min.y-.035;
         group.localToWorld(position);
         controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1});
       }
     });
+    if(station==='dmm'){
+      // The glTF socket anchors sit ~1 cm below the jack surface. Lift them just
+      // above the case so the probe plugs seat on the jacks instead of sinking
+      // into the meter body.
+      for(const socket of Object.values(sockets))socket.position.z=Math.max(socket.position.z+.12,4.26);
+      // Use the real glass envelope for the live LCD so it sits exactly in the
+      // bezel instead of inheriting the anchor's slightly offset origin.
+      let glass=null;
+      asset.traverse(o=>{if(!glass&&o.isMesh&&/LCD_玻璃/.test(o.name))glass=o;});
+      if(glass){
+        const box=new THREE.Box3().setFromObject(glass);
+        const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+        lcd={position:center.setZ(box.max.z+.045),width:size.x,height:size.y};
+      }
+    }
     const expectedSockets=station==='scope'?2:station==='dmm'?4:1;
     if(!lcd || !controls.size || Object.keys(sockets).length!==expectedSockets){
       throw new Error(spec.model+' 模型缺少屏幕、操作控件或接线口。');

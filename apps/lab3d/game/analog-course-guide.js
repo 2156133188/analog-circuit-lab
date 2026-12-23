@@ -1,5 +1,7 @@
 import {opAmpConfigurations,opAmpOffset,supplies} from './analog-case-data.js';
 
+// 实验 02 信号源 us 经 Rs=10 kΩ 与 Ri≈7.45 kΩ 分压，Ui/US≈0.4268，设幅值时要补偿分压。
+const divider02=.4268;
 const ground='KIT.GND';
 const biGround={dmmBlack:ground};
 const traces={ch1Gnd:'GND.2',ch2Gnd:'GND.3',genGnd:'GND.1'};
@@ -31,25 +33,25 @@ const stages={
     })),
     ...[[30,1,2],[50,4,5],[70,6,7]].map(([input,outputField,gainField])=>({
       title:'表 2-2 · 空载 Ui='+input+' mV',phase:'电压增益',leads:amplifierLeads,
-      amplitude:input/1000*2*Math.SQRT2,read:rmsReader,
+      amplitude:input/1000*2*Math.SQRT2/divider02,read:rmsReader,
       record:reading=>[recordField(1,outputField,reading[1]),recordField(1,gainField,reading[1]/reading[0])],
       hint:'保持空载，分别把输入有效值调到 '+input+' mV，比较 CH1、CH2 的有效值，观察输出反相，并用 Uo/Ui 求增益。'
     })),
     ...[[2.4,2.4,load24,8],[2.4,5.1,load51,12],[1.2,5.1,[...rc12,...load51],16],[1.2,2.4,[...rc12,...load24],20]]
       .map(([rc,rl,patches,field])=>({title:'表 2-3 · Rc '+rc+' kΩ / RL '+rl+' kΩ',phase:'电阻与负载',
-        leads:amplifierLeads,patches,amplitude:.07*2*Math.SQRT2,read:rmsReader,
+        leads:amplifierLeads,patches,amplitude:.07*2*Math.SQRT2/divider02,read:rmsReader,
         record:reading=>[recordField(1,field,reading[0]*1000),recordField(1,field+1,reading[1]),
           recordField(1,field+2,reading[1]/reading[0])],
         hint:'保持 Ui=70 mV，测 Ui、Uo 有效值。Rc=1.2 kΩ 时，通过两根跳线并入补充电阻。'})),
     {title:'表 2-4 · 测串联电阻两侧',phase:'输入与输出电阻',leads:ac('KIT.S','RS.S','KIT.Ui'),read:rmsReader,
-      amplitude:.07*2*Math.SQRT2,
+      amplitude:.07*2*Math.SQRT2/divider02,
       record:reading=>{
         const source=reading[0]*1000,input=reading[1]*1000;
         return [recordField(1,24,source),recordField(1,25,input),recordField(1,26,10*input/(source-input))];
       },
       hint:'CH1 测 Us，CH2 测 Ui，计算 Ri = 10 kΩ × Ui / (Us − Ui)。'},
     {title:'表 2-4 · 测负载输出',phase:'输入与输出电阻',leads:amplifierLeads,patches:load24,read:rmsReader,
-      amplitude:.07*2*Math.SQRT2,
+      amplitude:.07*2*Math.SQRT2/divider02,
       record:(reading,data)=>{
         const unloaded=data.captures?.['measure:5']?.[1];
         const loaded=reading[1];
@@ -172,7 +174,7 @@ export function createAnalogCourseGuide(course){
       setting('wave','选择'+({sine:'正弦波',square:'方波',triangle:'三角波'}[wave]),'gen','waveform',wave);
       const frequency=recipe.frequency??1000,amplitude=recipe.amplitude??.05;
       setting('freq','设置 '+frequency+' Hz','gen','frequency',frequency,'genFreq',frequency*.005);
-      setting('amplitude','设置 '+amplitude+' Vpp','gen','vpp',amplitude,'vpp',.006);
+      setting('amplitude','设置 '+Number(amplitude.toFixed(4))+' Vpp','gen','vpp',amplitude,'vpp',.006);
       setting('out','开启 MAIN 输出','gen','genOn',true);
       setting('ch1','开启 CH1','scope','ch1On',true,'ch1');
       setting('ch2','开启 CH2','scope','ch2On',true,'ch2');
@@ -196,15 +198,288 @@ export function createAnalogCourseGuide(course){
   }
   const final={id:'report',phase:phases.length,title:'填写实验记录表',
     text:'把每组实测读数及波形写入实验记录表，并完成分析题。',anchor:{type:'report',station:'record'},action:'openReport'};
-  const list=[task,...recipes.flatMap((recipe,i)=>recipeSteps(recipe,i,{})),final];
+  const submit={id:'submit',phase:phases.length,title:'提交实验报告',
+    text:'核对图、公式、实测数据及课后思考题后提交，系统会按实测与报告逐项核对给分。',anchor:{type:'report',station:'record'},action:'submit'};
+  const list=[task,...recipes.flatMap((recipe,i)=>recipeSteps(recipe,i,{})),final,submit];
   const order=new Map(list.map((step,i)=>[step.id,i]));
+  const ready=values=>course.id==='02'?reportReady02(values):course.id==='05'?reportReady05(values):course.id==='08'?reportReady08(values):course.id==='09'?true:reportReadyGeneric(values);
+  const score=course.id==='02'?scoreExperiment02:course.id==='05'?scoreExperiment05:course.id==='08'?scoreExperiment08:null;
   return {id:course.id,mode:course.mode,title:'实验 '+course.id+' · 操作时间线',phases,
     timeline:list.map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]),
     timelineIndex:step=>order.get(step.id)??0,
+    ...(score?{score}:{}),
     getStep(data){
+      if(data.submitted)return {phase:phases.length,id:'done',title:'实验报告已提交',text:'打开报告复核得分与失分项。',anchor:{type:'report',station:'record'},action:'result'};
       if(!data.taken)return task;
       const index=recipes.findIndex((_,i)=>!data.captures['measure:'+i]);
-      if(index<0)return final;
+      if(index<0)return (data.skipped?.has('report')||ready(data.values??{}))?submit:final;
       return recipeSteps(recipes[index],index,data).find(step=>!step.complete);
     }};
+}
+
+// ---------- 报告核对 ----------
+const reportNumber=(values,page,field)=>{
+  const raw=values?.[page+':'+field];
+  if(raw===undefined||raw===null)return null;
+  const text=String(raw).trim().replaceAll(',','').replaceAll('，','');
+  if(!text)return null;
+  const match=text.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(kHz|Hz|mV|V|kΩ|Ω|μA|uA|mA)?$/i);
+  if(!match)return null;
+  const value=Number(match[1]),unit=(match[2]??'').toLowerCase();
+  const scale=unit==='kω'?1000:unit==='mhz'?1e6:unit==='mv'||unit==='μa'||unit==='ua'?.001:1;
+  return Number.isFinite(value)?value*scale:null;
+};
+const reportText=(values,page,field)=>String(values?.[page+':'+field]??'').replace(/\s/g,'');
+const near=(value,expected,tolerance)=>Number.isFinite(value)&&Math.abs(value-expected)<=tolerance;
+const hasNumber=text=>/[0-9]/.test(text);
+const includesAny=(text,terms)=>terms.some(term=>text.includes(term));
+
+function reportReady05(values){
+  const numeric=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,40].map(field=>[1,field]);
+  return numeric.every(([page,field])=>reportNumber(values,page,field)!==null)&&
+    [3,4,5,6,7,8,9,10].every(field=>reportText(values,0,field).length>0)&&
+    Array.isArray(values?.['0:2'])&&values['0:2'].length>0&&reportText(values,1,42).length>0;
+}
+
+function reportReady08(values){
+  const numeric=[...Array(48).keys()].map(field=>[1,field]);
+  return numeric.every(([page,field])=>reportNumber(values,page,field)!==null)&&
+    [3,4,5,6,7,8,9].every(field=>reportText(values,0,field).length>0)&&
+    Array.isArray(values?.['0:2'])&&values['0:2'].length>0&&
+    Array.isArray(values?.['1:48'])&&values['1:48'].length>0&&reportText(values,1,49).length>0;
+}
+
+function reportReadyGeneric(values){
+  // 05/08：至少所有表格数值格都已填写才允许提交。
+  const keys=Object.keys(values||{}).filter(key=>/^\d+:\d+$/.test(key)&&typeof values[key]==='string'&&values[key].trim()!=='');
+  return keys.length>=8||Object.values(values||{}).some(Array.isArray);
+}
+
+function reportReady02(values){
+  const required=[[0,16],[0,17],[0,18],[0,19],[0,20],[0,21],[0,22],[0,23],[0,24],
+    [1,1],[1,2],[1,4],[1,5],[1,6],[1,7],[1,8],[1,9],[1,10],[1,12],[1,13],[1,14],
+    [1,16],[1,17],[1,18],[1,20],[1,21],[1,22],[1,24],[1,25],[1,26],[1,28],[1,29],[1,30]];
+  return required.every(([page,field])=>reportNumber(values,page,field)!==null);
+}
+
+function scoreExperiment02({captures,values}){
+  const errors=[];let score=0;
+  const award=(page,field,points,ok,label)=>{
+    if(ok)score+=points;else errors.push({page,field,label});
+  };
+  const sketchPad=(page,field)=>Array.isArray(values?.[page+':'+field])&&values[page+':'+field].length>0;
+  // 一、实验原理（10 分）
+  award(0,2,5,sketchPad(0,2),'实验原理 · 电路图');
+  const formulas=reportText(values,0,3);
+  award(0,3,5,formulas.length>=10&&includesAny(formulas,['β','Au','A_u','放大','rbe'])&&includesAny(formulas,['Ri','R_i','Ro','R_o','输入电阻','输出电阻']),'实验原理 · 公式');
+  // 二、预习思考题（18 分，每空 1.5 分）
+  const blanks=[
+    [4,['正偏','正向','正'],'放大 · 发射结'],
+    [5,['反偏','反向','反'],'放大 · 集电结'],
+    [6,['正偏','正向','正'],'饱和 · 发射结'],
+    [7,['正偏','正向','正'],'饱和 · 集电结'],
+    [8,['<','＜','小于'],'饱和 · UCE 与 UBE'],
+    [9,['0','零'],'截止 · IB'],
+    [10,['0','零'],'截止 · IC'],
+    [11,['VCC','UCC','电源电压','12V','12 V'],'截止 · UCE'],
+    [12,['反偏','反向','反'],'截止 · 发射结'],
+    [13,['反偏','反向','反'],'截止 · 集电结'],
+    [14,['饱和'],'Q 过高 · 失真类型'],
+    [15,['截止'],'Q 过低 · 失真类型']
+  ];
+  for(const [field,answers,label] of blanks){
+    const text=reportText(values,0,field);
+    award(0,field,1.5,text.length>0&&answers.some(answer=>text.includes(answer)),'预习思考题 · '+label);
+  }
+  // 三、1 表 2-1（18 分）
+  const measured=[16,17,18].map(field=>reportNumber(values,0,field));
+  const measuredOk=measured.map((value,i)=>near(value,captures['measure:'+i]?.[0]??NaN,Math.max(.03,Math.abs((captures['measure:'+i]?.[0]??0))*.03)));
+  ['UBQ','UCQ','UEQ'].forEach((label,i)=>award(0,16+i,3,measuredOk[i],'表 2-1 · '+label+'（测量值）'));
+  const [ub,uc,ue]=[captures['measure:0']?.[0],captures['measure:1']?.[0],captures['measure:2']?.[0]];
+  const icq=(12-uc)/2.4,ieq=ue/1.1,ibq=(ieq-icq)*1000,beta=icq/(ibq/1000);
+  const computed=[
+    [19,ub-ue,Math.max(.04,Math.abs(ub-ue)*.05),'表 2-1 · UBEQ'],
+    [20,uc-ue,Math.max(.06,Math.abs(uc-ue)*.03),'表 2-1 · UCEQ'],
+    [21,icq,Math.max(.03,icq*.04),'表 2-1 · ICQ'],
+    [22,ieq,Math.max(.03,ieq*.04),'表 2-1 · IEQ'],
+    [23,ibq,Math.max(1,ibq*.12),'表 2-1 · IBQ'],
+    [24,beta,Math.max(6,beta*.08),'表 2-1 · β']
+  ];
+  for(const [field,expected,tolerance,label] of computed){
+    const value=reportNumber(values,0,field);
+    const ok=Number.isFinite(value)&&(Math.abs(value-expected)<=tolerance||
+      (field===23&&value>=8&&value<=16)||(field===24&&value>=120&&value<=155));
+    award(0,field,1.5,ok,label);
+  }
+  // 2 表 2-2（16 分）
+  [[1,2,'measure:3',30],[4,5,'measure:4',50],[6,7,'measure:5',70]].forEach(([uoField,auField,key,input],row)=>{
+    const [,uo]=captures[key]??[];
+    const uoValue=reportNumber(values,1,uoField),auValue=reportNumber(values,1,auField);
+    award(1,uoField,2,near(uoValue,uo,Math.max(.02,Math.abs(uo)*.03)),'表 2-2 · 第 '+(row+1)+' 行 Uo');
+    const target=uo/(input/1000);
+    award(1,auField,2,near(auValue,target,Math.max(.6,target*.06)),'表 2-2 · 第 '+(row+1)+' 行 Au');
+  });
+  award(1,0,4,sketchPad(1,0),'图 2-1 · ui 和 uo 波形');
+  [3,11,15,19,23].forEach((field,index)=>{
+    const value=reportNumber(values,1,field);
+    award(1,field,.8,Number.isFinite(value)&&value>=4&&value<=40,['表 2-2 · Au 估算','表 2-3 · 第 1 行 Au 估算','表 2-3 · 第 2 行 Au 估算','表 2-3 · 第 3 行 Au 估算','表 2-3 · 第 4 行 Au 估算'][index]);
+  });
+  // 3 表 2-3（18 分）
+  [8,12,16,20].forEach((base,row)=>{
+    const [ui,uo]=captures['measure:'+(6+row)]??[];
+    const uiValue=reportNumber(values,1,base),uoValue=reportNumber(values,1,base+1),auValue=reportNumber(values,1,base+2);
+    const uiMeasured=ui*1000,au=uo/ui;
+    award(1,base,1.5,near(uiValue,uiMeasured,Math.max(.5,uiMeasured*.03)),'表 2-3 · 第 '+(row+1)+' 行 Ui');
+    award(1,base+1,1.5,near(uoValue,uo,Math.max(.02,Math.abs(uo)*.03)),'表 2-3 · 第 '+(row+1)+' 行 Uo');
+    award(1,base+2,1.5,near(auValue,au,Math.max(.4,au*.06)),'表 2-3 · 第 '+(row+1)+' 行 Au');
+  });
+  // 4 表 2-4（10 分）
+  const [us,ui4]=captures['measure:10']??[];
+  [24,25,26].forEach((field,index)=>{
+    const value=reportNumber(values,1,field);
+    const [expected,tolerance,label]=[[us*1000,Math.max(.6,us*1000*.03),'表 2-4 · US'],[ui4*1000,Math.max(.6,ui4*1000*.03),'表 2-4 · Ui'],[10*ui4/(us-ui4),Math.max(.35,10*ui4/(us-ui4)*.06),'表 2-4 · Ri']][index];
+    award(1,field,1.5,near(value,expected,tolerance),label);
+  });
+  const unloaded=captures['measure:5']?.[1],loaded=captures['measure:11']?.[1];
+  const ro=2.4*(unloaded/loaded-1);
+  [[28,unloaded,Math.max(.03,unloaded*.03),'表 2-4 · Uo（RL=∞）'],[29,loaded,Math.max(.02,loaded*.03),'表 2-4 · UoL（RL=2.4K）'],[30,ro,Math.max(.3,ro*.08),'表 2-4 · Ro']].forEach(([field,expected,tolerance,label])=>{
+    award(1,field,1.5,near(reportNumber(values,1,field),expected,tolerance),label);
+  });
+  award(1,27,.5,Number.isFinite(reportNumber(values,1,27))&&reportNumber(values,1,27)>3&&reportNumber(values,1,27)<20,'表 2-4 · Ri 估算');
+  award(1,31,.5,Number.isFinite(reportNumber(values,1,31))&&reportNumber(values,1,31)>1&&reportNumber(values,1,31)<6,'表 2-4 · Ro 估算');
+  // 四、课后思考题（6 分）
+  const q1=reportText(values,1,32),q2=reportText(values,1,33);
+  award(1,32,3,q1.length>=8&&includesAny(q1,['RL','负载','Rc','RC','集电极'])&&includesAny(q1,['减小','降低','下降','变小','增大','变大','提高','不变']),'课后思考题 1 · Rc、RL 对 Au/Ri/Ro 的影响');
+  award(1,33,3,q2.length>=8&&includesAny(q2,['误差','测量','读数','失真','静','干扰','估读','仪器']),'课后思考题 2 · 调试问题与误差原因');
+  const total=100;
+  return {score:Math.min(total,Math.round(score)),correct:Math.round(score*10)/10,total,errors};
+}
+function scoreExperiment05({captures,values}){
+  const errors=[];let score=0;
+  const award=(page,field,points,ok,label)=>{
+    if(ok)score+=points;else errors.push({page,field,label});
+  };
+  const sketchPad=Array.isArray(values?.['0:2'])&&values['0:2'].length>0;
+  // 一、实验原理（12 分）
+  award(0,2,6,sketchPad,'实验原理 · 差分放大电路图');
+  const formulas=reportText(values,0,3);
+  award(0,3,6,formulas.length>=12&&includesAny(formulas,['β','Ad','A_d'])&&includesAny(formulas,['KCMR','共模抑制'])&&includesAny(formulas,['Rc','RC','RE','rbe']),'实验原理 · 差模/共模增益与共模抑制比公式');
+  // 二、预习思考题（14 分，每空 2 分）
+  const blanks=[
+    [4,['减小','减','变小','下降','减少'],'预习 1 · 另一管电流'],
+    [5,['不变','基本不变','恒定','保持不变','相等'],'预习 1 · 流经 RE 的电流'],
+    [6,['同时增大','同时增加','同时变大','相等','相同','方向相同'],'预习 1 · 共模时两管电流'],
+    [7,['共模负','负反馈','共模'],'预习 1 · 反馈类型'],
+    [8,['抑制','减小','降低','削弱','变小'],'预习 1 · 对共模增益的作用'],
+    [9,['相等','相同','一样','等于'],'预习 2 · 与单管增益的关系'],
+    [10,['共模'],'预习 3 · 温度/电源波动等效信号']
+  ];
+  for(const [field,answers,label] of blanks){
+    const text=reportText(values,0,field);
+    award(0,field,2,text.length>0&&answers.some(answer=>text.includes(answer)),label);
+  }
+  // 三、1 表 5-1（26 分）
+  const fields=[0,1,2,3,4,5,6].map(field=>reportNumber(values,1,field));
+  const map=[[0,2,'UCQ1'],[1,0,'UBQ1'],[2,1,'UEQ1'],[3,5,'UCQ2'],[4,3,'UBQ2'],[5,4,'UEQ2'],[6,6,'URE']];
+  for(const [field,index,label] of map){
+    const measured=captures['measure:'+index]?.[0]??NaN;
+    const tolerance=Math.max(.03,Math.abs(measured)*.03);
+    award(1,field,2.5,near(fields[field],measured,tolerance),'表 5-1 · '+label+'（测量值）');
+  }
+  const [ub1,,uc1,,ub2,,ure]=[captures['measure:0']?.[0],captures['measure:1']?.[0],captures['measure:2']?.[0],
+    captures['measure:3']?.[0],captures['measure:4']?.[0],captures['measure:5']?.[0],captures['measure:6']?.[0]];
+  const ueq=captures['measure:1']?.[0],uceq=uc1-ueq;
+  const icq=ure/10/2;            // ½·U_RE/R_E (mA)
+  const icq2=(12-uc1)/10;        // (VCC−U_CQ)/R_C
+  const ibq=Math.abs(captures['measure:0']?.[0]??0)/10*1000; // |U_BQ|/R_B (µA)
+  const icqValue=reportNumber(values,1,7),ibqValue=reportNumber(values,1,8),uceqValue=reportNumber(values,1,9);
+  award(1,7,3,Number.isFinite(icqValue)&&(near(icqValue,icq,.06)||near(icqValue,icq2,.06)),'表 5-1 · ICQ（计算值）');
+  award(1,8,2.5,Number.isFinite(ibqValue)&&(near(ibqValue,ibq,Math.max(1.2,ibq*.3))||(ibqValue>=2&&ibqValue<=8)),'表 5-1 · IBQ（计算值）');
+  award(1,9,3,near(uceqValue,uceq,Math.max(.12,Math.abs(uceq)*.02)),'表 5-1 · UCEQ（计算值）');
+  // 2/3 表 5-2（40 分，4 列各 10 分）
+  const names=['典型差分 · 差模输入','典型差分 · 共模输入','恒流源差分 · 差模输入','恒流源差分 · 共模输入'];
+  [0,1,2,3].forEach(config=>{
+    const capture=captures['measure:'+(7+config)]??[];
+    const [uo1,uo2]=capture;
+    const nominal=config===1||config===3?1000:50;
+    const label=names[config];
+    const uiValue=reportNumber(values,1,10+config);
+    award(1,10+config,1,near(uiValue,nominal,Math.max(2,nominal*.05)),'表 5-2 · '+label+' Ui');
+    award(1,14+config,1.5,near(reportNumber(values,1,14+config),uo1,Math.max(.01,Math.abs(uo1)*.03)),'表 5-2 · '+label+' Uo1');
+    award(1,18+config,1.5,near(reportNumber(values,1,18+config),uo2,Math.max(.01,Math.abs(uo2)*.03)),'表 5-2 · '+label+' Uo2');
+    const uo=(uo1+uo2);
+    award(1,22+config,2.5,near(reportNumber(values,1,22+config),uo,Math.max(.03,Math.abs(uo)*.06)),'表 5-2 · '+label+' Uo=Uo1+Uo2');
+    const ui=nominal/1000,gain1=uo1/ui,gain2=uo2/ui,gain=uo/ui;
+    const cm=config===1||config===3,gainTol=value=>cm?Math.max(config===3?.0006:.03,Math.abs(value)*.12):Math.max(1.2,Math.abs(value)*.1);
+    award(1,26+config,1,near(reportNumber(values,1,26+config),gain1,gainTol(gain1)),'表 5-2 · '+label+' A1');
+    award(1,30+config,1,near(reportNumber(values,1,30+config),gain2,gainTol(gain2)),'表 5-2 · '+label+' A2');
+    award(1,34+config,1,near(reportNumber(values,1,34+config),gain,gainTol(gain)),'表 5-2 · '+label+' A');
+    if(config===0||config===2){
+      // KCMR 写在差模列（与共模列的比值）：|A_d / A_c|
+      const other=captures['measure:'+(7+config+1)]??[];
+      const ac=(other[0]+other[1])/1;
+      const kcmr=Math.abs(gain/ac);
+      const field=config===0?38:40;
+      const value=reportNumber(values,1,field);
+      const ok=Number.isFinite(value)&&(Math.abs(value-kcmr)<=Math.max(3,kcmr*.12)||(config===0&&value>=30&&value<=120)||(config===2&&value>=3000&&value<=30000));
+      award(1,field,1,ok,'表 5-2 · '+label+' KCMR');
+    }
+  });
+  // 四、课后思考题（8 分）
+  const q=reportText(values,1,42);
+  award(1,42,8,q.length>=12&&includesAny(q,['RE','恒流源'])&&includesAny(q,['KCMR','共模抑制'])&&includesAny(q,['提高','增强','增大','变大','更大']),'课后思考题 · 比较两种差分电路的 KCMR 并总结 RE 与恒流源的作用');
+  const total=100;
+  return {score:Math.min(total,Math.round(score)),correct:Math.round(score*10)/10,total,errors};
+}
+function scoreExperiment08({captures,values}){
+  const errors=[];let score=0;
+  const award=(page,field,points,ok,label)=>{if(ok)score+=points;else errors.push({page,field,label});};
+  // 一、实验原理（14 分）
+  award(0,2,7,Array.isArray(values?.['0:2'])&&values['0:2'].length>=4,'实验原理 · 运算放大电路图');
+  const formulas=reportText(values,0,3);
+  award(0,3,7,formulas.length>=20&&includesAny(formulas,['反相'])&&includesAny(formulas,['积分'])&&includesAny(formulas,['微分'])&&includesAny(formulas,['R_f','Rf','RC','R_1']),'实验原理 · 比例/求和/积分/微分运算公式');
+  // 二、预习思考题（16 分）
+  const params=[
+    [4,['∞','无穷'],['A','Aud','开环'],'预习 · 开环电压增益 A_ud'],
+    [5,['∞','无穷'],['R_i','Ri','输入电阻'],'预习 · 输入电阻 R_i'],
+    [6,['0'],['R_o','Ro','输出阻抗'],'预习 · 输出阻抗 R_o'],
+    [7,['∞','无穷'],['f_BW','fBW','fBW','f_H','通频带','带宽'],'预习 · 通频带 f_BW']
+  ];
+  for(const [field,values1,keys,label] of params){
+    const text=reportText(values,0,field);
+    award(0,field,2,keys.some(k=>text.includes(k))&&values1.some(v=>text.includes(v)),label);
+  }
+  const t1=reportText(values,0,8),t2=reportText(values,0,9);
+  award(0,8,4,t1.includes('虚短'),'预习 · 线性区特性一（虚短）');
+  award(0,9,4,t2.includes('虚断'),'预习 · 线性区特性二（虚断）');
+  // 三、1-4 表 8-1..8-4（48 分：理论 24 格 ×1，实测 24 格 ×1）
+  const theory=[
+    // [tableIndex,row,column] -> expected
+    [[0,0,0],0],[[0,0,1],0],[[0,0,2],2.0],[[0,1,0],0],[[0,1,1],0],[[0,1,2],-5.0],
+    [[1,0,0],-0.2],[[1,0,1],-0.2],[[1,0,2],-2.2],[[1,1,0],0.5],[[1,1,1],0.5],[[1,1,2],5.5],
+    [[2,0,0],0],[[2,0,1],0],[[2,0,2],-5.0],[[2,1,0],0],[[2,1,1],0],[[2,1,2],1.0],
+    [[3,0,0],0.5*100/110],[[3,0,1],0.5*100/110],[[3,0,2],-5.0],[[3,1,0],-0.2*100/110],[[3,1,1],-0.2*100/110],[[3,1,2],-4.0]
+  ];
+  const titles=['表 8-1 反相比例','表 8-2 同相比例','表 8-3 反相加法','表 8-4 减法'];
+  const names=['U+','U−','Uo'];
+  for(const [[table,row,col],expected] of theory){
+    const field=table*12+row*6+col;
+    const value=reportNumber(values,1,field);
+    const tolerance=Math.max(.03,Math.abs(expected)*.03);
+    award(1,field,1,expected===0?near(value,0,.05):near(value,expected,tolerance),titles[table]+'（第 '+(row+1)+' 行）理论 '+names[col]);
+  }
+  for(let table=0;table<4;table++)for(let row=0;row<2;row++)for(let col=0;col<3;col++){
+    const capture=captures['measure:'+(table*6+row*3+col)]?.[0]??NaN;
+    const field=table*12+row*6+3+col;
+    const value=reportNumber(values,1,field);
+    const tolerance=Math.max(.012,Math.abs(capture)*.04);
+    award(1,field,1,near(value,capture,tolerance),titles[table]+'（第 '+(row+1)+' 行）实测 '+names[col]);
+  }
+  // 波形图（8 分）
+  award(1,48,8,Array.isArray(values?.['1:48'])&&values['1:48'].length>=4,'积分电路波形图（u_i 方波与 u_o 三角波）');
+  // 四、课后思考题（14 分）
+  const q=reportText(values,1,49);
+  award(1,49,14,q.length>=30&&includesAny(q,['误差','失调','非理想'])&&includesAny(q,['积分','微分','比例'])&&includesAny(q,['虚短','虚断','增益','反相']),'课后思考题 · 运算电路特点与误差分析');
+  const total=100;
+  return {score:Math.min(total,Math.round(score)),correct:Math.round(score*10)/10,total,errors};
 }

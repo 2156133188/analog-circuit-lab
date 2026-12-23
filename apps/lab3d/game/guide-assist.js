@@ -36,7 +36,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
       report.setFields(fields.map(entry=>({...entry,value:typeof entry.value==='number'
         ?Number(entry.value.toPrecision(6)):entry.value})));
     }
-    if(!automatic)status='已记录 · '+fields.map(({value})=>Array.isArray(value)?'波形':String(value)).join(' / ');
+    if(!automatic)status='已记录 · '+fields.map(({value})=>Array.isArray(value)?'波形':typeof value==='number'?String(Number(value.toPrecision(5))):String(value)).join(' / ');
     return true;
   }
   function capture(step,write){
@@ -62,14 +62,38 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     if(!step?.automation)return false;
     return assist.apply(step.automation,step.anchor);
   }
-  function auto(){
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function auto(){
     if(busy||assist.busy||sandbox||isBrowsing())return;
-    const step=getStep();
-    if(step?.automation){
+    const first=getStep();
+    if(!first)return;
+    if(first.action==='capture'){
       status='';
-      if(!apply(step))status='该动作未执行。请用箱面或仪器上的控件完成。';
+      capture(first,true);
+      refresh();
+      return;
     }
-    refresh();
+    if(!first.automation){status='这一步需要你自己操作。';refresh();return;}
+    status='';busy=true;
+    try{
+      let lastId=first.id,same=0;
+      for(let i=0;i<140;i++){
+        const step=getStep();
+        if(!step||step.id!==lastId||step.complete)break;
+        if(step.action==='capture'){
+          if(!capture(step,true))break;
+          refresh();break;
+        }
+        if(!step.automation||['task','report','submit','result','openReport'].includes(step.action))break;
+        if(assist.ready===false){await wait(80);if(++same>60)break;continue;}
+        if(!apply(step)){status='该动作未执行。请用箱面或仪器上的控件完成。';break;}
+        await wait(100);
+        refresh();
+        const next=getStep();
+        if(!next||next.id!==step.id)break;
+        if(++same>80)break;
+      }
+    }finally{busy=false;refresh();}
   }
   function recordCurrent(){
     if(busy||assist.busy||sandbox||isBrowsing())return;
@@ -104,7 +128,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     demo='playing';status='';attempts=0;lastStep='';
     assist.restore(initial,true);
     refresh();
-    schedule(470);
+    schedule(1100);
   }
   function stepDemo(){
     if(!sandbox||!['playing','paused'].includes(demo)||busy)return;
@@ -125,7 +149,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
         focus(step.anchor.station);
         status='镜头移到「'+step.title+'」，稍后执行这一步。';
         refresh();
-        schedule(1050);
+        schedule(1550);
         return;
       }
     }
@@ -145,7 +169,10 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
         const station=step.anchor.station;
         if(['scope','dmm','millivolt'].includes(station))focus(station);
       }else if(step.action==='report'){
-        if(!record(step,true)){
+        if(step.anchor?.column!==undefined&&step.anchor?.page!==undefined){
+          // Experiment 01 writes into cell coordinates; demo values stay in the sandbox.
+          sandbox.values[step.anchor.page+'/'+step.anchor.row+'/'+step.anchor.column]='演示值';
+        }else if(!record(step,true)){
           if(step.phase===1||step.phase>=7)sandbox.values[step.anchor.page+':'+step.anchor.field]='演示跳过手写';
           else {
             demo='paused';status='没有实测值可写入这一格。'+step.text;
@@ -155,7 +182,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
       else if(!step.waiting){demo='paused';status=step.text;}
     }finally{busy=false;}
     refresh();
-    schedule(step.waiting?520:1180);
+    schedule(step.waiting?900:1850);
   }
   function toggle(){
     if(demo==='playing'){clearTimer();demo='paused';refresh();}
@@ -169,7 +196,7 @@ export function createGuideAssist({lesson, assist, report, refresh, focus, onCap
     get locked(){return !!sandbox;},
     get status(){return status;},
     get demo(){return demo;},
-    view(step){return {canAuto:!!step?.automation&&!isBrowsing(),canRecord:entriesFor(step).length>0&&!isBrowsing(),
+    view(step){return {canAuto:(!!step?.automation||step?.action==='capture')&&!isBrowsing(),canRecord:entriesFor(step).length>0&&!isBrowsing(),
       demo,busy:busy||assist.busy,status:status||(sandbox?'演示使用独立读数，退出后恢复工作台。':'')};},
     dispose:clearTimer
   };

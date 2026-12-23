@@ -1,0 +1,15 @@
+import { chromium } from '../e2e-driver/node_modules/playwright-core/index.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const [id, pageFile, x, y, w, h, outName] = process.argv.slice(2);
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lab3d-crop-'));
+const context = await chromium.launchPersistentContext(profile, { executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true, deviceScaleFactor: 2 });
+const page = context.pages()[0] || await context.newPage();
+const file = path.resolve('apps/lab3d/game/assets/course-documents/' + id + '/' + pageFile);
+await page.goto('file:///' + file.replace(/\\/g, '/'));
+await page.evaluate(() => { const s = document.querySelector('svg'); s.setAttribute('width', '1190'); s.setAttribute('height', '1684'); });
+await page.setViewportSize({ width: 1190, height: 1684 });
+await page.screenshot({ path: 'tools/qa/lab3d/reports/' + outName + '.png', clip: { x: +x, y: +y, width: +w, height: +h } });
+await context.close();
+fs.rmSync(profile, { recursive: true, force: true });

@@ -88,8 +88,13 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   }
   // A damped position-based rope. Length is set once from the work area's reach,
   // while gravity, contact and constraint relaxation determine the slack shape.
-  function rope(w,start,end,startDir,endDir,dt,slack=1.13,workReach=true) {
+  function rope(w,start,end,startDir,endDir,dt,slack=1.13,workReach=true,clearDmm=false) {
     const n=36, a=start.clone().addScaledVector(startDir,1.35), b=end.clone().addScaledVector(endDir,1.25);
+    const clearMeter=p=>{
+      if(!clearDmm)return;
+      const [mx,my,mz]=localPoint('dmm',[p.x,p.y,p.z]);
+      if(mx>27.7&&mx<38.3&&my>-27.5&&my<-7.6&&mz<4.8)p.z=Math.max(p.z,4.82+w.radius);
+    };
     if(!w.nodes) {
       const dist=a.distanceTo(b);
       const reach=workReach ? Math.max(...targets.map(p=>a.distanceTo(p.pos)))+5 : 0;
@@ -99,6 +104,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       for(let i=0;i<=n;i++) {
         const t=i/n, p=a.clone().lerp(b,t).addScaledVector(side,Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*Math.min(13,Math.sqrt(Math.max(0,w.length-dist)*dist)*.5));
         p.z=Math.max(support(p.x,p.y,w.radius),p.z);
+        clearMeter(p);
         w.nodes.push(p); w.prev.push(p.clone());
       }
       // Settle at creation, so the first rendered frame has no rising tails.
@@ -153,6 +159,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
               p.fromArray(worldPoint('dmm',[27.9,my,mz]));
           }
           p.z=Math.max(p.z,support(p.x,p.y,w.radius));
+          clearMeter(p);
         }
       }
       nodes[0].copy(a); nodes[n].copy(b);
@@ -165,15 +172,17 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       for(let i=2;i<shape.length-2;i++) {
         next[i].copy(shape[i]).multiplyScalar(.5).addScaledVector(shape[i-1],.25).addScaledVector(shape[i+1],.25);
         next[i].z=Math.max(next[i].z,support(next[i].x,next[i].y,w.radius));
+        clearMeter(next[i]);
       }
       for(let i=2;i<shape.length-2;i++) shape[i].copy(next[i]);
     }
     setWire(w,shape);
   }
   const branches = {};
+  const dmmTails = {};
   for (const [id,plug,park,kind,color,cableColor] of specs) {
     const {obj,hit}=connector(kind,color); group.add(obj);
-    const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[47,-32,.55],dmmBlack:[42,-33,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
+    const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[51.4,-29.0,.55],dmmBlack:[31.6,-29.0,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
     if(course.mode==='case')Object.assign(parking,{genTip:[15,-5,.55],genGnd:[18,-5,.55]});
     const start=v(parking[id]);start.z=support(start.x,start.y)+.25;obj.position.copy(start);
     const idleQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,1,0)); obj.quaternion.copy(idleQ);
@@ -183,6 +192,23 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       const p=socket(plug), dir=socketDir(plug); const split=p.clone().addScaledVector(dir,5.8); split.z=support(split.x,split.y)+.23;
       branches[plug]={split,wire:wire(cableColor,.15)};
       const jacket=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),dark); jacket.position.copy(split); group.add(jacket);
+    }
+    if((plug==='dmmRed'||plug==='dmmBlack')&&!dmmTails[plug]){
+      // Probe cables leave the front jacks, arc over the front edge and rest on
+      // the bench outside the meter, so they never lie across the dial/display.
+      const s=socket(plug), dir=socketDir(plug);
+      // Both probe leads curve around the right-front corner of the meter
+      // instead of sweeping across the dial or the lower faceplate.
+      const cfg=plug==='dmmRed'
+        ? {split:[36.2,-28.6,0],pts:[[36.0,-26.2,4.9],[36.1,-27.6,3.4],[36.2,-28.4,2.1]]}
+        : {split:[34.0,-28.6,0],pts:[[34.0,-26.2,4.9],[34.0,-27.6,3.4],[34.0,-28.4,2.1]]};
+      const split=v(worldPoint('dmm',cfg.split));
+      split.z=support(split.x,split.y)+.25;
+      const points=[s.clone().addScaledVector(dir,.62),...cfg.pts.map(p=>v(worldPoint('dmm',p))),split.clone()];
+      const tailWire=wire(cableColor,.14);
+      tailWire.mesh.geometry.dispose();
+      tailWire.mesh.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,false,'centripetal'),32,.14,7,false);
+      dmmTails[plug]={split,dir:new THREE.Vector3(-1,-.15,0).normalize()};
     }
   }
   // Instrument-side strain relief stays fixed to its socket.
@@ -230,7 +256,9 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     return pointerPoint;
   }
   function closest(point, raycaster) {
-    let best=null, dist=densePanel ? .48 : courseTargets?1.45:2.7;
+    // Generous hover radius for the densely packed case sockets: aiming within
+    // about a fingertip of a jack should still snap to the nearest one.
+    let best=null, dist=densePanel ? 1.05 : courseTargets?1.45:2.7;
     for(const target of targets) {
       if(held?.kind==='banana' && leads.some(l=>l!==held && l.kind==='banana' && (l.slot===target.slot || l.animation?.slot===target.slot))) continue;
       if(raycaster&&target.pos.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction)<0)continue;
@@ -269,9 +297,20 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       const seatQ=angle ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle) : uprightQ;
       lead.animation={from:lead.obj.position.clone(),to:candidate.pos.clone(),target:candidate.id,slot:candidate.slot,fromQ:lead.obj.quaternion.clone(),toQ:seatQ,elapsed:0,duration:.38};
     } else {
-      // Drop visibly on the work surface at the selected position.
-      const height=support(pointerPoint.x,pointerPoint.y)+.17;
-      lead.animation={from:lead.obj.position.clone(),to:pointerPoint.clone().setZ(height),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.35};
+      // Drop visibly on the work surface at the selected position. Nudge the
+      // drop point sideways if another loose lead already rests there so two
+      // connectors never end up stacked on the same spot.
+      if(lead.connected!==null){lead.connected=null;lead.slot=null;onConnect(lead.id,null);}
+      const spot=pointerPoint.clone();
+      for(let attempt=0;attempt<16;attempt++){
+        const clash=leads.some(other=>other!==lead&&other.connected===null&&!other.animation&&
+          Math.hypot(other.obj.position.x-spot.x,other.obj.position.y-spot.y)<1.5);
+        if(!clash)break;
+        spot.x+=1.8;
+        if(spot.x>56)spot.x-=22;
+      }
+      const height=support(spot.x,spot.y)+.17;
+      lead.animation={from:lead.obj.position.clone(),to:spot.clone().setZ(height),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.35};
     }
     candidate=null;onInteraction();return true;
   }
@@ -347,11 +386,12 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       // localToWorld must reflect this frame's connector pose, not the previous render.
       lead.obj.updateMatrixWorld(true);
       const end=lead.obj.localToWorld(new THREE.Vector3(0,0,lead.obj.userData.cableZ));
-      const tail=new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
+      const probeTail=new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
+      const dmmTail=dmmTails[lead.plug];
       const branched=!!branches[lead.plug];
-      const start=branches[lead.plug]?.split.clone()||socket(lead.plug).addScaledVector(socketDir(lead.plug),1.08);
-      const startDir=branched?new THREE.Vector3(0,-1,0):socketDir(lead.plug);
-      rope(lead.wire,start,end,startDir,tail,dt);
+      const start=branches[lead.plug]?.split.clone()||dmmTail?.split.clone()||socket(lead.plug).addScaledVector(socketDir(lead.plug),1.08);
+      const startDir=branched?new THREE.Vector3(0,-1,0):dmmTail?dmmTail.dir.clone():socketDir(lead.plug);
+      rope(lead.wire,start,end,startDir,probeTail,dt,1.13,true,lead.plug.startsWith('dmm'));
       if(lead===hovered && !held) lead.obj.scale.setScalar(1.06); else lead.obj.scale.setScalar(1);
     }
     for(const [id,b] of Object.entries(branches)) {

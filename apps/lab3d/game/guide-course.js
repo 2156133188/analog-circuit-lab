@@ -312,7 +312,7 @@ function experiment09Steps(data={}){
   casePower('reference-power','打开蓝箱电源','恢复原阻容后，开启实验箱电源并保持 A–B 闭合。',true);
   adjustRp('reference-rp','调 RP 恢复稳幅','保持原阻容，调 RP 至输出正弦波稳定。记录参考值后保持 RP 不动。');
   scopeScale('reference-scale');
-  read('reference-capture','记录闭环比较基准','记录实测闭环频率和输出幅值，作为下一步匹配目标。','scope','feedbackReference',
+  read('reference-capture','记录闭环起振基准','记录实测闭环频率和输出幅值，确认电路已稳定起振。','scope','feedbackReference',
     stable?[scope.frequency,scope.vpp1/2]:null);
   finished=!!captures.feedbackUf;
   const bridge=equivalent(terminal('KIT.A'),terminal('KIT.B'));
@@ -325,7 +325,7 @@ function experiment09Steps(data={}){
   const measuringUf=!!captures.feedbackInput;
   const beforeInput=finished;
   finished=finished||measuringUf;
-  wire('feedback-ch2-output','ch2Tip','KIT.C','测输出 Uₒ，并与初始振荡幅值比较。');
+  wire('feedback-ch2-output','ch2Tip','KIT.C','测输出 Uₒ（在线性区约 1.0 V 幅值下读取）。');
   finished=beforeInput;
   wire('feedback-ch2-ground','ch2Gnd','KIT.GND');
   const [referenceFrequency,referencePeak]=captures.feedbackReference??[];
@@ -338,9 +338,13 @@ function experiment09Steps(data={}){
   scopeReady('feedback',true);
   finished=beforeInput||measuringUf;
   const outputPeak=scope?.vpp2/2;
-  const matched=Number.isFinite(referencePeak)&&Math.abs(outputPeak-referencePeak)<=Math.max(.025,referencePeak*.08);
-  const desiredAmplitude=outputPeak>0&&referencePeak>0?clip(state.vpp*referencePeak/outputPeak,.01,18):.05;
-  add('feedback-match','调信号源幅值以匹配闭环输出','观察 CH2，调发生器幅值，使输出与之前的闭环幅值相同。',control('vpp','gen'),matched,
+  // Measure the feedback amplifier in its linear region. Driving it to the
+  // oscillator's saturated swing clipped the output and understated AuF; keep
+  // Uo near 1.0 V amplitude (~2.0 Vpp) so AuF and F=RE1/(RE1+RF+RP) agree.
+  const linearPeak=1.0;
+  const matched=Number.isFinite(outputPeak)&&Math.abs(outputPeak-linearPeak)<=.06;
+  const desiredAmplitude=outputPeak>0?clip(state.vpp*linearPeak/outputPeak,.01,18):.6;
+  add('feedback-match','调信号源幅值到线性区','观察 CH2，调发生器幅值，使输出幅值 Uo 约为 '+formatReading(linearPeak)+' V（约 2.0 Vpp）。保持较小输出，放大器在线性区测出的增益才与反馈系数一致。',control('vpp','gen'),matched,
     {automation:{type:'setting',key:'vpp',value:desiredAmplitude}});
   const measuredInputAmplitude=scope?.vpp1/2,measuredOutputAmplitude=scope?.vpp2/2;
   scopeScale('feedback-scale',true);
@@ -391,7 +395,7 @@ function reportWave(samples){
 function experiment09Step(data){
   if(data.submitted)return {phase:8,id:'done',title:'实验报告已提交',text:'打开报告复核得分与失分项。',
     anchor:{type:'report',station:'record'},action:'result'};
-  return experiment09Steps(data).find(step=>!step.complete);
+  return experiment09Steps(data).find(step=>!step.complete&&!data.skipped?.has(step.id));
 }
 
 function phaseDifference(input,output,time,frequency){
@@ -482,9 +486,18 @@ export function createCourseGuide(course){
     const phases=['领任务','测选频网络','测静态工作点','闭环起振','改变阻容','测负反馈','填写报告','提交实验'];
     const timeline=experiment09Steps().map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]);
     const order=new Map(timeline.map(([id],index)=>[id,index]));
+    const timelineIndex=step=>{
+      const known=order.get(step.id);
+      if(known!==undefined)return known;
+      // Steps such as “拆下本组并联元件” only exist after earlier measurements,
+      // so they are not in the static list. Keep the highlight inside their phase.
+      let fallback=0;
+      timeline.forEach((entry,index)=>{if((entry[5]??1)<=(step.phase??1))fallback=index;});
+      return fallback;
+    };
     return {id:course.id,mode:course.mode,title:'实验 09 · RC 正弦波振荡电路',phases,timeline,
       getStep(data){return experiment09Step(data);},
-      advance(){},timelineIndex(step){return order.get(step.id)??timeline.length-1;},score:scoreExperiment09};
+      advance(){},orderOf(step){return order.get(step.id)??-1;},timelineIndex,score:scoreExperiment09};
   }
   const steps=courseSteps[course.id];
   const phases=['读讲义',...steps.map(([title])=>title),'填写报告'];

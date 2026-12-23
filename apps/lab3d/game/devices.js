@@ -3,15 +3,61 @@ import {worldPoint,stationAngle} from './layout.js';
 import {drawGenerator,drawScope,waveforms} from './instruments.js';
 
 // Coordinates are the centimetre, Z-up coordinates of build_bench.py.
+// VC9806+ front-panel rotary switch, clockwise from the top 20kΩ detent.
+// A real meter has dozens of detents; each click / 12px drag advances one.
+export const DMM_DIAL=[
+  {id:'ohm20k',mode:'OHM',range:20000,label:'20kΩ',unit:'kΩ',scale:.001,digits:3},
+  {id:'ohm200k',mode:'OHM',range:200000,label:'200kΩ',unit:'kΩ',scale:.001,digits:2},
+  {id:'ohm2m',mode:'OHM',range:2e6,label:'2MΩ',unit:'MΩ',scale:1e-6,digits:3},
+  {id:'ohm20m',mode:'OHM',range:2e7,label:'20MΩ',unit:'MΩ',scale:1e-6,digits:2},
+  {id:'ohm200m',mode:'OHM',range:2e8,label:'200MΩ',unit:'MΩ',scale:1e-6,digits:1},
+  {id:'dc200mv',mode:'V',range:.2,label:'200mV',unit:'mV',scale:1000,digits:2},
+  {id:'dc2v',mode:'V',range:2,label:'2V',unit:'V',scale:1,digits:4},
+  {id:'dc20v',mode:'V',range:20,label:'20V',unit:'V',scale:1,digits:3},
+  {id:'dc200v',mode:'V',range:200,label:'200V',unit:'V',scale:1,digits:2},
+  {id:'dc1000v',mode:'V',range:1000,label:'1000V',unit:'V',scale:1,digits:1},
+  {id:'ac750v',mode:'ACV',range:750,label:'750V~'},
+  {id:'ac200v',mode:'ACV',range:200,label:'200V~'},
+  {id:'ac20v',mode:'ACV',range:20,label:'20V~'},
+  {id:'ac2v',mode:'ACV',range:2,label:'2V~'},
+  {id:'ac200mv',mode:'ACV',range:.2,label:'200mV~'},
+  {id:'ac20a',mode:'ACA',range:20,label:'20A~'},
+  {id:'ac200ma',mode:'ACA',range:.2,label:'200mA~'},
+  {id:'ac20ma',mode:'ACA',range:.02,label:'20mA~'},
+  {id:'ac2ma',mode:'ACA',range:.002,label:'2mA~'},
+  {id:'ns',mode:'NS',range:200,label:'ns'},
+  {id:'dc20a',mode:'A',range:20,label:'20A'},
+  {id:'dc200ma',mode:'A',range:.2,label:'200mA'},
+  {id:'dc20ma',mode:'A',range:.02,label:'20mA'},
+  {id:'dc2ma',mode:'A',range:.002,label:'2mA'},
+  {id:'dc200ua',mode:'A',range:.0002,label:'200µA'},
+  {id:'hfe',mode:'HFE',range:1000,label:'hFE'},
+  {id:'freq2m',mode:'FREQ',range:2e6,label:'2MHz'},
+  {id:'cap2mf',mode:'CAP',range:.002,label:'2mF'},
+  {id:'diode',mode:'DIODE',range:2,label:'DIODE'},
+  {id:'cont',mode:'CONT',range:200,label:'CONT'},
+  {id:'ohm200',mode:'OHM',range:200,label:'200Ω',unit:'Ω',scale:1,digits:1},
+  {id:'ohm2k',mode:'OHM',range:2000,label:'2kΩ',unit:'kΩ',scale:.001,digits:3}
+];
+const DMM_DEFAULT=7;
+const dmmById=Object.fromEntries(DMM_DIAL.map((entry,index)=>[entry.id,index]));
+// At zero rotation the printed pointer sits at 45° on screen (4:30).
+// A positive Y rotation moves the pointer clockwise; detents run -95°..215°.
+const dmmAngle=index=>(45-(-95+index*10))*Math.PI/180;
+
 export function createDevices({scene, state, course, extraControls, instruments, controlSource=scene, onChange}) {
   const pf=8.79;
   const targets=[], controls=new Map(), displays={};
-  const limits={voltage:[0,15,.5],negativeVoltage:[0,15,.5],frequency:[100,course.id==='01'?50000:5000,100],vpp:[.001,course.id==='02'?1:10,.01],rb:[10000,1000000,5000]};
-  const choices={scale1:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],scale2:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],timebase:[.000002,.000005,.00001,.00002,.00005,.0001,.0002,.0005,.001,.002,.005,.01],rc:[1200,2400],load:[2400,5100,1e9],dmmMode:course.id==='01'?['OFF','V','mV','DIODE']:course.id==='09'?['OFF','V','mV','OHM']:['OFF','V','mV']};
-  Object.assign(state,{scale1:state.scale1??.01,scale2:state.scale2??.5,timebase:state.timebase??.0002,dmmMode:state.dmmMode??'V',dmmBacklight:state.dmmBacklight??false,ch1On:state.ch1On??true,ch2On:state.ch2On??true,scopeRunning:state.scopeRunning??true});
+  const limits={voltage:[0,15,.5],negativeVoltage:[0,15,.5],frequency:[100,course.id==='01'?50000:5000,100],vpp:[.001,10,.01],rb:[10000,1000000,5000]};
+  const choices={scale1:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],scale2:[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5],timebase:[.000002,.000005,.00001,.00002,.00005,.0001,.0002,.0005,.001,.002,.005,.01],rc:[1200,2400],load:[2400,5100,1e9]};
+  Object.assign(state,{scale1:state.scale1??.01,scale2:state.scale2??.5,timebase:state.timebase??.0002,dmmBacklight:state.dmmBacklight??false,ch1On:state.ch1On??true,ch2On:state.ch2On??true,scopeRunning:state.scopeRunning??true});
+  if(!Number.isInteger(state.dmmIndex)||!DMM_DIAL[state.dmmIndex]){
+    state.dmmIndex=state.dmmMode==='DIODE'?dmmById.diode:state.dmmMode==='OHM'?dmmById.ohm20k:state.dmmMode==='mV'?dmmById.dc200mv:DMM_DEFAULT;
+  }
+  const syncDmm=forceOn=>{const entry=DMM_DIAL[state.dmmIndex];state.dmmRange=entry.range;if(forceOn||state.dmmMode!=='OFF')state.dmmMode=entry.mode;};
+  if(state.dmmMode==='OFF')state.dmmRange=DMM_DIAL[state.dmmIndex].range;else syncDmm();
   state.dmmHold=false;state.dmmRelative=0;
   let result=null, heldScope=null, selected='frequency', entry='', digit=null, hoverKey=null, pressed=null, dragPixels=0, dragged=false, heldDmm=null, relative=0, relativeOn=false, dmmHold=false;
-  let dmmPreviousMode='V';
   let dmmBacklight=Boolean(state.dmmBacklight);
   const positions={scope:{position:[28,1,8],target:[28,13.57,7.1]},gen:{position:[-3,-1,7],target:[-3,12.6,5.35]},psu:{position:[-28,-4,10],target:[-28,pf,9]},dmm:{position:[33,-22,28],target:[33,-17.6,3]},board:{position:[-5,-20,40],target:[-5,-12.4,4]}};
   function screen(name,position,w,h,top=false,physical=false){
@@ -19,7 +65,11 @@ export function createDevices({scene, state, course, extraControls, instruments,
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
     const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false});
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
-    mesh.position.copy(physical?position:new THREE.Vector3(...worldPoint(name,position)));mesh.rotation.order='ZYX';if(!top)mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(name);mesh.name='live display '+name;scene.add(mesh);
+    mesh.position.copy(physical?position:new THREE.Vector3(...worldPoint(name,position)));
+    // The handheld multimeter lies face-up: its LCD is horizontal, not a vertical wall.
+    if(physical&&name==='dmm'){mesh.rotation.set(0,0,stationAngle(name));}
+    else {mesh.rotation.order='ZYX';mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(name);}
+    mesh.name='live display '+name;scene.add(mesh);
     displays[name]={canvas,ctx:canvas.getContext('2d'),texture,mesh};
   }
   for(const [name,{lcd}] of Object.entries(instruments))screen(name,lcd.position,lcd.width,lcd.height,name!=='dmm',true);
@@ -46,7 +96,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   for(const [station,instrument] of Object.entries(instruments)){
     for(const [key,physical] of instrument.controls){
       const [label,kind='button']=instrumentControls[key]??['输入 '+key.slice(5)];
-      add(key,label,0,0,0,physical.width,physical.height,kind,station!=='dmm',station,physical);
+      add(key,label,0,0,0,physical.width,physical.height,kind,true,station,physical);
     }
   }
   if(course.id!=='01'){
@@ -66,7 +116,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   });
   const groupFor=key=>controlModels.get(key);
   const groupOrigins=new WeakMap();
-  function rotate(){for(const [key,item] of controls){const g=groupFor(key);if(!g)continue;if(!item.top && !item.physical && g.rotation.order!=='ZYX')g.rotation.reorder('ZYX');if(!groupOrigins.has(g))groupOrigins.set(g,g.position.clone());const origin=groupOrigins.get(g);if(key==='rc'||key==='load'){const arr=choices[key],i=Math.max(0,arr.indexOf(state[key]));g.position.x=origin.x+(i===0?0:.71);g.position.y=origin.y+(key==='load'&&i===2?.85:0);continue;}if(key==='rsOpen'){g.position.y=origin.y+(state.rsOpen?.85:0);continue;}if(item.kind!=='dial')continue;let v=state[key], a=0;if(key==='frequency'){const q=selected;const [lo,hi]=limits[q];a=-2.2+4.4*(Number(state[q])-lo)/(hi-lo);}else if(choices[key]){const arr=choices[key];a=-2.2+4.4*Math.max(0,arr.indexOf(v))/Math.max(1,arr.length-1);}else if(limits[key]){const [lo,hi]=limits[key];a=-2.2+4.4*(Number(v)-lo)/(hi-lo);}else if(key==='pos1'||key==='pos2')a=(state[key]||0)*.3;g.rotation[key==='dmmMode'?'y':item.top||item.physical?'z':'y']=a;}}
+  function rotate(){for(const [key,item] of controls){const g=groupFor(key);if(!g)continue;if(!item.top && !item.physical && g.rotation.order!=='ZYX')g.rotation.reorder('ZYX');if(!groupOrigins.has(g))groupOrigins.set(g,g.position.clone());const origin=groupOrigins.get(g);if(key==='rc'||key==='load'){const arr=choices[key],i=Math.max(0,arr.indexOf(state[key]));g.position.x=origin.x+(i===0?0:.71);g.position.y=origin.y+(key==='load'&&i===2?.85:0);continue;}if(key==='rsOpen'){g.position.y=origin.y+(state.rsOpen?.85:0);continue;}if(item.kind!=='dial')continue;if(key==='dmmMode'){g.rotation.y=dmmAngle(state.dmmIndex);continue;}let v=state[key], a=0;if(key==='frequency'){const q=selected;const [lo,hi]=limits[q];a=-2.2+4.4*(Number(state[q])-lo)/(hi-lo);}else if(choices[key]){const arr=choices[key];a=-2.2+4.4*Math.max(0,arr.indexOf(v))/Math.max(1,arr.length-1);}else if(limits[key]){const [lo,hi]=limits[key];a=-2.2+4.4*(Number(v)-lo)/(hi-lo);}else if(key==='pos1'||key==='pos2')a=(state[key]||0)*.3;g.rotation[key==='dmmMode'?'y':item.top||item.physical?'z':'y']=a;}}
   function autoScope(){const s=result?.scope;for(const ch of [1,2]){const values=s?.['ch'+ch];if(!values?.length)continue;let min=Math.min(...values),max=Math.max(...values),needed=Math.max((max-min)/6,.001);const a=choices['scale'+ch];state['scale'+ch]=a.find(v=>v>=needed)||a[a.length-1];state['pos'+ch]=-(max+min)/2/state['scale'+ch];}const ideal=2/(Math.max(1,s?.frequency||state.frequency)*10);state.timebase=choices.timebase.reduce((a,b)=>Math.abs(Math.log(b/ideal))<Math.abs(Math.log(a/ideal))?b:a);state.scopeRunning=true;}
   function notify(key){state.dmmHold=dmmHold;state.dmmRelative=relative;state.dmmRelativeOn=relativeOn;state.dmmBacklight=dmmBacklight;rotate();if(onChange)onChange(state,key);else update(result);}
   function setParameter(key,value){
@@ -82,12 +132,14 @@ export function createDevices({scene, state, course, extraControls, instruments,
       setParameter(selected,Number(state[selected])+step*dir);
       notify(key);return;
     }
-    if(key==='pos1'||key==='pos2'){
+    if(key==='dmmMode'){
+      const next=THREE.MathUtils.clamp((state.dmmIndex??DMM_DEFAULT)+Math.sign(dir||1),0,DMM_DIAL.length-1);
+      state.dmmIndex=next;syncDmm();
+    }else if(key==='pos1'||key==='pos2'){
       state[key]=Math.max(-3,Math.min(3,(state[key]||0)+dir*.25));
     }else if(choices[key]){
       const values=choices[key],index=values.indexOf(state[key]);
       state[key]=values[Math.max(0,Math.min(values.length-1,(index<0?0:index)+dir))];
-      if(key==='dmmMode'&&state.dmmMode!=='OFF')dmmPreviousMode=state.dmmMode;
     }else if(limits[key]){
       setParameter(key,Number(state[key])+limits[key][2]*dir);
     }else return;
@@ -136,8 +188,8 @@ export function createDevices({scene, state, course, extraControls, instruments,
     }else if(key==='dmmRel'){
       relativeOn=!relativeOn;relative=relativeOn&&Number.isFinite(result?.dmm)?result.dmm:0;
     }else if(key==='dmmPower'){
-      if(state.dmmMode==='OFF')state.dmmMode=dmmPreviousMode;
-      else {dmmPreviousMode=state.dmmMode;state.dmmMode='OFF';}
+      if(state.dmmMode==='OFF')syncDmm(true);
+      else state.dmmMode='OFF';
     }else if(key==='dmmBacklight'){
       dmmBacklight=!dmmBacklight;
     }else if(key==='negOn'||key==='psuOn'||key==='genOn'||key==='rsOpen'){
@@ -163,13 +215,26 @@ export function createDevices({scene, state, course, extraControls, instruments,
   function update(r){result=r||result||{};if(state.scopeRunning&&result.scope)heldScope=result.scope;draw();rotate();}
   function setForGuide(key,value){
     if(limits[key])setParameter(key,value);
+    else if(key==='dmmMode'){
+      const alias={V:'dc20v',mV:'dc200mv',OHM:'ohm20k',DIODE:'diode',ACV:'ac20v',A:'dc20a',CONT:'cont'};
+      const idx=typeof value==='number'?value:dmmById[alias[value]??value];
+      if(idx===undefined)return false;
+      state.dmmIndex=THREE.MathUtils.clamp(idx,0,DMM_DIAL.length-1);
+      syncDmm(true);
+    }
     else if(choices[key]?.includes(value)||['waveform','ch1On','ch2On','scopeRunning','genOn','psuOn'].includes(key))state[key]=value;
     else if(key==='dmmHold'){dmmHold=Boolean(value);heldDmm=dmmHold?result?.dmm:null;}
     else if(key==='dmmBacklight')dmmBacklight=Boolean(value);
     else if(key==='dmmRelativeOn'){relativeOn=Boolean(value);relative=relativeOn&&Number.isFinite(result?.dmm)?result.dmm:0;}
+    else if(key==='meterRange'){
+      let guard=0;
+      while(Number(state.meterRange)!==Number(value)&&guard++<18){
+        change('meterRange',Math.sign(Number(value)-Number(state.meterRange)));
+      }
+      if(Number(state.meterRange)!==Number(value))return false;
+    }
     else return false;
     if(key==='frequency'||key==='vpp'){selected=key;entry='';digit=null;}
-    if(key==='dmmMode'&&state.dmmMode!=='OFF')dmmPreviousMode=state.dmmMode;
     notify(key);
     return true;
   }
@@ -186,7 +251,30 @@ export function createDevices({scene, state, course, extraControls, instruments,
       text(c,on?(connected?'CV  CONNECTED':'OUTPUT ON / OPEN'):'STANDBY',60,390,38,result?.fault?'#ff776b':'#80d9ab');
     }
     drawGenerator(displays.gen.ctx,state,{selected,entry,digit});
-    const c=displays.dmm.ctx;c.fillStyle=dmmBacklight?'#dcf2b7':'#a7b99a';c.fillRect(0,0,1024,512);let d=dmmHold?heldDmm:result?.dmm;let active=state.dmmMode!=='OFF';let factor=state.dmmMode==='mV'?1000:1;text(c,active?(d==null?'----':typeof d==='string'?d:((d-relative)*factor).toFixed(state.dmmMode==='OHM'?1:3)):'',65,320,150,'#23372b');text(c,active?(state.dmmMode==='DIODE'?'DIODE':state.dmmMode==='OHM'?'Ω':'DC '+state.dmmMode):'OFF',700,110,52,'#23372b');if(dmmHold)text(c,'HOLD',65,95,45,'#23372b');if(relativeOn)text(c,'REL',270,95,45,'#23372b');
+    const c=displays.dmm.ctx;
+    c.fillStyle=dmmBacklight?'#dcf2b7':'#a7b99a';c.fillRect(0,0,1024,512);
+    const pos=DMM_DIAL[state.dmmIndex]??DMM_DIAL[DMM_DEFAULT];
+    const raw=dmmHold?heldDmm:result?.dmm;
+    const active=state.dmmMode!=='OFF';
+    let shown='';
+    if(active){
+      if(raw==null||(typeof raw==='number'&&!Number.isFinite(raw)))shown='----';
+      else if(typeof raw==='string')shown=raw;
+      else if(pos.mode==='V'){
+        const value=(raw-relative)*(pos.range===.2?1000:1);
+        shown=Math.abs(raw-relative)>pos.range*1.02?'OL':value.toFixed(pos.digits??3);
+      }else if(pos.mode==='OHM'){
+        const value=Math.abs(raw-relative);
+        shown=value>pos.range*1.02?'OL':(value*(pos.scale??1)).toFixed(pos.digits??2);
+      }else if(pos.mode==='DIODE'){
+        const value=raw-relative;
+        shown=value>3||value<-.1?'OL':value.toFixed(3);
+      }else shown='----';
+    }
+    text(c,shown,65,320,150,'#23372b');
+    text(c,active?(pos.mode==='V'?'DC '+pos.label:pos.mode==='OHM'?'Ω '+pos.label:pos.label):'OFF',700,110,52,'#23372b');
+    if(dmmHold)text(c,'HOLD',65,95,45,'#23372b');
+    if(relativeOn)text(c,'REL',270,95,45,'#23372b');
     drawScope(displays.scope.ctx,state,state.scopeRunning?result?.scope:heldScope,course,result?.fault);
     for(const d of Object.values(displays))d.texture.needsUpdate=true;
   }

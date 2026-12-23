@@ -46,15 +46,21 @@ export function timelineIndex(step){
   return index.get(name+':'+(name==='output'?0:row));
 }
 
-export function createTimeline(card,focus,entries=steps,{onBrowse=()=>{},onJump=()=>{},onCurrent=()=>{}}={}){
+export const timelineEntries=steps;
+
+export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent=()=>{}}={}){
   const scroller=card.querySelector('.guide-timeline');
   const back=card.querySelector('[data-current]');
   const preview=card.querySelector('.guide-preview');
-  const previewTitle=preview.querySelector('strong'),previewText=preview.querySelector('p');
-  const locate=preview.querySelector('button');
-  const jump=preview.querySelector('[data-jump]');
+  if(preview)preview.hidden=true;
   const previous=card.querySelector('[data-step-back]');
   const next=card.querySelector('[data-step-forward]');
+  function center(i,instant=false){
+    if(!rows[i])return;
+    const viewport=scroller.getBoundingClientRect(),row=rows[i].item.getBoundingClientRect();
+    scroller.scrollTo({top:scroller.scrollTop+row.top-viewport.top+(row.height-viewport.height)/2,
+      behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
   const rows=entries.map(([,title],i)=>{
     const item=document.createElement('li');
     const button=document.createElement('button');button.type='button';
@@ -62,61 +68,31 @@ export function createTimeline(card,focus,entries=steps,{onBrowse=()=>{},onJump=
     const label=document.createElement('span');label.className='guide-step-name';label.textContent=title;
     const state=document.createElement('small');state.className='guide-step-state';
     button.append(number,label,state);item.append(button);scroller.append(item);
-    button.onclick=()=>{select(i);onBrowse(i,entries[i]);};
+    button.onclick=()=>onJump(i,entries[i]);
     return {item,button,state};
   });
-  let cursor=-1,selected=null,viewing=null,wasDone=false,wasLocked=false;
-  function center(i,instant=false){
-    if(!rows[i])return;
-    const viewport=scroller.getBoundingClientRect(),row=rows[i].item.getBoundingClientRect();
-    scroller.scrollTo({top:scroller.scrollTop+row.top-viewport.top+(row.height-viewport.height)/2,
-      behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  }
-  function select(i){
-    if(selected!==null)rows[selected].button.removeAttribute('data-selected');
-    selected=i===cursor?null:i;
-    preview.hidden=selected===null;
-    if(selected!==null){
-      rows[i].button.dataset.selected='true';
-      const [,title,body,station]=entries[i];
-      previewTitle.textContent=title;previewText.textContent=body;
-      locate.hidden=station==='task';
-      locate.onclick=()=>focus(station);
-      jump.onclick=()=>onJump(i,entries[i]);
-    }
-    center(i);
-  }
-  function moveSelection(direction){
-    const from=selected??cursor;
-    const destination=Math.max(0,Math.min(rows.length-1,from+direction));
-    if(destination!==from){select(destination);onBrowse(destination,entries[destination]);}
-  }
-  back.onclick=()=>{onCurrent();select(cursor);};
-  previous.onclick=()=>moveSelection(-1);
-  next.onclick=()=>moveSelection(1);
-  return (step,courseIndex,viewIndex=null,{locked=false,jumpLabel=''}={})=>{
+  let cursor=-1,wasDone=false,wasLocked=false;
+  back.onclick=()=>{onCurrent();if(cursor>=0)center(cursor);};
+  previous.onclick=()=>{if(cursor>0)onJump(cursor-1,entries[cursor-1]);};
+  next.onclick=()=>{if(cursor>=0&&cursor<rows.length-1)onJump(cursor+1,entries[cursor+1]);};
+  return (step,courseIndex,{locked=false}={})=>{
     const activeIndex=courseIndex??timelineIndex(step);
     const done=step.id==='done';
-    jump.hidden=!jumpLabel;
-    jump.textContent=jumpLabel;
-    previous.disabled=locked||(viewIndex??activeIndex)<=0;
-    next.disabled=locked||(viewIndex??activeIndex)>=rows.length-1;
+    previous.disabled=locked||activeIndex<=0;
+    next.disabled=locked||activeIndex>=rows.length-1;
     back.disabled=locked;
-    if(!rows[activeIndex]||(cursor===activeIndex&&done===wasDone&&viewIndex===viewing&&locked===wasLocked))return;
+    if(!rows[activeIndex]||(cursor===activeIndex&&done===wasDone&&locked===wasLocked))return;
     const first=cursor<0;
-    const changedView=viewIndex!==viewing;
-    cursor=activeIndex;wasDone=done;viewing=viewIndex;wasLocked=locked;
+    cursor=activeIndex;wasDone=done;wasLocked=locked;
     rows.forEach(({item,button,state},i)=>{
-      item.dataset.state=i<cursor||done?'done':i===cursor?'now':'todo';
-      state.textContent=i<cursor||done?'已完成':i===cursor?'当前':'待完成';
+      const stateName=i<cursor||done?'done':i===cursor?'now':'todo';
+      item.dataset.state=stateName;
+      state.textContent=stateName==='done'?'已完成':stateName==='now'?'当前':'待完成';
       button.disabled=locked;
       if(i===cursor)button.setAttribute('aria-current','step');
       else button.removeAttribute('aria-current');
     });
-    if(viewIndex!==null){if(changedView)select(viewIndex);return;}
-    if(changedView){select(cursor);return;}
-    if(selected===null)requestAnimationFrame(()=>center(cursor,first));
-    else if(selected===cursor)select(cursor);
+    requestAnimationFrame(()=>center(cursor,first));
   };
 }
 
@@ -126,7 +102,7 @@ export function createTimelineTools(card,{onAuto,onRecord,onDemoToggle,onDemoSto
   tools.setAttribute('aria-label','操作辅助与实验演示');
   tools.innerHTML=`
     <div class="guide-helper-actions" hidden>
-      <button type="button" data-help-auto hidden>自动完成本步</button>
+      <button type="button" data-help-auto hidden>帮我做这一步</button>
       <button type="button" data-help-record hidden>记录到报告</button>
     </div>
     <div class="guide-demo-actions" aria-label="演示控制">

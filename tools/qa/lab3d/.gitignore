@@ -1,0 +1,10 @@
+profile-*/
+reports/
+shots/
+node_modules/
+*.log
+*.err
+*.png
+*.txt
+tmp*.json
+tmp*.cjs

@@ -149,6 +149,18 @@ function registerVisual(root,castsShadow){
     stationMeshes.set(station,meshes);
   });
 }
+function shiftForGuidePanel(fov){
+  const inset=guide?.cardInset??0;
+  const fraction=Math.min(.44,inset/innerWidth);
+  if(fraction<=.01)return;
+  const distance=goalPos.distanceTo(goalTarget);
+  if(distance<.01)return;
+  const half=Math.tan(THREE.MathUtils.degToRad(fov/2))*camera.aspect*distance;
+  const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);right.z=0;
+  if(right.lengthSq()<.0001)right.set(1,0,0);right.normalize();
+  const shift=half*fraction;
+  goalPos.addScaledVector(right,shift);goalTarget.addScaledVector(right,shift);
+}
 function focusStation(station){
   if(!model||!names[station])return;
   if(focused==='research')research?.close();
@@ -165,9 +177,10 @@ function focusStation(station){
     else goalTarget.fromArray(worldPoint(station,face.center));
     const distance=Math.max(face.width/(2*horizontal),face.height/(2*vertical))*(station==='millivolt'?1.47:1.33);
     if(station==='dmm'){
-      // A slight offset along the meter's long axis keeps its display upright.
+      // The handheld meter lies face-up, so look down at its panel from the front.
       const yaw=stationAngle('dmm');
-      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance*.04,-Math.cos(yaw)*distance,distance*.08));
+      const faceDistance=Math.max(face.width/(2*horizontal),face.height*.86/(2*vertical))*1.28;
+      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*faceDistance*.02,-faceDistance*.58,faceDistance*.84));
     } else {
       const yaw=face.heading??stationAngle(station);
       goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance,-Math.cos(yaw)*distance,face.rise));
@@ -193,6 +206,7 @@ function focusStation(station){
     goalPos.copy(goalTarget).add(front ? new THREE.Vector3(0,-distance,station==='chalk'?0:8)
       : new THREE.Vector3(0,-distance*.42,distance));
   }
+  shiftForGuidePanel(goalFov);
   beginCloseView();
   show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
 }
@@ -204,6 +218,7 @@ function focusReport(){
  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
  const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
  goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
+ shiftForGuidePanel(goalFov);
  beginCloseView();
  show('点击打开记录表 · J 直接打开 · Esc 总览',4500);
 }
@@ -260,7 +275,10 @@ function hitScene(){
  const trackPatch=hardware?.patchHeld||focused==='board';
  if(trackPatch)patchLimit=limit;
  const patch=trackPatch&&!leads?.held?hardware?.pickPatch?.(raycaster.ray,limit):null;
- if(patch&&(hardware.patchHeld||patch.distance<=Math.min(leadHit?.distance??Infinity,dh?.distance??Infinity,paper?.distance??Infinity,rh?.distance??Infinity)))
+ // A probe plugged into a jack hides the hole from the lead picker. Aiming dead-centre on the
+ // hole still starts a jumper there so it can be stacked with the probe (e.g. 05 common mode).
+ const stacked=patch?.action==='start'&&raycaster.ray.distanceToPoint(patch.port.pos)<.17;
+ if(patch&&(hardware.patchHeld||stacked||patch.distance<=Math.min(leadHit?.distance??Infinity,dh?.distance??Infinity,paper?.distance??Infinity,rh?.distance??Infinity)))
    return {type:'patch',target:patch,sceneHit};
  const physical=sceneHit&&devices?.hit(sceneHit.object);if(physical&&(!leadHit||sceneHit.distance<leadHit.distance))return {type:'device',target:physical,sceneHit,sceneStation:stationOf(sceneHit.object)};
  const lead=leadHit&&leadHit.distance<=limit?leadHit:null,device=dh&&dh.distance<=limit?{target:devices.hit(dh.object),distance:dh.distance}:null;
@@ -317,7 +335,7 @@ canvas.addEventListener('pointerdown',event=>{
  down={x:event.clientX,y:event.clientY,button:event.button,hit,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
  pendingHover=null;
  lastX=event.clientX;lastY=event.clientY;moving=false;
- canvas.setPointerCapture(event.pointerId);
+ try{canvas.setPointerCapture(event.pointerId);}catch{}
  if(down.device){devices.press(down.device);redraw();}
 });
 canvas.addEventListener('pointermove',event=>{
@@ -641,7 +659,7 @@ function prepareGuide(handout){
     for(const mesh of meshes)if(isVisible(mesh))bounds.expandByObject(mesh);
     return bounds.getCenter(new THREE.Vector3());
   };
-  const assist=course.id!=='01'&&hardware.setPatch?{
+  const assist=hardware.setPatch?{
     snapshot:()=>({state:structuredClone(state),caseState:hardware.snapshotCase(),device:devices.snapshotGuide(),focused}),
     restore(saved,restoreView=false){
       clearPointer();keys.clear();
@@ -679,7 +697,9 @@ function prepareGuide(handout){
     lesson:course.id==='01'?undefined:createCourseGuide(course),
     read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
-      portLabel:id=>ports.get(id)?.label??id}),
+      portLabel:id=>ports.get(id)?.label??id,
+      leadName:id=>leads.info[id]?.name??'表笔',
+      controlLabel:id=>{const control=devices.controls.get(id);const label=control?.label;return typeof label==='function'?label():label??id;}}),
     anchor:ref=>{
       switch(ref.type){
         case 'port':return ref.patch?hardware.patchAnchor?.(ref.id)??ports.get(ref.id)?.pos:ports.get(ref.id)?.pos;
@@ -790,4 +810,4 @@ window.BenchGame={adapter,
   get renderInfo(){return renderer.info.render},get gpuMemory(){return {...renderer.info.memory}},
   get focused(){return focused},get settled(){return !travel&&Math.abs(camera.fov-goalFov)<.02},
   refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,
-  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide}};
+  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware}};

@@ -356,6 +356,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     terminal,pickPatch,describePatch,patch,movePatch,cancelPatch,measure,equivalent,setPatch,setPower,
     stepPatch:dt=>cables.update(dt),
     patchAnchor(id){const port=byId.get(id);return port?atSocket(port):null;},
+    portPos(id){const port=byId.get(id);return port?atSocket(port):null;},
+    get jumpPlugs(){return [...jumps.values()].map(w=>{board.updateWorldMatrix(true,true);return {a:w.a,b:w.b,key:signature(w.a,w.b),aWorld:w.aPlug.group.getWorldPosition(new THREE.Vector3()).toArray(),bWorld:w.bPlug.group.getWorldPosition(new THREE.Vector3()).toArray()};});},
     get patchHeld(){return !!pending;},
     get patchMoving(){return !!pending?.moving;},
     hasPatch:(a,b)=>jumps.has(signature(terminal(a),terminal(b))),

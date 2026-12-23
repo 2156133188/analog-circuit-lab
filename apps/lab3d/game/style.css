@@ -61,7 +61,7 @@ canvas { display:block; width:100%; height:100%; outline:none; }
 .guide-link{position:absolute;inset:0;overflow:visible}
 .guide-link path{fill:#fff7de;stroke:#282d45;stroke-width:3;stroke-linejoin:round}
 .guide-link path+path{fill:#fff7de;stroke:#fff7de;stroke-width:1}
-.guide-bubble{position:absolute;top:0;left:0;transform:translate(var(--bubble-x),var(--bubble-y));width:max-content;max-width:min(242px,60vw);min-height:46px;box-sizing:border-box;border:2px solid #282d45;background:#fff7de;border-radius:19px 15px 17px 14px;box-shadow:2px 4px 0 #22213bb5;display:flex;align-items:center;gap:5px;padding:3px 12px 3px 3px}
+.guide-bubble{position:absolute;top:0;left:0;transform:translate(var(--bubble-x),var(--bubble-y));width:max-content;max-width:min(242px,60vw);min-height:46px;box-sizing:border-box;border:2px solid #282d45;background:#fff7de;border-radius:19px 15px 17px 14px;box-shadow:2px 4px 0 #22213bb5;display:flex;align-items:center;gap:5px;padding:3px 12px 3px 3px;pointer-events:none}
 .guide-bubble p{margin:0;padding:5px 0;line-height:1.4;overflow-wrap:anywhere}
 .guide-avatar{height:47px;width:47px;flex:0 0 47px;align-self:center}
 .guide-avatar svg{height:100%;width:100%;display:block}
@@ -231,3 +231,25 @@ canvas { display:block; width:100%; height:100%; outline:none; }
 
 .guide-status-mark{display:grid;place-items:center;height:100%;font:bold 2em system-ui;color:#4f4776}
 .guide-status-mark[hidden]{display:none}
+
+/* guide panel collapse toggle */
+.guide-kicker{align-items:center}
+.guide-collapse{pointer-events:auto;margin:-4px -4px -4px 0;width:22px;height:22px;border-radius:6px;border:1px solid #8094b894;background:#243350;color:#e6efff;font:bold 14px/1 system-ui;cursor:pointer;padding:0}
+.guide-collapse:hover,.guide-collapse:focus-visible{background:#38527a;outline:2px solid #d7e5ff}
+.guide-card.collapsed{width:clamp(190px,16vw,260px)}
+.guide-card.collapsed .guide-progress,.guide-card.collapsed .guide-timeline-frame,.guide-card.collapsed .guide-timeline-controls,.guide-card.collapsed .guide-preview,.guide-card.collapsed .guide-browse-note,.guide-card.collapsed .guide-timeline-tools,.guide-card.collapsed .guide-scratch{display:none}
+/* offscreen edge cues for probes, sockets and controls outside the current view */
+.guide-cues{position:absolute;inset:0;pointer-events:none;z-index:2}
+.guide-cue{position:absolute;display:flex;align-items:center;gap:6px;transform:translate(-50%,-50%);padding:5px 10px 5px 8px;border-radius:999px;border:1px solid #ffdf87;background:#152036ee;color:#fff4d0;font:bold 12px/1.2 "Microsoft YaHei",sans-serif;cursor:pointer;pointer-events:auto;white-space:nowrap;box-shadow:0 4px 14px #050b18b0,0 0 0 2px #0b142580}
+.guide-cue:hover,.guide-cue:focus-visible{background:#20365a;outline:2px solid #ffe9a8;outline-offset:1px}
+.guide-cue i{display:inline-block;width:14px;height:14px;flex:0 0 14px;position:relative}
+.guide-cue i::before{content:'';position:absolute;left:0;top:50%;width:12px;height:3px;border-radius:2px;background:#ffd875;transform:translateY(-50%)}
+.guide-cue i::after{content:'';position:absolute;right:-1px;top:50%;border:5px solid transparent;border-left-color:#ffd875;transform:translateY(-50%)}
+/* scratch pad: keeps raw device readings visible for lab 01 */
+.guide-scratch{margin-top:9px;padding:7px 9px;border-radius:9px;background:#0f1729b8;border:1px dashed #7d93b488}
+.guide-scratch[hidden]{display:none}
+.guide-scratch-title{font-size:11px;color:#ffe6a6;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px;margin-bottom:4px}
+.guide-scratch-title small{font-weight:500;color:#9db0c9}
+.guide-scratch ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.guide-scratch li{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:500;color:#d8e3f3}
+.guide-scratch li b{color:#fff3c4;font-variant-numeric:tabular-nums}

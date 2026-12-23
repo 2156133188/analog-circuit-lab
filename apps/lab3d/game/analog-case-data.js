@@ -128,6 +128,8 @@ export function analogCaseData(course,geometry,kit){
   }
   if(course==='02'){
     bind(terminal('RS.S'),'in');
+    // 输出插孔 Uo 正上方的测试环与 Uo 同节点：探针钩在测试环上应同样读得到输出。
+    bind(probe(329,132),port(terminal('KIT.Uo')).net);
     bind(terminal('RC.P'),'vcc');
     bind(terminal('RC.C'),'c');
     kit.components=kit.components.filter(part=>!['RC2','RL'].includes(part.ref));

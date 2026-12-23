@@ -148,7 +148,8 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
     return true;
   }
   return {
-    get active(){return phase!=='parked';},get installed(){return installed;},
+    get active(){return phase!=='parked';},get installed(){return installed;},get phase(){return phase;},
+    positions:{home:home.clone(),seat:seat.clone(),pocket:pocket.clone()},
     setInstalled(value){
       installed=!!value;animation=null;holder.position.copy(home);
       change('parked');
