@@ -125,19 +125,11 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     idx=0;
     for(const p of points){lastCoords[idx]=p.x;lastCoords[idx+1]=p.y;lastCoords[idx+2]=p.z;idx+=3;}
     const samples=w.samples;
-    let lengths=w.shapeLengths;
-    if(!lengths||lengths.length!==points.length)lengths=w.shapeLengths=new Float32Array(points.length);
-    lengths[0]=0;
-    for(let i=1;i<points.length;i++)lengths[i]=lengths[i-1]+points[i].distanceTo(points[i-1]);
-    const total=lengths[points.length-1]||1;
-    let seg=0;
+    if(!w.curve)w.curve=new THREE.CatmullRomCurve3(points,false,'centripetal');
+    else w.curve.points=points;
+    w.curve.updateArcLengths();
     for(let i=0;i<=TUBE_SEGMENTS;i++){
-      const target=total*i/TUBE_SEGMENTS;
-      while(seg<points.length-2&&lengths[seg+1]<target)seg++;
-      const a=points[seg],b=points[seg+1];
-      const span=lengths[seg+1]-lengths[seg]||1;
-      const t=Math.max(0,Math.min(1,(target-lengths[seg])/span));
-      samples[i].lerpVectors(a,b,t);
+      w.curve.getPointAt(i/TUBE_SEGMENTS,samples[i]);
     }
     const tangents=w.tangents;
     for(let i=0;i<=TUBE_SEGMENTS;i++){
@@ -158,8 +150,8 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     if(tz<=min){min=tz;nz=1;}
     _frameAxis.set(nx,ny,nz);
     _frameVec.crossVectors(t0,_frameAxis).normalize();
-    frameNormals[0].crossVectors(t0,_frameVec);
-    binormals[0].crossVectors(t0,frameNormals[0]);
+    frameNormals[0].crossVectors(t0,_frameVec).normalize();
+    binormals[0].crossVectors(t0,frameNormals[0]).normalize();
     for(let i=1;i<=TUBE_SEGMENTS;i++){
       frameNormals[i].copy(frameNormals[i-1]);
       binormals[i].copy(binormals[i-1]);
