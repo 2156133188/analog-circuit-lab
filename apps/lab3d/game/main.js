@@ -16,6 +16,7 @@ import { instrumentFace,loadInstruments } from './instruments.js';
 import {createCourseGuide} from './guide-course.js';
 import {createGuide} from './guide.js';
 import {createViewTravel} from './bench-camera.js';
+import {createDemoCursor} from './demo-cursor.js';
 
 const host=document.getElementById('view'), hint=document.getElementById('hint'), error=document.getElementById('error');
 const feedback=createFeedback();
@@ -52,6 +53,7 @@ const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,240
 const homePos=new THREE.Vector3(1,-98,57.5),homeTarget=new THREE.Vector3(-2.5,-2,6);camera.position.copy(homePos);camera.lookAt(homeTarget);
 const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
 let focused=null,goalFov=camera.fov,travel=null;
+const demoCursor=createDemoCursor({camera,canvas});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function placeCamera(){
   camera.updateProjectionMatrix();
@@ -218,6 +220,23 @@ function focusStation(station){
   shiftForGuidePanel(goalFov);
   beginCloseView();
   show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
+}
+// 自动演示 / 帮我做这一步：接线时镜头框住电路箱与该线的两个端点（含停在桌上的表笔/探头），
+// 既能看清孔位，也不会把万用表或探头甩出画面。
+function focusWiring(points){
+  if(!hardware?.focusBounds){focusStation('board');return;}
+  const box=new THREE.Box3().copy(hardware.focusBounds);
+  for(const p of points??[])if(p)box.expandByPoint(p);
+  const center=box.getCenter(new THREE.Vector3());
+  const size=box.getSize(new THREE.Vector3());
+  focused='board';goalFov=baseFov();
+  goalTarget.copy(center);
+  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2)),horizontal=vertical*camera.aspect;
+  const distance=Math.max(size.x/(2*horizontal),size.y/(2*vertical))*1.38;
+  goalPos.copy(center).add(new THREE.Vector3(0,-distance*.42,distance));
+  shiftForGuidePanel(goalFov);
+  beginCloseView();
+  show('演示接线 · Esc 可停止演示',2600);
 }
 function focusReport(){
  if(!report)return;
@@ -585,6 +604,7 @@ async function prepareRoom(){
 export function pause(){
   playing=false;
   guide?.stopDemo?.();
+  demoCursor.hide();
   guide?.setActive(false);
   clearPointer();
   leads?.cancel();
@@ -730,8 +750,11 @@ function prepareGuide(handout){
     get busy(){return leads.connecting;},
     get ready(){return hardware.solverReady!==false;},
     get casePower(){return hardware.powered;},
+    get focused(){return focused;},
+    get settled(){return !travel&&Math.abs(camera.fov-goalFov)<.02;},
+    leadPort:id=>state.leads?.[id]??null,
+    wiring:points=>focusWiring(points),
     apply(command,ref){
-      if(ref?.station&&['board','dmm','psu','gen','scope','millivolt'].includes(ref.station)&&focused!==ref.station)focusStation(ref.station);
       switch(command.type){
         case 'lead':return leads.setConnection(command.id,command.port);
         case 'patch':return hardware.setPatch(command.a,command.b,command.connected);
@@ -745,7 +768,7 @@ function prepareGuide(handout){
     }
   }:null;
   const assistant=createGuide({
-    camera,canvas,report,task:()=>openTask(),assist,
+    camera,canvas,report,task:()=>openTask(),assist,cursor:demoCursor,
     lesson:course.id==='01'?undefined:createCourseGuide(course),
     read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
@@ -834,6 +857,7 @@ function animate(){
  const dt=Math.min(clock.getDelta(),.067);
  if(!playing||gl.isContextLost())return;
  const movingView=updateCamera(dt);
+ demoCursor.tick(performance.now());
  if(hardware?.tick?.(dt))redraw();
  const patchMoving=hardware?.stepPatch?.(dt)??false;
  if(movingView&&!down)pendingHover={clientX:mouseX,clientY:mouseY};
@@ -871,4 +895,4 @@ window.BenchGame={adapter,
   get renderInfo(){return renderer.info.render},get gpuMemory(){return {...renderer.info.memory}},
   get focused(){return focused},get settled(){return !travel&&Math.abs(camera.fov-goalFov)<.02},
   refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,viewSettings,
-  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware}};
+  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware},demoCursor};

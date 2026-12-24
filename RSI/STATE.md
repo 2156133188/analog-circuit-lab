@@ -135,3 +135,13 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 验证（缓存 `rsi-view-19`，runtime 925.9kb）：lab02 首屏截图 `rsi12-docs-reverted-lab02.png` 报告/讲义回旧桌面平放位置；`report.surface.position (-65,-16,.48)`、`rotation.z .05`、`normal (0,0,1)`；默认视角 `cam (1,-98,57.5)`、灵敏度 `{orbit:1,zoom:1}`、帮我做这一步按钮常显；lab01 连点驱动 91 次点击仍 **100/100、26/26**（setCell 路径正常）；`npm run build` 成功。main 仍 `03cbbf6` 未动未推。
 
 
+
+## 本轮已完成（2026-12-24 14:08）
+- 自动演示 / 「帮我做这一步」演示升级（用户当面确认并说「开工」）：新增 `game/demo-cursor.js` + `style.css` 光标演出层（屏幕光标箭头、按下缩放与点击水波纹、目标孔位双光圈（起点青色/终点琥珀色）、SVG 随光标拖出的引线、落点闪光）；只在自动演示和「帮我做这一步」运行时显示，手动模式与会话结束即隐藏（`pause`/`end`/`auto` 结束均 `hideCursor`）。
+- 镜头随动作切换（通病全实验统一）：`main.js` 新增 `focusWiring(points)`，接线（表笔/探头/跳线）时把电路箱与该线两个端点（含停在桌上的万用表探针/探头）一起框进画面；`guide-assist.js` 的 `performStep` 不再把镜头锁死在万用表：`lead/patch` → 接线视角，`setting/casePower/chip/adjust/device` → 对应仪器（gen/scope/dmm/board），`capture` → 读数仪表（dmm/scope），`report` → 记录表（record），`task` → 保持当前/总览并点讲义；去掉 `assist.apply` 内部强制 `focusStation`（避免执行瞬间把镜头拉回万用表）。
+- 动作演出：接线/跳线 = 光标移到起点→光圈→点击→拖出引线→移到目标孔→光圈→点击→接通（拆线/拔表笔点端点）；旋钮/档位/开关/芯片 = 移到控件→光圈→点击；读数 = 移到仪表屏幕→光圈→停顿读表→点击记录；记录表 = 落到纸面再填写；连续调节（DC 旋钮/AUTO SET）光标停在控件上逐次点按。
+- 节奏：自动演示慢速（接线单步约 2.5–3.5s、读数停顿约 0.7s），「帮我做这一步」更快（约 0.8–1.5s/步）但保留光标可见；可暂停（隐藏光标）/继续/退出还原工作台；点一次只完成当前一步，执行中连点排队继续下一步；修复 `openReport` 步骤在助手模式下未调用 `completeReport` 导致 02/05/08 停在“填写实验记录表”的问题；`settled` getter 误当函数调用已修。
+- 约束回检：不恢复独立 Skydive 教学层；不硬门禁；跳步不代填报告；姓名学号仍不代写；报告/讲义保持用户 13:45 回退后的桌面平放（未改）；万用表/示波器等交互未回退。
+- 验证（`rsi-view-24`，runtime 936kb，`npm run build` exit 0）：`帮我做这一步` 连点驱动 5 实验全部 **100/100、0 项复核**（01 100/100·26/26；02 100/100；05 100/100；08 100/100；09 100/100），全程带光标/镜头演出；自动演示 lab02 85s 监视确认镜头 `board(接线) → dmm(读表) → board → dmm → board(拔表笔) → gen(设 Vpp) → scope(读数) → gen → scope` 平滑切换、可暂停/继续/退出并恢复总览（`rsi14-mon-02-*.png`、`rsi14-demo-02-*.png`）；lab01 自动演示 75s 监视确认 `board → gen → scope → record(记录) → gen → scope → record`，退出恢复首页（`rsi14-mon-02-stopped.png`、`rsi14-quick-05-paused/resumed.png`）；单次点击「帮我做这一步」只推进当前一步（05：打开讲义后停在接通 +12V）、暂停隐藏光标、继续接着演示、退出回总览。
+- QA 脚本：`tools/qa/lab3d/tmp-drive.mjs`（helper/demo 驱动）、`tmp-monitor.mjs`（自动演示镜头/光标监视截图）、`tmp-quick.mjs`（单击/暂停/继续/退出）。`npm run check:analog`、`npm run check:kits` 均 exit 0。main 仍 `03cbbf6` 未动未推。
+- 风险/遗留：helper 连点驱动点击次数变多（演出耗时所致，实际步骤不变）；暂停后恢复会重新对准当前工位；汇总未见阻塞 bug。

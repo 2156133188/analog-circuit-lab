@@ -6,7 +6,7 @@ import {createGuideAssist} from './guide-assist.js';
 const storageKey='modian-guided-01-original-report-v1';
 const lab01Phases=['领任务','并联接线','测量并记录','器件测试','提交报告'];
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist}){
+export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor}){
   const phases=lesson?.phases??lab01Phases;
   const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
   const root=document.createElement('aside');
@@ -97,7 +97,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function exitBrowse(){browsedIndex=null;refresh();}
   if(assist){
-    helper=createGuideAssist({lesson,assist,report,refresh:()=>{refresh();layoutDirty=true;},
+    helper=createGuideAssist({lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
       focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
       getIndex:current=>orderOf(current),isBrowsing:()=>browsedIndex!==null,exitBrowse,
