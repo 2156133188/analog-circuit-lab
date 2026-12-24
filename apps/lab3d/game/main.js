@@ -546,6 +546,9 @@ canvas.addEventListener('pointerdown',event=>{
   if(down.device){devices.press(down.device);redraw();}
   requestFrame();
 });
+function isOrbiting(){
+  return !!(down&&moving&&!down.device&&!down.panelLock&&down.hit?.type!=='lead');
+}
 canvas.addEventListener('pointermove',event=>{
   if(!playing||!leads)return;
   const dx=event.clientX-lastX,dy=event.clientY-lastY;
@@ -555,7 +558,7 @@ canvas.addEventListener('pointermove',event=>{
     if(moving){
       if(down.device){if(down.device.kind==='dial'){devices.drag(down.device,dx,dy);redraw();}return;}
       if(down.panelLock)return;
-      if(down.hit?.type!=='lead'){rotate(dx,dy);setRay(event);if(hardware?.patchHeld)pendingHover=event;return;}
+      if(down.hit?.type!=='lead'){rotate(dx,dy);showTip('');return;}
     }
   }
   pendingHover=event;
@@ -563,11 +566,11 @@ canvas.addEventListener('pointermove',event=>{
 });
 canvas.addEventListener('pointerup',event=>{
  if(!down)return;
- const pressed=down;
- down=null;redraw();setRay(event);
+ const pressed=down, wasMoving=moving;
+ down=null;moving=false;redraw();setRay(event);
  if(pressed.button!==event.button)return;
- if(pressed.device && moving){if(pressed.device.kind==='dial')devices.release(pressed.device);else devices.cancel();return;}
- if(moving)return;
+ if(pressed.device && wasMoving){if(pressed.device.kind==='dial')devices.release(pressed.device);else devices.cancel();return;}
+ if(wasMoving){pendingHover=event;requestFrame();return;}
  if(pressed.panelLock)return;
  if(hardware?.patchHeld||pressed.hit?.type==='patch'){
    const hit=hitScene();
@@ -1109,13 +1112,14 @@ function frame(now){
   const patchMoving=hardware?.stepPatch?.(dt)??false;
   if(movingView&&!down)pendingHover={clientX:mouseX,clientY:mouseY};
   if(!travel)updateHover();
-  if(hardware?.patchHeld&&patchLimit>0){
+  const orbiting=isOrbiting();
+  if(!orbiting&&hardware?.patchHeld&&patchLimit>0){
     raycaster.setFromCamera(pointer,camera);
     hardware.movePatch(raycaster.ray,dt,patchLimit);
   }
   const tool=hardware?.chipHolder;
   let toolMoved=false;
-  if(tool?.active){
+  if(!orbiting&&tool?.active){
     raycaster.setFromCamera(pointer,camera);
     toolMoved=tool.update(dt,raycaster.ray);
     if(toolMoved)frameDirty=true;
@@ -1129,8 +1133,8 @@ function frame(now){
     requestFrame();
     return;
   }
-  raycaster.setFromCamera(pointer,camera);
-  if(movingLead||heldLead)leads.update(dt,raycaster);
+  if(!orbiting)raycaster.setFromCamera(pointer,camera);
+  if(movingLead||heldLead)leads.update(dt,orbiting?null:raycaster);
   const movingLeadAfter=leads?.moving??false;
   devices?.flush?.();
   const guideActive=guide?.frame?.(now,true)??false;
