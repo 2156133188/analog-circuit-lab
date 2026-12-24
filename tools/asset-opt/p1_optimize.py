@@ -21,38 +21,59 @@ ASSETS = ROOT / 'apps' / 'lab3d' / 'game' / 'assets'
 BLENDER_DEFAULT = r'E:\SteamLibrary\steamapps\common\Blender\blender.exe'
 OPT_SCRIPT = Path(__file__).resolve().parent / 'optimize_glb.py'
 
-# Conservative (protagonist) simplifications:
+# Conservative (protagonist) simplifications.
+# Material-aware: all 3D text / silk-screen / scales / faces are 100% protected (0 decimation),
+# every decimated hard-surface mesh gets a 30-degree EdgeSplit normal rebuild + lossless meshopt.
+TRAINER_PROTECT_MATERIALS = [
+    '丝印 / 暖白', '面板 / 海蓝搪漆',
+    # small colour-marking / icon / component materials are left untouched as well (tiny cost, zero risk)
+    '棕', '红', 'LED / red', 'LED / green', 'LED / yellow',
+    'Aluminium • polished bevels', '瓷片电容', '黄铜', 'Aluminium • extruded frame',
+    'ABS • graphite sidewalls', 'Nickel • satin contact rims', 'Phenolic • molded black',
+    '极性带', 'Carbon • connector bores', '紫', '磷铜',
+]
+GDS_PROTECT_MATERIALS = ['print', 'blueink', 'plaque', 'face', 'white', 'lcd', 'stripe', 'ivory']
+AFG_PROTECT_MATERIALS = ['print', 'blueink', 'plaque', 'face', 'white', 'ivory', 'stripe']
+
 HERO_SPECS = [
     {
         'name': 'trainer',
         'src': ASSETS / 'analog-v2' / 'trainer.glb',
         'ops': {'Analog_V2': {'merge_distance': 0.00001, 'limited_dissolve_deg': 1.0,
-                              'decimate_ratio': 0.45, 'triangulate': True, 'restore_bbox': True}},
-        # Same meshopt format as the original export (local coords < 0.2 m => <0.01 mm filter error).
-        'export': {'meshopt': 'builtin_exp', 'lights': True, 'cameras': True, 'extras': True},
+                              'decimate_ratio': 0.30, 'triangulate': True,
+                              'protect_materials': TRAINER_PROTECT_MATERIALS,
+                              'edge_split_deg': 30.0, 'restore_bbox': True}},
+        'export': {'meshopt': 'lossless', 'lights': True, 'cameras': True, 'extras': True},
     },
     {
         'name': 'GDS-1102A-U',
         'src': ASSETS / 'instruments' / 'GDS-1102A-U.glb',
         'ops': {'Housing & fascia': {'merge_distance': 0.00001, 'limited_dissolve_deg': 1.0,
-                                     'decimate_ratio': 0.5, 'triangulate': True, 'restore_bbox': True}},
+                                     'decimate_ratio': 0.5, 'triangulate': True,
+                                     'protect_materials': GDS_PROTECT_MATERIALS,
+                                     'edge_split_deg': 30.0, 'restore_bbox': True}},
         'export': {'meshopt': 'lossless', 'lights': True, 'cameras': True, 'extras': True},
     },
     {
         'name': 'AFG-2005',
         'src': ASSETS / 'instruments' / 'AFG-2005.glb',
         'ops': {'Housing & fascia': {'merge_distance': 0.00001, 'limited_dissolve_deg': 1.0,
-                                     'decimate_ratio': 0.5, 'triangulate': True, 'restore_bbox': True}},
+                                     'decimate_ratio': 0.5, 'triangulate': True,
+                                     'protect_materials': AFG_PROTECT_MATERIALS,
+                                     'edge_split_deg': 30.0, 'restore_bbox': True}},
         'export': {'meshopt': 'lossless', 'lights': True, 'cameras': True, 'extras': True},
     },
 ]
 
-# Far background dressing: cut 50-65% of triangles, protect tiny text/plaque meshes (<100 tris).
+# Far background dressing: cut 50-65% of triangles, protect tiny text/plaque meshes (<100 tris)
+# and all printed-text / fascia / display material slots. Decimated meshes get 30-degree EdgeSplit.
 CLASSROOM_OVERRIDES = {
     'ENV_Classroom': 0.35,     # lower ratio offsets the protected exterior-foliage / fragile prop exclusions below
-    'INS_AC_MILLIVOLT': 0.35,  # keep more of the analog meter needle/knob region
     'CHALK_05': 0.35,          # many small handwriting strokes kept; reduce larger strokes a bit more
     'DOC_Manual': 0.28,        # 3 page-curl leaf meshes keep morph targets untouched; other parts go deeper
+    'INS_SCOPE': 0.30,
+    'INS_GENERATOR': 0.30,
+    'INS_PSU': 0.35,
 }
 # Objects that decimate badly (non-manifold/degenerate or huge extents) and are kept untouched.
 CLASSROOM_EXCLUDE = {
@@ -60,9 +81,27 @@ CLASSROOM_EXCLUDE = {
     'DOC_Terminal': ['terminal.mouse.left.shell', 'terminal.mouse.right.shell', 'terminal.compute.rear'],
     'CHALK_02': ['板书 · 粉笔线.047', '板书 · 粉笔线.050'],
 }
+CLASSROOM_RECOVERY = {
+    'INS_SCOPE': {
+        'edge_split_deg': 30.0,
+        'protect_materials': ['Printed graphite', 'Instrument fascia | scope', 'Idle display graticule',
+                              'Display smoked polycarbonate', 'Keycaps • porcelain'],
+    },
+    'INS_GENERATOR': {
+        'edge_split_deg': 30.0,
+        'protect_materials': ['Printed graphite', 'Instrument fascia | gen',
+                              'Display smoked polycarbonate', 'Keycaps • porcelain'],
+    },
+    'INS_PSU': {
+        'edge_split_deg': 30.0,
+        'protect_materials': ['Printed graphite', 'Instrument fascia | psu', 'Silkscreen pastel',
+                              'Display smoked polycarbonate', 'Keycaps • porcelain'],
+    },
+}
+# INS_AC_MILLIVOLT is left at 0 decimation (lossless meshopt pack only) to keep all scale ink/needle safe.
 CLASSROOM_ASSETS = [
     'ENV_Classroom', 'INS_SCOPE', 'HOOKS_WALL', 'INS_GENERATOR', 'INS_PSU', 'RACK_PROBE',
-    'LAMP_CLAMP', 'INS_AC_MILLIVOLT', 'DOC_Terminal', 'DOC_Manual',
+    'LAMP_CLAMP', 'DOC_Terminal', 'DOC_Manual',
     'CHALK_01', 'CHALK_02', 'CHALK_05', 'CHALK_08', 'CHALK_09',
 ]
 
@@ -71,10 +110,12 @@ def build_specs():
     specs = list(HERO_SPECS)
     for name in CLASSROOM_ASSETS:
         ratio = CLASSROOM_OVERRIDES.get(name, 0.4)
+        default = {'decimate_ratio': ratio, 'restore_bbox': True}
+        default.update(CLASSROOM_RECOVERY.get(name, {}))
         specs.append({
             'name': name,
             'src': ASSETS / 'classroom' / (name + '.glb'),
-            'default': {'decimate_ratio': ratio, 'restore_bbox': True},
+            'default': default,
             'exclude': CLASSROOM_EXCLUDE.get(name, []),
             'min_tris': 100,
             'export': {'meshopt': 'lossless', 'lights': True, 'cameras': True, 'extras': True},

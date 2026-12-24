@@ -129,6 +129,8 @@ async function main() {
     await cdp.send('Network.enable');
     await cdp.send('Log.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    // Instant camera snap (no travel epsilon) => pixel-aligned before/after screenshots.
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 
     for (const lab of LABS) {
       consoleErrors.length = 0; pageErrors.length = 0; netErrors.length = 0;
@@ -175,11 +177,16 @@ async function main() {
           const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
           fs.writeFileSync(path.join(shotDir, name), Buffer.from(data, 'base64'));
         };
+        const shotNames = ['overview.png', 'trainer-closeup.png', 'scope-closeup.png', 'gen-closeup.png',
+          'multimeter-closeup.png', 'millivolt-closeup.png', 'psu-closeup.png'];
         await capture('overview.png', 'window.BenchGame.home(true)');
         await capture('trainer-closeup.png', "window.BenchGame.focus('board')");
-        await capture('multimeter-closeup.png', "window.BenchGame.focus('dmm')");
         await capture('scope-closeup.png', "window.BenchGame.focus('scope')");
-        report.labs[lab].shots = ['overview.png', 'trainer-closeup.png', 'multimeter-closeup.png', 'scope-closeup.png'].map(x => path.join(shotDir, x));
+        await capture('gen-closeup.png', "window.BenchGame.focus('gen')");
+        await capture('multimeter-closeup.png', "window.BenchGame.focus('dmm')");
+        await capture('millivolt-closeup.png', "window.BenchGame.focus('millivolt')");
+        await capture('psu-closeup.png', "window.BenchGame.focus('psu')");
+        report.labs[lab].shots = shotNames.map(x => path.join(shotDir, x));
         // restore home for next lab cleanliness
         await cdp.eval('window.BenchGame.home(true)');
       }

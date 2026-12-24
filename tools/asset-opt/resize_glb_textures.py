@@ -47,9 +47,15 @@ def write_glb(path, j, b):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     targets = None
+    explicit = {}
     for a in sys.argv[1:]:
         if a.startswith('--targets='):
             targets = set(a.split('=', 1)[1].split(','))
+        elif a.startswith('--size='):
+            # --size=panel_print:1846x4096 (repeatable)
+            name, dims = a.split('=', 1)[1].split(':', 1)
+            w, h = dims.lower().split('x')
+            explicit[name] = (int(w), int(h))
     glb = args[0]
     max_edge = int(args[1]) if len(args) > 1 else 2048
     j, b = read_glb(glb)
@@ -71,11 +77,15 @@ def main():
         raw = b[off:off + ln]
         img = Image.open(io.BytesIO(raw))
         w, h = img.size
-        if max(w, h) <= max_edge:
-            continue
-        scale = max_edge / max(w, h)
-        nw = max(1, int(round(w * scale)))
-        nh = max(1, int(round(h * scale)))
+        name = im.get('name') or str(i)
+        if name in explicit:
+            nw, nh = explicit[name]
+        else:
+            if max(w, h) <= max_edge:
+                continue
+            scale = max_edge / max(w, h)
+            nw = max(1, int(round(w * scale)))
+            nh = max(1, int(round(h * scale)))
         img = img.resize((nw, nh), Image.Resampling.LANCZOS)
         out = io.BytesIO()
         mime = im.get('mimeType', 'image/png')
@@ -88,7 +98,7 @@ def main():
             img.save(out, format='PNG', optimize=True, compress_level=9)
         new = out.getvalue()
         replacements[bv_i] = new
-        report.append(f'{im.get("name") or i}: {w}x{h} ({ln} B) -> {nw}x{nh} ({len(new)} B)')
+        report.append(f'{name}: {w}x{h} ({ln} B) -> {nw}x{nh} ({len(new)} B)')
 
     if not replacements:
         print(f'NO TEXTURES RESIZED in {glb}')
