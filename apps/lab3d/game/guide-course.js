@@ -58,7 +58,9 @@ const formatReading=value=>Number.isFinite(value)?String(Number(value.toPrecisio
 const acLeads=['genTip','genGnd','ch1Tip','ch1Gnd','ch2Tip','ch2Gnd'];
 const leadNames={genTip:'发生器信号线',genGnd:'发生器地线',ch1Tip:'CH1 探头',ch1Gnd:'CH1 地夹',
   ch2Tip:'CH2 探头',ch2Gnd:'CH2 地夹',psuPlus:'电源正端',psuMinus:'电源回路',dmmRed:'万用表红表笔',dmmBlack:'万用表黑表笔'};
-const leadStation=id=>id.startsWith('ch')?'scope':id.startsWith('gen')?'gen':id.startsWith('psu')?'psu':'dmm';
+// 发生器/示波器探头聚焦到面板时会落到画面外，停在桌前总览才看得见；
+// 万用表表笔默认停在表旁，聚焦万用表即可看到（被放到台面别处时由找位置回退到总览）。
+const leadStation=id=>id.startsWith('dmm')?'dmm':'home';
 const diagramNames={'KIT.C':'C（输出）','KIT.GND':'D（公共地）','KIT.A':'A','KIT.B':'B','KIT.VCC':'+UCC（+12 V）',
   'KIT.B1':'V₁ 基极 B₁','KIT.C1':'V₁ 集电极 C₁','KIT.E1':'V₁ 发射极 E₁',
   'KIT.B2':'V₂ 基极 B₂','KIT.C2':'V₂ 集电极 C₂','KIT.E2':'V₂ 发射极 E₂'};
@@ -95,7 +97,9 @@ function experiment09Steps(data={}){
     const name=leadNames[leadId];
     const where=leadStation(leadId);
     const current=leads[leadId]||null;
-    const anchor=target&&held===leadId?{type:'port',id:portId,station:'board'}:{type:'lead',id:leadId,station:where};
+    // 已接在箱上的表笔/探头要点在箱面拔起或换位，不能把镜头带到仪器面板上。
+    const anchor=target&&held===leadId?{type:'port',id:portId,station:'board'}:
+      current?{type:'lead',id:leadId,station:'board'}:{type:'lead',id:leadId,station:where};
     const title=target?name+'接 '+label:'拔下'+name;
     const text=target?'把'+name+'接到箱面振荡器区的 '+label+'。'+context:'从蓝箱断开'+name+'。'+context;
     const matches=current===(portId||null)||(target==='KIT.GND'&&current&&equivalent(current,portId));

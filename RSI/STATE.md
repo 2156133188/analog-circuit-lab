@@ -1,6 +1,6 @@
 # STATE — Lab3D RSI
 
-更新时间：2026-12-24 08:36 (Asia/Shanghai)
+更新时间：2026-12-24 10:34 (Asia/Shanghai)
 工作分支：`rsi/lab3d-delivery-20261224`
 起点备份 commit：`05a4a3a` / tag `backup-lab3d-rsi-20261224-0145`
 main：仍为 `03cbbf6`（未推送、未改动）
@@ -69,13 +69,26 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 缓存版本：`start.js?v=rsi-delivery-13`、`runtime.js?v=rsi-report-10`（style 仍 `rsi-taskbar-4`）；`npm run build` 893.7kb，`npm run check:analog`、`npm run check:kits` 全部 exit 0。
 - QA 工具：`walk02.mjs` 增加 `device`（`case:DIFF.TAIL` 尾电阻/恒流源开关）处理，成为 02/05 通用真实点击 walker；新增 `fill05.mjs`、`gen-sketch.mjs diff` 差分放大电路笔迹。
 
+
+## 本轮已完成（2026-12-24 10:34）
+- 实验 09 不跳步完整学生路径实跑（单次 fresh 页面，无 reload、无跳步，全部真实鼠标点击/键盘/拖拽，`walk09.mjs` 145 actions）：打开讲义 → 填预习题 0:4/0:5 → A/B 断开检查 → 6 根信号源/示波器探头逐根接线 → 发生器设正弦/幅值 → 11 个频点扫频（200/500/800/900/950/1000/1050/1100/1200/1300/2000 Hz）→ 填 0:6 与峰值 0:15 → 拔 6 根线 → 静态 +12V 跳线与上电 → 万用表逐点测 B1/C1/E1/B2/C2/E2（2.13475/7.13492/1.50767/1.40820/4.43481/0.750377 V）→ UBEQ1/2（0.654211/0.659300 V）→ 拔表笔并放回台面 → A–B 桥接/上电/CH1 输出 → 调 RP 起振 → AUTO → 测振荡 982.312 Hz / 3.50127 Vpp → 4 组并阻容改接（1:9–1:16：3.4249/1060.13、3.41588/1074.64、3.29129/691.783、3.43863/711.188）→ 拆线 → 记录闭环基准 982.312 Hz/3.50127 Vpp → 断开 A–B、接信号源与两通道 → 设 982.312 Hz/0.6111 Vpp → 测 Ui=0.305524 V、Uo=1.00978 V → CH2 改接 E₁ 测 Uf=0.305042 V → 断电拔 6 线 → DMM 切 OHM 20kΩ → 测 RF+RP=2999.08 Ω（1:22 F=0.2858、1:21 AuF=3.305）→ 记录表 0:2 手绘原理图 42 笔、0:3 公式、1:23 思考题、0:0/0:1 姓名学号 → 提交 **100/100，0 项复核**。证据 `tools/qa/lab3d/walk09_r8final2.log`；截图 `rsi8-lab09-before-submit.png`、`rsi8-lab09-submitted.png`、`rsi8-lab09-report-page0.png`、`rsi8-lab09-report-page1.png`。
+- 修复本轮实跑发现的 4 个真实卡点：
+  1. 09 的 `wire()` 对未接在箱上的信号源/示波器探头原先聚焦 `gen/scope`，探头落在画面外（genTip 投影 x≈2012）。`guide-course.js` `leadStation` 改为 `dmm→dmm`、其余 `home`；探头统一在桌前总览可见（genTip 918,524）。
+  2. 已接在箱上的表笔/探头需要拔起或换位时，原 anchor 仍是表笔工位；聚焦万用表/面板会把已接在板面的表笔带出画面。`wire()` anchor 对 `current` 改为 `{type:'lead',id,station:'board'}`，点“找位置”回板面。
+  3. 已拔下的 DMM 表笔可能被学生放在台面任何位置，固定 station 聚焦不到。`guide.js` `createGuide` 新增 `focusLead`；`main.js` `prepareGuide` 按 `state.leads` 与 `leads.leadPosition` 选择：已连接返回 false 走原工位；未连接且位于万用表旁默认停放区（`z<3.5、x 28..60、y -32..0`）聚焦 DMM；其余回桌前总览（`home`）。“找位置”与线索跳转共用。
+  4. 学生拔线时若落点在箱体前缘，整根表笔按台面高度落在箱体前沿下方，笔身被箱体遮住且多根表笔叠在同一点无法拾取。`leads.js` 释放落点：若笔身（沿 +Y 伸出 `cableZ`）会探上箱面，则整支落在箱面前缘内 .6cm 并取箱面高度；随后按所有闲置表笔实际/动画目标位置以 2.6cm 间距向两侧展开（步长 3cm），避免重叠。修复后 `rsi8-lab09-pileup.png` 的堆叠消失（`rsi8-lab09-submitted.png` 可见 6 根探头在箱面前缘一字排开、单根可拾取），fresh 全程再次跑通。
+- 多实验回归（新构建）：01 步骤 2 单击“找位置”仍保持桌前总览并高亮信号源探头（918,524，`rsi8-lab01-locate-probe.png`）；01 跳读 1 kHz 得 0.800047 Vrms；02 跳表 2-1 集电极 8.08665 V（`rsi8-lab02-collector.png`）；05 跳表 5-1 B₁ −0.043579 V（`rsi8-lab05-b1.png`）；08 跳表 8-1 U+ 4.08897e-6 V（`rsi8-lab08-uplus.png`）；09 全程 100/100。
+- 缓存版本：`start.js?v=rsi-delivery-22`、`runtime.js?v=rsi-report-19`（style 仍 `rsi-taskbar-4`）；`npm run build` 894.4kb、`npm run check:analog`、`npm run check:kits` 均 exit 0。
+- QA 工具：新增 `tools/qa/lab3d/walk09.mjs`（09 真实点击/键盘/拖拽 walker，含原理图 42 笔、报告文字字段、DMM 32 档点击、RP 拖拽/点击与 capture 轮询）。
+
 ## 待验证 / 未完成
 - [x] 万用表旋钮逐档点击/拖动实测（0..31 逐档、边界钳制、拖动每 12px 一档、指针角度表、LCD 量程/OL/ACV/DIODE）。
 - [x] 万用表引导 `setForGuide('dmmMode', 'V'/'OHM'/'DIODE')` 与 02/05/08/09 读数回归（09：2.1348 V；2999.1 Ω）。
 - [x] 实验 01 不跳步完整学生路径实跑（逐根接线→四组读数→二极管/三极管器件测量→26 格报告填写→提交 100/100）。
 - [x] 实验 02 不跳步完整学生路径实跑（逐根接线/拆线→13 组测量→59 格报告含手绘原理图/波形→提交 100/100，0 项复核）；修复“找位置”单击聚焦与表笔定位 anchor。
 - [x] 实验 05 不跳步完整学生路径实跑（逐根接线/拆线→11 组测量→表 5-1/5-2 全部计算 + 预习/公式/手绘差分电路图/思考题→提交 100/100，0 项复核）；修复报告窄列文字裁切。
-- [ ] 08 / 09 完整逐根接线实跑（不跳步）；当前 08 已跳步核对表 8-1 U+ 与记录回填，09 已跳步核对 V₁ 基极 B₁ 2.1348 V、报告渲染与跳步提交不代填，剩余为 08（1361 步）/09（220 步）全程从第一根线手动走完。
+- [ ] 08 完整逐根接线实跑（不跳步）；08 已跳步核对表 8-1 U+ 与记录回填，剩余为 08（1361 步）全程从第一根线手动走完。
+- [x] 09 不跳步完整学生路径实跑（220 步，真实鼠标/键盘/拖拽，从打开讲义到报告提交 100/100、0 项复核）；修复拆线落笔被箱体前缘遮挡、已接表笔换位聚焦、散落表笔重叠与单拾取。“找位置”聚焦。
 - [x] 实验 08 时间线 1361 行负担：阶段分组+手风琴折叠已上线（02/05/09 一并生效）；按步骤懒建 DOM 为可选优化。
 - [x] 右上角任务栏重设计。
 - [x] `npm run check:analog` / `npm run check:kits` 回归（本轮再次通过）。
@@ -86,3 +99,4 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - QA daemon：8794，profile-sky2（`tools/qa/lab3d/daemon.mjs`）
 - QA 命令：`tools/qa/lab3d/ctl.mjs`，临时 JSON 放 `tools/qa/lab3d/tmp-q.json`
 - 截图输出：`tools/qa/lab3d/shots/`
+

@@ -70,7 +70,7 @@ async function open(definition){
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=rsi-report-10');
+    runtime=await import('./runtime.js?v=rsi-report-19');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
@@ -117,4 +117,13 @@ linkBack.addEventListener('click',event=>{
 window.addEventListener('popstate',route);
 window.addEventListener('hashchange',route);
 route();
+
+
+
+
+
+
+
+
+
 

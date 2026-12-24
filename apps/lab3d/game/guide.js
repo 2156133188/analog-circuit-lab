@@ -7,7 +7,7 @@ import {createGuideAssist} from './guide-assist.js';
 const storageKey='modian-guided-01-original-report-v1';
 const lab01Phases=['领任务','并联接线','测量并记录','器件测试','提交报告'];
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,task,onTrace,lesson,assist}){
+export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist}){
   const phases=lesson?.phases??lab01Phases;
   const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
   const root=document.createElement('aside');
@@ -354,6 +354,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,task
     if(ref.type==='task'){task();return;}
     if(ref.type==='lead'){
       const st=ref.station;
+      if(st&&!['home','task','record'].includes(st)&&focusLead?.(ref.id,st))return;
       return st&&!['home','task','record'].includes(st)?focus(st):focus('home');
     }
     if(ref.type==='port')return focus('board');

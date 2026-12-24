@@ -65,3 +65,11 @@
 - QA 工具：`walk02.mjs` 增加 `device`（`case:DIFF.TAIL`）处理；新增 `fill05.mjs`、`gen-sketch.mjs diff`。
 - 缓存版本：`start.js?v=rsi-delivery-13`、`runtime.js?v=rsi-report-10`（style 仍 `rsi-taskbar-4`）；`npm run build` 893.7kb、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
 - 风险/遗留：08/09 尚未从第一根线不跳步走完全程（08 1361 步、09 220 步，下轮优先 09）；08 深跳等待 30–60 秒与全量 DOM 仍为可选优化。main 仍 `03cbbf6` 未动未推。
+
+## 2026-12-24 10:34
+- 实验 09 不跳步完整学生路径实跑（fresh 单页面、无 reload/无跳步，`walk09.mjs` 145 actions，全部真实鼠标点击/键盘/拖拽）：打开讲义 → 填 0:4/0:5 → A/B 断开检查 → 6 根探头逐根接线 → 正弦/幅值 → 11 频点扫频（200/500/800/900/950/1000/1050/1100/1200/1300/2000 Hz）→ 填 0:6/0:15 → 拔 6 线 → +12V 跳线上电 → 静态 6 点（2.13475/7.13492/1.50767/1.40820/4.43481/0.750377 V）与 UBEQ1/2（0.654211/0.659300 V）→ 拔表笔 → A–B 桥接/起振/AUTO → 振荡 982.312 Hz、3.50127 Vpp → 4 组并阻容（3.4249/1060.13、3.41588/1074.64、3.29129/691.783、3.43863/711.188）→ 闭环基准 982.312 Hz/3.50127 Vpp → 断 A–B 接信号源/两通道，982.312 Hz/0.6111 Vpp → Ui 0.305524 V、Uo 1.00978 V、Uf 0.305042 V → 断电拔线 → OHM 20kΩ 测 RF+RP 2999.08 Ω（1:21 AuF 3.305、1:22 F 0.2858）→ 手绘原理图 42 笔、公式、思考题、姓名学号 → 提交 **100/100，0 项复核**。证据 `walk09_r8final2.log`、截图 `rsi8-lab09-before-submit.png`、`rsi8-lab09-submitted.png`、`rsi8-lab09-report-page0.png`、`rsi8-lab09-report-page1.png`。
+- 修复 4 个真实卡点：① `guide-course.js` `leadStation` 对发生器/示波器探头改为 `home`（原聚焦面板时 genTip 投影 x≈2012 在画面外）；② `wire()` anchor 对已接在箱上的表笔/探头改为 `station:'board'`（换位/拔起时“找位置”回板面）；③ `guide.js` 新增 `focusLead`，`main.js` `prepareGuide` 按 `state.leads`/`leads.leadPosition` 选择聚焦 DMM（表旁默认停放区）或 `home`，解决拔下表笔落在台面别处找不到；④ `leads.js` 释放落点：若笔身（沿 +Y 伸出 `cableZ`）会探上箱面则整支落在箱面前缘内 .6cm、取箱面高度；再按所有闲置表笔实际/动画位置留 2.6cm 间距向两侧展开（步长 3cm），解决 6 根探头在箱体前缘下重叠无法单根拾取。修复后 `rsi8-lab09-pileup.png` 堆叠消失，`rsi8-lab09-submitted.png` 可见 6 根探头在箱面前缘一字排开；fresh 全程重跑成功。
+- 回归（新构建）：01 步骤 2 单击找位置保持桌前总览并高亮信号源探头（918,524，`rsi8-lab01-locate-probe.png`）；01 跳读 1 kHz 得 0.800047 Vrms；02 表 2-1 集电极 8.08665 V（`rsi8-lab02-collector.png`）；05 表 5-1 B₁ −0.043579 V（`rsi8-lab05-b1.png`）；08 表 8-1 U+ 4.08897e-6 V（`rsi8-lab08-uplus.png`）。
+- 缓存版本 `start.js?v=rsi-delivery-22`、`runtime.js?v=rsi-report-19`（style 仍 `rsi-taskbar-4`）；`npm run build`（894.4kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
+- 新增 QA `tools/qa/lab3d/walk09.mjs`；`RSI/导师使用说明与验收记录.md` 已补 09 全程与落笔/找位置修复。
+- 风险/遗留：08 尚未从第一根线不跳步全程实跑（已跳步核对 U+ 4.08897e-6 V）；08 深跳 30–60 秒等待与 1361 行 DOM 全量创建仍为可选优化；无新阻塞 bug。main 仍 `03cbbf6` 未动未推。

@@ -308,14 +308,29 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       // connectors never end up stacked on the same spot.
       if(lead.connected!==null){lead.connected=null;lead.slot=null;onConnect(lead.id,null);}
       const spot=pointerPoint.clone();
-      for(let attempt=0;attempt<16;attempt++){
-        const clash=leads.some(other=>other!==lead&&other.connected===null&&!other.animation&&
-          Math.hypot(other.obj.position.x-spot.x,other.obj.position.y-spot.y)<1.5);
-        if(!clash)break;
-        spot.x+=1.8;
-        if(spot.x>56)spot.x-=22;
+      // The probe's handle extends behind the pointer along +Y. If it would
+      // overhang the deck, seat the whole lead on the deck near its front edge;
+      // otherwise the handle ends up hidden beneath the case lip at table height.
+      let height=support(spot.x,spot.y)+.17,deck=null;
+      const body=lead.obj.userData.cableZ||2;
+      if(support(spot.x,spot.y+body)>support(spot.x,spot.y)+.5){
+        const part=boardBounds?.supports?.find(p=>Math.abs(spot.x-p.x)<=p.width/2+.1&&Math.abs(spot.y+body-p.y)<=p.depth/2+.1);
+        if(part){spot.y=part.y-part.depth/2+.6;deck=part;}
       }
-      const height=support(spot.x,spot.y)+.17;
+      // Spread loose connectors across the deck/bench so their hit cylinders never
+      // stack (a pile of probes makes the guided target impossible to pick).
+      const resting=o=>o.animation?.target===null?o.animation.to:o.obj.position;
+      const busy=p=>leads.some(o=>o!==lead&&o.connected===null&&(!o.animation||o.animation.target===null)&&
+        Math.hypot(resting(o).x-p.x,resting(o).y-p.y)<2.6);
+      if(busy(spot)){
+        const minX=deck?deck.x-deck.width/2+.8:spot.x-12,maxX=deck?deck.x+deck.width/2-.8:spot.x+12;
+        outer:for(let step=1;step<20;step++)for(const dir of [-1,1]){
+          const x=spot.x+dir*step*3;
+          if(x<minX||x>maxX)continue;
+          if(!busy({x,y:spot.y})){spot.x=x;break outer;}
+        }
+      }
+      height=support(spot.x,spot.y)+.17;
       lead.animation={from:lead.obj.position.clone(),to:spot.clone().setZ(height),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.35};
     }
     candidate=null;onInteraction();return true;

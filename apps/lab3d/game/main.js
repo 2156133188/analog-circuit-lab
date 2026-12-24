@@ -727,6 +727,15 @@ function prepareGuide(handout){
       return true;
     },
     focus:station=>station==='record'?focusReport():station==='home'?goHome():focusStation(station),
+    // 已拔下的表笔/探头可能被放在台面任意位置：DMM 默认停放在表旁时聚焦万用表，
+    // 其余位置回到桌前总览，保证“找位置”一次就能看见并拿得起。
+    focusLead:(id,station)=>{
+      if(state.leads?.[id])return false;
+      const p=leads.leadPosition(id);
+      if(!p)return false;
+      if(id.startsWith('dmm')&&p.z<3.5&&p.x>28&&p.x<60&&p.y>-32&&p.y<0){focusStation('dmm');return true;}
+      goHome();return true;
+    },
     onTrace:id=>{
       const lineSet=leads;
       clearTimeout(traceTimer);
