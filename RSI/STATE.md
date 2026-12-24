@@ -130,4 +130,8 @@ main：仍为 `03cbbf6`（未推送、未改动）
   - 截图：`rsi11-home-09.png`（09 总览：气泡纯文字、讲义/报告立放朝向用户、万用表左移）、`rsi11-home-final.png`、`rsi11-focus-report.png`、`rsi11-02-dmm.png`、`rsi11-02-scope.png`、`rsi11-settings.png`、`rsi11-result-clean2.png`。
 - 遗留风险：① 02 首次自动驱动曾偶发 96/100（表 2-2 第 1 行 Uo/Au），300ms 间隔重跑两次 100，偶发原因未复现；② 总览中气泡对讲义右侧约 45px 轻微重叠（可接受）；③ 本轮未重跑 5 实验手动 walker 全流程（前序轮 5 实验不跳步 100/100 已通过），下轮优先用 walk01/02/05/08/09 在新拾取面/默认视角/文档布局下回归；④ main 仍 `03cbbf6` 未动未推。
 
+## 用户回退（2026-12-24 13:45）— 报告/讲义恢复原摆放
+- 应用户要求「快速把实验报告和实验讲义这两个改动回退，保持是之前那个版本」：`original-documents.js` 回退到 `3a3ce0e` 版本（删除 placeFacing/paperAxes/buildEasel 立架与缩放/倾斜/平移，讲义回 `position(-79.1,20.7,6.45), rotation.x=20°`、报告回 `position(-65,-16,.48), rotation.z=.05`，删除所有立架网格），仅保留「帮我做这一步」需要的非视觉接口 `normal / setCell / readyField / fieldBox`；`main.js` `focusReport()` 恢复旧算法（`add(0,-distance*.16,distance)`，distance ×1.12）。其余 7 项改动不动。
+- 验证（缓存 `rsi-view-19`，runtime 925.9kb）：lab02 首屏截图 `rsi12-docs-reverted-lab02.png` 报告/讲义回旧桌面平放位置；`report.surface.position (-65,-16,.48)`、`rotation.z .05`、`normal (0,0,1)`；默认视角 `cam (1,-98,57.5)`、灵敏度 `{orbit:1,zoom:1}`、帮我做这一步按钮常显；lab01 连点驱动 91 次点击仍 **100/100、26/26**（setCell 路径正常）；`npm run build` 成功。main 仍 `03cbbf6` 未动未推。
+
 

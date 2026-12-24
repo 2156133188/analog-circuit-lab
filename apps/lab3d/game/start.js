@@ -70,7 +70,7 @@ async function open(definition){
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=rsi-view-18');
+    runtime=await import('./runtime.js?v=rsi-view-19');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);

@@ -94,3 +94,7 @@
 - 验证（缓存 rsi-view-18，runtime 927.4kb）：帮我做这一步连点驱动 5 实验全部 100/100（01 92 次 26/26；02 78–79 次 100/0 复核；05 63 次 100/0 复核；08 168 次 100/0 复核约 100s；09 150 次 100/0 复核）；09 直达第 220 步提交自动补齐前置后 report.values=0、提交可完成 0/100/38 项复核（不代填/不硬卡保持）；lab02 结果框 header 仅 h2 无 "~"（rsi11-result-clean2.png）；截图 rsi11-home-09.png、rsi11-focus-report.png、rsi11-02-dmm.png、rsi11-02-scope.png、rsi11-settings.png。
 - npm run build（927.4kb）、npm run check:analog（01 0.800 Vrms/二极管 0.652V；02 8.087V；05 1.2646/0.0001Vpp；08 六配置通过；09 733.2Hz/100k 753.6Hz）、npm run check:kits 全部 exit 0。
 - 风险/遗留：02 首次自动驱动偶发 96/100（表 2-2 第 1 行 Uo/Au），重跑两次 100，偶发原因未复现；总览气泡对讲义右侧约 45px 轻重叠；本轮未重跑 5 实验手动 walker 全流程，下轮优先回归；main 仍 03cbbf6 未动未推。
+
+## 2026-12-24 13:45
+- 用户要求回退「实验报告和实验讲义」两项改动到之前版本：`original-documents.js` 从 3a3ce0e 恢复（讲义回 `(-79.1,20.7,6.45)` rotation.x 20°、报告回 `(-65,-16,.48)` rotation.z .05，删除 placeFacing/paperAxes/buildEasel 立架），仅保留非视觉接口 `normal/setCell/readyField/fieldBox` 供「帮我做这一步」使用；`main.js` `focusReport()` 恢复旧公式。其余 7 项（控件拾取、默认视角、万用表正对/左移、纯文字气泡、帮我做这一步、视角灵敏度）保留。
+- 验证（rsi-view-19，runtime 925.9kb）：lab02 首屏 `rsi12-docs-reverted-lab02.png` 文档回旧桌面平放；surface (-65,-16,.48)/rotZ .05/normal (0,0,1)；cam (1,-98,57.5)、viewSettings {orbit:1,zoom:1}、按钮常显；lab01 连点 91 次仍 100/100、26/26；npm run build 成功。main 仍 03cbbf6 未动未推。

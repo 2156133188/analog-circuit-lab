@@ -225,8 +225,8 @@ function focusReport(){
  focused='record';goalFov=baseFov();
  goalTarget.copy(report.surface.position);
  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
- const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.16;
- goalPos.copy(goalTarget).addScaledVector(report.normal,distance);
+ const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
+ goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
  shiftForGuidePanel(goalFov);
  beginCloseView();
  show('点击打开记录表 · J 直接打开 · Esc 总览',4500);

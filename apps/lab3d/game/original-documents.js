@@ -321,48 +321,6 @@ export function createOriginalHandout(course,documents) {
   }});
 }
 
-// A small tabletop easel: foot bar, a slate back board behind the paper and two
-// leaning side struts. The paper is tilted up to face the student instead of lying
-// flat far away on the desk.
-function placeFacing(pan,tilt){
-  const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),THREE.MathUtils.degToRad(tilt));
-  q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),THREE.MathUtils.degToRad(pan)));
-  return q;
-}
-function paperAxes(tilt,pan){
-  const q=placeFacing(pan,tilt);
-  const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
-  const normal=new THREE.Vector3(0,0,1).applyQuaternion(q);
-  return {q,up,normal};
-}
-function buildEasel({parent,q,up,normal,bottom,width,height,material}){
-  const group=new THREE.Group();group.name='纸面支架';
-  const add=(geo,mat)=>{const m=new THREE.Mesh(geo,mat);group.add(m);return m;};
-  const slate=new THREE.MeshStandardMaterial({color:0x2c3540,roughness:.72,metalness:.18});
-  const wood=new THREE.MeshStandardMaterial({color:0x6b5843,roughness:.78});
-  const center=new THREE.Vector3(bottom.x,bottom.y,bottom.z).addScaledVector(up,height/2);
-  // Back board directly behind the paper.
-  const board=add(new THREE.BoxGeometry(width+1.6,height+1.8,.5),slate);
-  board.quaternion.copy(q);board.position.copy(center).addScaledVector(normal,-.34);
-  const boardTop=board.position.clone().addScaledVector(up,(height+1.8)/2);
-  // Foot bar resting on the desk.
-  const footPos=new THREE.Vector3(bottom.x,bottom.y,bottom.z+.04);
-  const foot=add(new THREE.BoxGeometry(width+4.2,2.1,.36),wood);
-  foot.position.copy(footPos);
-  const panQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),Math.atan2(up.x,up.y));
-  foot.quaternion.copy(panQ);
-  // Two leaning struts from the foot ends to the top of the back board.
-  for(const side of [-1,1]){
-    const from=footPos.clone().addScaledVector(new THREE.Vector3(1,0,0),side*(width/2+1.4)).addScaledVector(up,.9);
-    const to=boardTop.clone().addScaledVector(new THREE.Vector3(1,0,0).applyQuaternion(panQ),side*(width/2+.3)).addScaledVector(normal,-.08).addScaledVector(up,-1.1);
-    const dir=to.clone().sub(from),len=dir.length();
-    const strut=add(new THREE.BoxGeometry(.5,.5,len),wood);
-    strut.position.copy(from).add(to).multiplyScalar(.5);
-    strut.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir.normalize());
-  }
-  parent.add(group);
-  return group;
-}
 export function createHandoutOnStand(scene,course){
   const cover=document.createElement('canvas');
   cover.width=512;cover.height=724;
@@ -377,25 +335,18 @@ export function createHandoutOnStand(scene,course){
   for(let i=0;i<title.length;i+=11)ink.fillText(title.slice(i,i+11).join(''),40,260+i/11*43);
   const texture=new THREE.CanvasTexture(cover);
   texture.colorSpace=THREE.SRGBColorSpace;
-  // Scaled to fit the left side of the default desk view without hiding the
-  // circuit board or the power supply; the easel tilts it up to face the student.
-  const scale=.68,width=21*scale,height=29.7*scale;
-  const tilt=60,pan=8;
-  const {q,up,normal}=paperAxes(tilt,pan);
-  const bottom=new THREE.Vector3(-63,12,1.02);
-  const sheet=new THREE.Mesh(new THREE.PlaneGeometry(width,height),
-    new THREE.MeshBasicMaterial({map:texture,toneMapped:false,side:THREE.DoubleSide}));
+  const sheet=new THREE.Mesh(new THREE.PlaneGeometry(21,29.7),
+    new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));
   sheet.name='实验讲义';sheet.userData.station='task';
-  sheet.quaternion.copy(q);
-  sheet.position.copy(bottom).addScaledVector(up,height/2);
+  sheet.position.set(-79.1,20.7,6.45);
+  sheet.rotation.x=THREE.MathUtils.degToRad(20);
   scene.add(sheet);
-  buildEasel({parent:scene,q,up,normal,bottom,width,height});
   return sheet;
 }
 
 export function createOriginalReport({scene,course,redraw,documents,onSave}){
   const page=documents.report[0];
-  const scale=.72,width=19*scale,height=width*page.height/page.width;
+  const width=19,height=width*page.height/page.width;
   const open=originalReader({pages:documents.report,title:'实验记录表 · '+course.title,
     key:'bench-public-report-v1-'+course.id,onSave,originalUrl:documents.reportUrl,
     sourceUrl:documents.reportSourceUrl});
@@ -408,21 +359,14 @@ export function createOriginalReport({scene,course,redraw,documents,onSave}){
   const cover=new THREE.CanvasTexture(print);
   cover.colorSpace=THREE.SRGBColorSpace;
   cover.anisotropy=8;
-  const paper=new THREE.MeshBasicMaterial({map:cover,toneMapped:false,side:THREE.DoubleSide});
+  const paper=new THREE.MeshBasicMaterial({map:cover,toneMapped:false});
   const surface=new THREE.Mesh(new THREE.PlaneGeometry(width,height),paper);
   surface.name='实验记录表';
-  // The report sits closer to the student on a small easel, tilted up so the
-  // cover faces them instead of lying flat far to the left.
-  const tilt=58,pan=12;
-  const {q,up,normal}=paperAxes(tilt,pan);
-  const bottom=new THREE.Vector3(-36,-34,1.02);
-  surface.quaternion.copy(q);
-  surface.position.copy(bottom).addScaledVector(up,height/2);
+  surface.position.set(-65,-16,.48);
+  surface.rotation.z=.05;
   const backing=new THREE.Mesh(new THREE.BoxGeometry(width+.42,height+.45,.14),new THREE.MeshStandardMaterial({color:0x706855,roughness:.8}));
-  backing.quaternion.copy(q);
-  backing.position.copy(surface.position).addScaledVector(normal,-.1);
+  backing.position.copy(surface.position);backing.position.z-=.12;backing.rotation.copy(surface.rotation);
   scene.add(backing,surface);
-  buildEasel({parent:scene,q,up,normal,bottom,width,height});
   let disposed=false;
   const image=new Image();
   image.onload=()=>{
