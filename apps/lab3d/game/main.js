@@ -289,8 +289,13 @@ function stationOf(obj){
 }
 function registerVisual(root,castsShadow){
   root.updateWorldMatrix(true,true);
+  const maxAniso=Math.min(8,renderer.capabilities.getMaxAnisotropy?.()||1);
   root.traverse(node=>{
     if(!node.isMesh)return;
+    const mats=Array.isArray(node.material)?node.material:[node.material];
+    for(const mat of mats){
+      if(mat?.map&&mat.map.anisotropy<maxAniso){mat.map.anisotropy=maxAniso;mat.map.needsUpdate=true;}
+    }
     node.receiveShadow=!node.userData.pickOnly;
     node.castShadow=castsShadow&&!node.userData.pickOnly&&!node.userData.noShadow;
     if(node.userData.instrumentVisual||node.userData.skipStationRaycast)return;
@@ -419,7 +424,7 @@ function rotate(dx,dy){
   manualSpherical.theta-=dx*sensitivity;
   manualSpherical.phi=THREE.MathUtils.clamp(manualSpherical.phi+dy*sensitivity,.07,Math.PI-.16);
   manualDirection.setFromSpherical(manualSpherical);
-  manualGoalTarget.copy(camera.position).add(manualDirection);
+  manualGoalTarget.set(manualDirection.x,manualDirection.z,manualDirection.y).add(camera.position);
   goalTarget.copy(manualGoalTarget);
   if(viewSettings.damping&&!reducedMotion.matches){
     dampActive=true;
@@ -1044,7 +1049,7 @@ function moveWithKeys(dt){
   if(support&&z<support.z+2&&Math.abs(nextX-support.x)<support.width/2+1&&Math.abs(nextY-support.y)<support.depth/2+1)return false;
   target.x+=nextX-x;target.y+=nextY-y;
   camera.position.set(nextX,nextY,z);
-  goalPos.copy(camera.position);goalTarget.copy(target);
+  goalPos.copy(camera.position);goalTarget.copy(target);manualGoalTarget.copy(target);
   return nextX!==x||nextY!==y;
 }
 
