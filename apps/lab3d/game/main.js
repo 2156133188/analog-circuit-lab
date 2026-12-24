@@ -289,12 +289,27 @@ function stationOf(obj){
 }
 function registerVisual(root,castsShadow){
   root.updateWorldMatrix(true,true);
-  const maxAniso=Math.min(8,renderer.capabilities.getMaxAnisotropy?.()||1);
+  const maxAniso=Math.min(16,renderer.capabilities.getMaxAnisotropy?.()||1);
   root.traverse(node=>{
     if(!node.isMesh)return;
     const mats=Array.isArray(node.material)?node.material:[node.material];
     for(const mat of mats){
-      if(mat?.map&&mat.map.anisotropy<maxAniso){mat.map.anisotropy=maxAniso;mat.map.needsUpdate=true;}
+      if(!mat?.map)continue;
+      if(mat.map.anisotropy<maxAniso){mat.map.anisotropy=maxAniso;mat.map.needsUpdate=true;}
+      if(!mat.userData._crispLod){
+        mat.userData._crispLod=true;
+        const prevCompile=mat.onBeforeCompile;
+        const prevKey=mat.customProgramCacheKey?.bind(mat);
+        mat.customProgramCacheKey=()=>`${prevKey?prevKey():''}|crisp-lod-075`;
+        mat.onBeforeCompile=(shader,r)=>{
+          prevCompile?.call(mat,shader,r);
+          shader.fragmentShader=shader.fragmentShader.replace(
+            'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
+            'vec4 sampledDiffuseColor = texture2D( map, vMapUv, -0.75 );'
+          );
+        };
+        mat.needsUpdate=true;
+      }
     }
     node.receiveShadow=!node.userData.pickOnly;
     node.castShadow=castsShadow&&!node.userData.pickOnly&&!node.userData.noShadow;
@@ -421,7 +436,7 @@ function rotate(dx,dy){
   manualDirection.copy(base).sub(camera.position);
   manualSpherical.setFromCartesianCoords(manualDirection.x,manualDirection.z,manualDirection.y);
   const sensitivity=.0021*Math.sqrt(camera.fov/38)*viewSettings.orbit;
-  manualSpherical.theta-=dx*sensitivity;
+  manualSpherical.theta+=dx*sensitivity;
   manualSpherical.phi=THREE.MathUtils.clamp(manualSpherical.phi+dy*sensitivity,.07,Math.PI-.16);
   manualDirection.setFromSpherical(manualSpherical);
   manualGoalTarget.set(manualDirection.x,manualDirection.z,manualDirection.y).add(camera.position);
