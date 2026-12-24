@@ -1,6 +1,6 @@
 # STATE — Lab3D RSI
 
-更新时间：2026-12-24 11:07 (Asia/Shanghai)
+更新时间：2026-12-24 11:30 (Asia/Shanghai)
 工作分支：`rsi/lab3d-delivery-20261224`
 起点备份 commit：`05a4a3a` / tag `backup-lab3d-rsi-20261224-0145`
 main：仍为 `03cbbf6`（未推送、未改动）
@@ -11,7 +11,7 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 自动演示慢速化、帮做一步只完成当前一步。
 - 万用表：横放；插孔锚点抬高；32 档 DMM 拨盘（`DMM_DIAL` in `devices.js`），点击 +1 档、拖动每 12px 一档，DCV 20V 默认档，支持 OHM/DIODE/ACV/A 等量程与 OL；`setForGuide` 映射 V/mV/OHM/DIODE。
 - 万用表探针已移到表身左右两侧台面（`leads.js` parking: dmmRed [51.4,-29], dmmBlack [31.6,-29]），表笔线从插孔直出前缘，不再横跨表盘；已截图确认 `dmm-dial-new5.png`。
-- `npm run build` 成功（runtime.js 894.4kb）。
+- `npm run build` 成功（runtime.js 895.2kb）。
 
 ## 本轮已完成（2026-12-24 02:20）
 - 左上角导航重做为组件：返回按钮（箭头）+ 渐变“实验 02”徽章 + 标题/模式副标题 + “操作指南 ?”按钮；`index.html` `style.css` `main.js` 已改，runtime 缓存版本更新为 `rsi-delivery-1`。
@@ -89,7 +89,7 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - [x] 实验 05 不跳步完整学生路径实跑（逐根接线/拆线→11 组测量→表 5-1/5-2 全部计算 + 预习/公式/手绘差分电路图/思考题→提交 100/100，0 项复核）；修复报告窄列文字裁切。
 - [x] 实验 08 不跳步完整学生路径实跑（1361 步，真实鼠标/键盘/拖拽，从打开讲义、装芯片到 24 组直流测量、积分/微分交流测量与记录表 60 项填写，提交 100/100、0 项复核）；新增 `walk08.mjs`、`fill08.mjs`。
 - [x] 09 不跳步完整学生路径实跑（220 步，真实鼠标/键盘/拖拽，从打开讲义到报告提交 100/100、0 项复核）；修复拆线落笔被箱体前缘遮挡、已接表笔换位聚焦、散落表笔重叠与单拾取。“找位置”聚焦。
-- [x] 实验 08 时间线 1361 行负担：阶段分组+手风琴折叠已上线（02/05/09 一并生效）；按步骤懒建 DOM 为可选优化。
+- [x] 实验 08 时间线 1361 行负担：阶段分组+手风琴折叠已上线（02/05/09 一并生效）；11:30 进一步改为按阶段懒建 DOM（初始 40 节点 / 1 个步骤按钮，展开或推进到哪一阶段才建该阶段行，重绘只更新游标区间）。
 - [x] 右上角任务栏重设计。
 - [x] `npm run check:analog` / `npm run check:kits` 回归（本轮再次通过）。
 - [x] 交付前给导师的简明使用说明与验收记录：`RSI/导师使用说明与验收记录.md`（2026-12-24 06:45）。
@@ -101,6 +101,12 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 回归（新构建 `npm run build` 894.4kb）：01 跳读 1 kHz 得 [1000,1000,2.2629,0.800047,1,0.800047]（`rsi9-lab01-read1k.png`）；02 跳表 2-1 集电极 8.08665 V（`rsi9-lab02-collector.png`）；05 跳表 5-1 B₁ −0.043579 V（`rsi9-lab05-b1.png`）；09 跳测 V₁ 基极 B₁ 2.1348 V（`rsi9-lab09-b1.png`）；`npm run check:analog`（01 0.800 Vrms；02 8.087 V；05 1.2646 Vpp；08 六配置通过；09 733.2 Hz/100k 753.6 Hz）、`npm run check:kits` 均 exit 0。
 - QA 工具新增：`tools/qa/lab3d/walk08.mjs`（08 真实点击/键盘/拖拽 walker，含 `doChip`、capture 等待轮询、DC 旋钮 130 步上限、任意跳步等待）、`tools/qa/lab3d/fill08.mjs`（08 报告 60 项真实填写、两幅手绘 SVG、提交与结果核对）。
 - 风险/遗留：08 仍为 1361 行全量 DOM（仅视觉折叠）与深跳自动补齐约 15–20 秒（均为可选优化，不阻塞）；无新阻塞 bug。main 仍 `03cbbf6` 未动未推。
+
+## 本轮已完成（2026-12-24 11:30）
+- 时间线按阶段懒建 DOM（`guide-timeline.js`）：带阶段的 ≥60 步课程（02/05/08/09）初始只建阶段组头和当前阶段步骤行；点击组头/推进/跨组时才 `ensureGroupRows()` 创建该阶段行并插入到下一组头之前；手动展开组头时自动把该组头滚到列表顶部；状态重绘在首次渲染/锁定或完成态翻转时全量刷新，平时只刷新游标附近区间，避免深跳时每步遍历 1361 行。08 首屏 `.guide-timeline *` 从 **6840 → 40 节点**（li 1368 → 8，步骤按钮 1361 → 1），`scrollHeight` 保持 302；手动展开阶段 6 只新增 110 行（总 590 节点）；深跳后 7 组 1361 行与当前高亮/计数全部正确。证据 `rsi10-before-lazy-lab08.png`、`rsi10-after-lazy-initial-lab08.png`、`rsi10-lazy-phase6-open-scrolled.png`、`rsi10_lab08.log`、`tmp-reg10.log`。
+- 修复 4 位步骤编号被裁切：`.guide-step-number` 原固定 22px 宽，实验 08 第 1000–1361 步共 112 行数字 `scrollWidth 27 > clientWidth 22`，界面只显示前 3 位（如 `1361` 显示成 `136`）。改为 `min-width:22px; width:auto; padding:0 3px; flex:0 0 auto`，复测全 1361 行 `clippedCount=0`，`1361` 徽章 33/33 完整显示（`rsi10-lab08-submit-4digit.png`、`rsi10-lab08-skip-submit-result.png`）。
+- 回归：实验 01 fresh 不跳步全程 `walk01.mjs` 再次 **100/100、26/26**（`walk01_r10.log`、`rsi10-lab01-submitted.png`）；02 展开阶段后从真实时间线点击表 2-1 测集电极得 8.08665 V（DC 20V，`rsi10-lab02-collector.png`）；05 表 5-1 B₁ −0.043579 V（`rsi10-lab05-b1.png`）；09 测 V₁ 基极 B₁ 2.1348 V（`rsi10-lab09-b1.png`）；08 深跳第 1361 步提交仍为 **0/100、58 项复核**、报告不代填（`rsi10-lab08-skip-submit-result.png`），跳转约 22 秒到阶段 6、全程约 25 秒。
+- 缓存版本：`style.css?v=rsi-taskbar-5`、`start.js?v=rsi-delivery-23`、`runtime.js?v=rsi-timeline-20`；`npm run build` 895.2kb、`npm run check:analog`（01 0.800 Vrms；02 8.087 V；05 1.2646/0.0001 Vpp；08 六配置通过；09 733.2/100k 753.6 Hz）、`npm run check:kits` 均 exit 0。
 ## 环境
 - 静态服务：http://127.0.0.1:8765 （apps/lab3d）
 - QA daemon：8794，profile-sky2（`tools/qa/lab3d/daemon.mjs`）

@@ -113,7 +113,7 @@ canvas { display:block; width:100%; height:100%; outline:none; }
 .guide-timeline button{display:flex;width:100%;align-items:center;text-align:left;gap:8px;padding:6px 7px;min-height:36px;box-sizing:border-box;color:#c7d4e8;background:#1c2a4180;border:1px solid #4c648855;border-radius:9px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
 .guide-timeline button:hover,.guide-timeline button:focus-visible{background:#29405e;border-color:#8fb4e6;color:#f2f7ff;outline:none}
 .guide-timeline button:disabled{opacity:.55;cursor:default}
-.guide-step-number{display:grid;place-items:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;color:#cddcf3;background:#122038;border:1px solid #46618a;font-size:11px;font-variant-numeric:tabular-nums}
+.guide-step-number{display:grid;place-items:center;min-width:22px;height:22px;flex:0 0 auto;padding:0 3px;box-sizing:border-box;border-radius:7px;color:#cddcf3;background:#122038;border:1px solid #46618a;font-size:11px;font-variant-numeric:tabular-nums}
 .guide-step-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .guide-step-state{flex:0 0 auto;font-size:9.5px;font-weight:700;color:#8fa3c0;padding:2px 6px;border-radius:999px;background:#0f1a2db0;white-space:nowrap}
 .guide-timeline [data-state=done] button{background:#16332f70;border-color:#3f7c6c70;color:#b9dccf}

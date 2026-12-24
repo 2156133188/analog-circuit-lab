@@ -81,3 +81,10 @@
 - 回归（新构建 894.4kb）：01 跳读 1 kHz 0.800047 Vrms（`rsi9-lab01-read1k.png`）；02 表 2-1 集电极 8.08665 V（`rsi9-lab02-collector.png`）；05 表 5-1 B₁ −0.043579 V（`rsi9-lab05-b1.png`）；09 V₁ 基极 B₁ 2.1348 V（`rsi9-lab09-b1.png`）。`npm run build`（894.4kb，与上轮一致无源码改动）、`npm run check:analog`（01 0.800 Vrms；02 8.087 V；05 1.2646/0.0001 Vpp；08 六配置通过；09 733.2 Hz/100k 753.6 Hz）、`npm run check:kits` 均 exit 0。
 - 新增 QA：`walk08.mjs`（08 全流程真实操作 walker：doChip、capture 等待、DC 旋钮最多 130 次、任意跳步等待）、`fill08.mjs`（08 报告 60 项真实点击/键入/两幅 SVG 手绘并提交）。`RSI/STATE.md`、`RSI/QUEUE.md`、`RSI/导师使用说明与验收记录.md` 已更新。
 - 风险/遗留：08 仍 1361 行全量 DOM（仅视觉折叠）、远跳自动补齐约 15–20 秒，均为可选优化；无新阻塞 bug。5 个实验均已不跳步全程 100/100。main 仍 `03cbbf6` 未动未推。
+
+## 2026-12-24 11:30
+- 时间线阶段懒建 DOM（guide-timeline.js）：02/05/08/09 初始只建阶段组头与当前阶段步骤行；组头点击/推进跨组时 ensureGroupRows() 才创建该阶段行并插到下一组头前；手动展开组头自动把组头滚到列表顶部；首次/锁定态/完成态变化全量重绘，普通推进只重绘游标区间。08 首屏 DOM 从 6840 节点降到 40（li 1368→8，步骤按钮 1361→1，scrollHeight 保持 302）；手动展开阶段 6 新增 110 行（总 590 节点）；深跳后 7 组 1361 行、当前高亮与各阶段计数均正确。
+- 修复 4 位步骤编号裁切：.guide-step-number 原固定 22px，08 第 1000–1361 步共 112 行数字 scrollWidth 27>22，1361 显示成 136；改为 min-width:22px/width:auto/padding:0 3px/flex:0 0 auto 后全 1361 行 clippedCount=0，1361 徽章 33/33 完整显示（rsi10-lab08-submit-4digit.png）。
+- 回归（style v=rsi-taskbar-5、start v=rsi-delivery-23、runtime v=rsi-timeline-20，895.2kb）：01 fresh 不跳步 walk01 100/100、26/26（walk01_r10.log、rsi10-lab01-submitted.png）；02 展开阶段后真实点表 2-1 测集电极 8.08665 V（rsi10-lab02-collector.png）；05 表 5-1 B1 −0.043579 V（rsi10-lab05-b1.png）；09 测 V1 基极 B1 2.1348 V（rsi10-lab09-b1.png）；08 深跳第 1361 步约 22 秒到阶段 6、全程约 25 秒，提交仍 0/100、58 项复核且报告不代填（rsi10-lab08-skip-submit-result.png、rsi10_lab08.log、tmp-reg10.log）。
+- npm run build（895.2kb）、npm run check:analog、npm run check:kits 均 exit 0。
+- 风险/遗留：08 深跳等待约 20–25 秒（瓶颈为逐根接线/旋钮/读数等待，暂保留等待确保状态稳定）；无新阻塞 bug；5 个实验保持不跳步全程 100/100。main 仍 03cbbf6 未动未推。
