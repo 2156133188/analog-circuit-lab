@@ -9,7 +9,9 @@ const meterNames={dmmRed:'万用表红表笔',dmmBlack:'万用表黑表笔',genT
   genGnd:'函数发生器地夹',ch1Tip:'CH1 探头',ch2Tip:'CH2 探头',ch1Gnd:'CH1 地夹',ch2Gnd:'CH2 地夹'};
 const scopeReader=result=>[result?.scope?.vpp1,result?.scope?.vpp2];
 const meterReader=result=>[result?.dmm];
-const recordField=(page,field,value)=>({page,field,value});
+// Measured values are stored with 4 significant digits (e.g. 8.087, 0.6124, 4.089e-6) so they stay readable in
+// narrow report table cells; the grading tolerances are far wider than this rounding.
+const recordField=(page,field,value)=>({page,field,value:typeof value==='number'&&Number.isFinite(value)?Number(value.toPrecision(4)):value});
 const voltsRms=values=>{
   if(!values?.length)return null;
   const samples=values.slice(0,-1);

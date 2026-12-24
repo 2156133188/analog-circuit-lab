@@ -33,11 +33,33 @@ if (kind === 'amp') {
   // input/output arrows
   strokes.push(line([30, 164], [54, 164]), line([44, 158], [54, 164]), line([44, 170], [54, 164]));
   strokes.push(line([404, 142], [432, 142]), line([422, 136], [432, 142]), line([422, 148], [432, 142]));
+} else if (kind === 'diff') {
+  // Lab 05 differential amplifier schematic (viewBox 508x340): two BJTs, Rc1/Rc2, tail current source.
+  strokes.push(line([96, 30], [424, 30]));                          // +VCC rail
+  strokes.push(...rect(180, 48, 202, 98));                          // Rc1
+  strokes.push(...rect(306, 48, 328, 98));                          // Rc2
+  strokes.push(line([191, 30], [191, 48]), line([191, 98], [191, 146])); // Q1 collector leads
+  strokes.push(line([317, 30], [317, 48]), line([317, 98], [317, 146])); // Q2 collector leads
+  strokes.push(circle(191, 172, 24)); strokes.push(circle(317, 172, 24)); // Q1/Q2
+  strokes.push(line([173, 157], [173, 187]), line([118, 172], [173, 172])); // Q1 base
+  strokes.push(line([335, 157], [335, 187]), line([390, 172], [335, 172])); // Q2 base
+  strokes.push(line([173, 181], [205, 195]), line([205, 195], [205, 220])); // Q1 emitter
+  strokes.push(line([335, 181], [303, 195]), line([303, 195], [303, 220])); // Q2 emitter
+  strokes.push(line([205, 220], [303, 220]), line([254, 220], [254, 234])); // emitter coupling
+  strokes.push(circle(254, 251, 17));                               // tail current source
+  strokes.push(line([254, 268], [254, 288]), line([218, 288], [290, 288])); // tail to ground
+  strokes.push(line([236, 294], [272, 294]), line([246, 300], [262, 300])); // ground symbol
+  strokes.push(line([191, 128], [124, 128]), line([92, 112], [100, 112]), line([92, 144], [100, 144])); // Uo1 tap
+  strokes.push(line([317, 128], [366, 128]), line([382, 112], [390, 112]), line([382, 144], [390, 144])); // Uo2 tap
+  strokes.push(line([80, 172], [118, 172]), circle(76, 172, 4));     // input A
+  strokes.push(line([390, 172], [428, 172]), circle(432, 172, 4));   // input B
+  strokes.push(line([36, 128], [68, 128]));                         // Uo1 terminal
+  strokes.push(line([392, 128], [424, 128]));                       // Uo2 terminal
 } else if (kind === 'wave') {
   // Fig 2-1 pad viewBox 232x169: ui axes origin (24,43.5), uo axes origin (24,131.5). ui small, uo larger and inverted.
   const sine = (x0, x1, y0, amp, sign, cycles, n = 90) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [+(x0 + (x1 - x0) * t).toFixed(1), +(y0 + sign * amp * Math.sin(t * cycles * Math.PI * 2)).toFixed(1)]; });
   strokes.push(sine(30, 205, 43.5, 13, -1, 1));   // ui: starts positive
   strokes.push(sine(30, 205, 131.5, 27, 1, 1));   // uo: inverted, larger
 }
-fs.writeFileSync(out, JSON.stringify(kind === 'amp' ? { page: 0, field: '2', strokes } : { page: 1, field: '0', strokes }));
+fs.writeFileSync(out, JSON.stringify(kind === 'amp' || kind === 'diff' ? { page: 0, field: '2', strokes } : { page: 1, field: '0', strokes }));
 console.log('strokes', strokes.length);

@@ -57,3 +57,11 @@
 - 缓存版本：`start.js?v=rsi-delivery-11`、`runtime.js?v=rsi-wire-8`（`style.css?v=rsi-taskbar-4` 不变）；`npm run build`（893.4kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
 - 新增 QA：`tools/qa/lab3d/walk02.mjs`、`fill02.mjs`、`sketch02-amp.json`、`sketch02-wave.json`。
 - 风险/遗留：05/08/09 尚未从第一根线不跳步走完全程；08 从开头直接跳到阶段 5 的 1248 步需约 30–60 秒自动补齐（已有状态提示，可后续优化等待间隔）；08 DOM 仍全量创建 1361 行（视觉折叠）。main 仍 `03cbbf6` 未动未推。
+
+## 2026-12-24 08:36
+- 实验 05 不跳步完整学生路径实跑（全部真实鼠标点击、无跳步）：打开讲义 → 逐根接线/拆线 → 上电 → DMM 逐点测表 5-1 七组静态（B₁ −0.04358 V、E₁ −0.6769 V、C₁ 6.39 V、B₂ −0.04358 V、E₂ −0.6769 V、C₂ 6.39 V、URE 11.29 V）→ 改接信号源/示波器 CH1/CH2 → 设 1 kHz 正弦与幅值 → 尾电阻差模 1.305 V / 共模 0.4099 V → 差动区 K 开关切恒流源支路 → 恒流源差模 1.365 V / 共模 0.002217 V → 记录表自动回填 17 个实测格 + 真实键入姓名/学号/公式/预习 7 空/ICQ 0.565 mA、IBQ 4.358 μA、UCEQ 7.067 V、Uo/Au/KCMR/思考题 + 手绘差分放大电路 42 笔 → 提交 **100/100，0 项复核**。改完舍入后全新重跑 55 actions 再次 100/100；证据 `walk05_r7d.log`（45 actions）、`walk05_r7e.log`（10 actions）、`fill05_r7b.log`、`sketch05-diff.json`；截图 `rsi7-lab05-report-page1-fontfix.png`、`rsi7-lab05-report-page2-fontfix2.png`、`rsi7-lab05-submitted2.png`。
+- 修复记录表窄列裁切：`analog-course-guide.js` `recordField` 实测数值统一 4 位有效数字（6.39、-0.04358、-0.6769、1.305、0.000004089 等，判分容差远大于舍入）；`original-documents.js` `addField` 字号按格高、格宽与当前输入内容长度自适应（`fitText()` 输入时实时更新）。修复前表 5-1 窄格显示 `6.3898`/`-0.043`/`-0.676`，修复后完整显示（`rsi7-lab05-report-page2-fontfix2.png`）；08 `1:3=0.000004089` 16.3px 完整（`rsi7-lab08-report-fontfix.png`）；09 表 9-1 窄格 13.6px（`rsi7-lab09-report-open.png`）。
+- 回归（新构建）：08 跳到表 8-1 测 U+ 得 4.08897e-6 V、记录 `1:3=0.000004089`（`rsi7-lab08-uplus.png`）；09 跳到测 V₁ 基极 B₁ 得 2.1348 V（`rsi7-lab09-b1.png`），直达提交 219 得 0/100、38 项复核且报告值为空（`rsi7-lab09-skip-submit.png`）；01 直达提交 0/100、0/26 不代填；02 跳到表 2-1 测集电极 8.0867 V、记录 `0:17=8.087`（`rsi7-lab02-collector.png`）。
+- QA 工具：`walk02.mjs` 增加 `device`（`case:DIFF.TAIL`）处理；新增 `fill05.mjs`、`gen-sketch.mjs diff`。
+- 缓存版本：`start.js?v=rsi-delivery-13`、`runtime.js?v=rsi-report-10`（style 仍 `rsi-taskbar-4`）；`npm run build` 893.7kb、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
+- 风险/遗留：08/09 尚未从第一根线不跳步走完全程（08 1361 步、09 220 步，下轮优先 09）；08 深跳等待 30–60 秒与全量 DOM 仍为可选优化。main 仍 `03cbbf6` 未动未推。

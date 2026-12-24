@@ -1,6 +1,6 @@
 # STATE — Lab3D RSI
 
-更新时间：2026-12-24 07:55 (Asia/Shanghai)
+更新时间：2026-12-24 08:36 (Asia/Shanghai)
 工作分支：`rsi/lab3d-delivery-20261224`
 起点备份 commit：`05a4a3a` / tag `backup-lab3d-rsi-20261224-0145`
 main：仍为 `03cbbf6`（未推送、未改动）
@@ -62,12 +62,20 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - 缓存版本：`start.js?v=rsi-delivery-11`、`runtime.js?v=rsi-wire-8`（`style.css?v=rsi-taskbar-4` 不变）；`npm run build` 成功（893.4kb），`npm run check:analog`、`npm run check:kits` 均 exit 0。
 - 新增 QA 脚本：`tools/qa/lab3d/walk02.mjs`（02 真实点击全流程 walker，可分段续跑）、`fill02.mjs`（02 报告文字字段逐项真实点击填写）、`sketch02-amp.json` / `sketch02-wave.json`（报告手绘笔迹）。
 
+## 本轮已完成（2026-12-24 08:36）
+- 实验 05 不跳步完整学生路径实跑（全部真实鼠标点击）：打开讲义 → 逐根接线/拆线 → 上电 → DMM 逐点测表 5-1 七组（B₁ −0.04358、E₁ −0.6769、C₁ 6.39、B₂ −0.04358、E₂ −0.6769、C₂ 6.39、URE 11.29 V）→ 改接信号源/示波器 CH1/CH2 → 设正弦波 1 kHz/幅值 → 尾电阻差模 1.305 V、共模 0.4099 V → 经差动区 K 开关切恒流源 → 恒流源差模 1.365 V、共模 0.002217 V → 记录表自动回填 17 个实测格 + 真实键入姓名/学号/公式/预习 7 空/计算与 KCMR/思考题 + 手绘差分放大电路图 42 笔 → 提交 **100/100，0 项复核**。证据 `walk05_r7d.log`（45 actions）、`walk05_r7e.log`（10 actions）、`fill05_r7b.log`、`sketch05-diff.json`；截图 `rsi7-lab05-report-page1-fontfix.png`、`rsi7-lab05-report-page2-fontfix2.png`、`rsi7-lab05-submitted2.png`。第二轮全新重跑同样 100/100，确认四舍五入后判分不变。
+- 修复记录表窄列文字被裁切：`analog-course-guide.js` 的 `recordField` 将实测数值统一为 4 位有效数字（6.39、-0.04358、-0.6769、1.305、0.000004089 等）；`original-documents.js` 的 `addField` 字号同时按格高、格宽与当前输入内容长度适配（`fitText()` 输入时实时更新），窄格（01/02/05/08/09 均存在 29–50pt 表格格）不再截断。修复前 05 表 5-1 显示 `6.3898`/`-0.043`/`-0.676`，修复后完整显示（`rsi7-lab05-report-page2-fontfix2.png`）；08 `1:3=0.000004089` 16.3px 完整（`rsi7-lab08-report-fontfix.png`）；09 表 9-1 窄格 13.6px（`rsi7-lab09-report-open.png`）。
+- 回归（新构建）：08 跳到表 8-1 测 U+ 得 4.08897e-6 V、记录 `1:3=0.000004089`（`rsi7-lab08-uplus.png`）；09 跳到测 V₁ 基极 B₁ 得 2.1348 V（`rsi7-lab09-b1.png`），直达提交 219 得 0/100、38 项复核且报告值为空（`rsi7-lab09-skip-submit.png`）；01 直达提交 0/100、0/26 不代填；02 跳到表 2-1 测集电极 8.0867 V、记录 `0:17=8.087`（`rsi7-lab02-collector.png`）。
+- 缓存版本：`start.js?v=rsi-delivery-13`、`runtime.js?v=rsi-report-10`（style 仍 `rsi-taskbar-4`）；`npm run build` 893.7kb，`npm run check:analog`、`npm run check:kits` 全部 exit 0。
+- QA 工具：`walk02.mjs` 增加 `device`（`case:DIFF.TAIL` 尾电阻/恒流源开关）处理，成为 02/05 通用真实点击 walker；新增 `fill05.mjs`、`gen-sketch.mjs diff` 差分放大电路笔迹。
+
 ## 待验证 / 未完成
 - [x] 万用表旋钮逐档点击/拖动实测（0..31 逐档、边界钳制、拖动每 12px 一档、指针角度表、LCD 量程/OL/ACV/DIODE）。
 - [x] 万用表引导 `setForGuide('dmmMode', 'V'/'OHM'/'DIODE')` 与 02/05/08/09 读数回归（09：2.1348 V；2999.1 Ω）。
 - [x] 实验 01 不跳步完整学生路径实跑（逐根接线→四组读数→二极管/三极管器件测量→26 格报告填写→提交 100/100）。
 - [x] 实验 02 不跳步完整学生路径实跑（逐根接线/拆线→13 组测量→59 格报告含手绘原理图/波形→提交 100/100，0 项复核）；修复“找位置”单击聚焦与表笔定位 anchor。
-- [ ] 05 / 08 / 09 完整逐根接线实跑（不跳步）；当前 05 已真实点击走完表 5-1/5-2 前 24 步，09 已手动接线测 B₁，08 已跳步核对两组读数，剩余为 05（232 步）/08（1361 步）/09（220 步）全程从第一根线手动走完。
+- [x] 实验 05 不跳步完整学生路径实跑（逐根接线/拆线→11 组测量→表 5-1/5-2 全部计算 + 预习/公式/手绘差分电路图/思考题→提交 100/100，0 项复核）；修复报告窄列文字裁切。
+- [ ] 08 / 09 完整逐根接线实跑（不跳步）；当前 08 已跳步核对表 8-1 U+ 与记录回填，09 已跳步核对 V₁ 基极 B₁ 2.1348 V、报告渲染与跳步提交不代填，剩余为 08（1361 步）/09（220 步）全程从第一根线手动走完。
 - [x] 实验 08 时间线 1361 行负担：阶段分组+手风琴折叠已上线（02/05/09 一并生效）；按步骤懒建 DOM 为可选优化。
 - [x] 右上角任务栏重设计。
 - [x] `npm run check:analog` / `npm run check:kits` 回归（本轮再次通过）。

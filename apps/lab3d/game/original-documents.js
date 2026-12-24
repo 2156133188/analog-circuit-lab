@@ -112,8 +112,18 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     element.value=typeof values[id]==='string'?values[id]:'';
     element.style.left=x/width*100+'%';element.style.top=y/height*100+'%';
     element.style.width=w/width*100+'%';element.style.height=h/height*100+'%';
-    element.style.setProperty('--print-text',Math.min(12,h*.72)/width*100+'cqw');
-    element.addEventListener('input',()=>write(id,element.value));
+    // Fit the field height, but also keep the cell contents inside narrow table boxes.
+    const textSize=Math.min(12,h*.72,Math.max(4,w*.22));
+    const fitText=()=>{
+      let size=textSize;
+      if(element.tagName==='INPUT'&&element.value){
+        const units=[...element.value].reduce((sum,ch)=>sum+(ch.charCodeAt(0)>255?1:0.58),0)+.35;
+        size=Math.min(size,Math.max(4,(w-1.2)/units));
+      }
+      element.style.setProperty('--print-text',size/width*100+'cqw');
+    };
+    fitText();
+    element.addEventListener('input',()=>{write(id,element.value);fitText();});
     paper.append(element);
   }
   function addSketch(field,i,page) {

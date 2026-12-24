@@ -193,6 +193,18 @@ sock.on('connect',async()=>{
         const a=st.anchor?.id??au.a,b=st.secondary?.id??au.b;
         await doPatch(a,b,connected);actions++;continue;
       }
+      if(au.type==='device'){
+        if(au.key==='case:DIFF.TAIL'){
+          const target=st.title.includes('恒流源')?'current':'resistor';
+          const readTail=()=>ev('const t=window.BenchGame.hardware.settings.tail;return t??"resistor"');
+          let cur=await readTail(),k=0;
+          while(cur!==target&&k<6){await clickControl('case:DIFF.TAIL',st.anchor?.station||'board');await sleep(480);cur=await readTail();k++;}
+          log('tail ->',cur,'want',target,'clicks',k);
+          if(cur!==target)throw new Error('tail mismatch want '+target+' now '+cur);
+          actions++;continue;
+        }
+        log('STOP unhandled device '+au.key+': '+st.id+' · '+st.title);break;
+      }
       if(au.type==='casePower'){
         const cur=await ev('return window.BenchGame.hardware.powered');
         if(cur!==au.enabled){await clickControl('case:POWER','board');await sleep(500);}
