@@ -18,10 +18,15 @@ Windows 上双击 [启动实验台.cmd](apps/lab3d/启动实验台.cmd) 或 [启
 
 运行 `npm ci` 安装构建工具。修改 3D JavaScript 后运行 `npm run build`。网页已有构建后的运行文件，可直接试玩。运行 `npm run check:analog` 验证模电箱的端子映射和五项实验的仿真结果。旧版套件可用 `npm run check:kits` 检查。
 
+## 新应用（lab-next）
+
+五课重写版位于 [`apps/lab-next/`](apps/lab-next/)，纯前端静态应用，启动与静态托管说明见 [`docs/deepseek/DELIVERY.md`](docs/deepseek/DELIVERY.md)；最终验收清单与已知未决项见 [`docs/deepseek/FINAL_ACCEPTANCE.md`](docs/deepseek/FINAL_ACCEPTANCE.md)。
+
 | 路径 | 内容 |
 | --- | --- |
-| `apps/lab3d` | 3D 源码、仿真、引导、记录表与 GLB 运行资源 |
-| `apps/lab2d` | 2D 共射实验与认孔页 |
+| `apps/lab3d` | 3D 源码、仿真、引导、记录表与 GLB 运行资源（旧版） |
+| `apps/lab2d` | 2D 共射实验与认孔页（旧版） |
+| `apps/lab-next` | 五课重写版应用源码、仿真、引导、报告评分与静态资源 |
 | `model-source` | 实验板、仪器、场景、蓝箱的 Blender 源工程 |
 | `docs` | 项目交接、设计资料、仪器资料 |
 

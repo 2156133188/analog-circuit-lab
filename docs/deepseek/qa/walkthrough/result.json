@@ -1,0 +1,743 @@
+{
+  "startedAt": "2026-12-21T15:59:37.961Z",
+  "environment": {
+    "node": "v22.23.2",
+    "port": 4184,
+    "headless": true,
+    "browser": "playwright-core / channel-msedge"
+  },
+  "devServer": {
+    "up": true,
+    "port": 4184,
+    "log": "docs/deepseek/qa/walkthrough/dev-server.log"
+  },
+  "cover": {
+    "topbar": "",
+    "status": "资源清单完整。",
+    "hint": null,
+    "hintButtons": [],
+    "timeline": [],
+    "cards": [
+      {
+        "id": "01",
+        "title": "常用电子仪器的使用",
+        "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+        "insts": [
+          "AFG-2005 函数发生器",
+          "GDS-1102A-U 双通道示波器",
+          "交流毫伏表",
+          "UT61E+ 数字万用表"
+        ]
+      },
+      {
+        "id": "02",
+        "title": "单级共射放大电路",
+        "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+        "insts": [
+          "直流电源",
+          "函数信号源",
+          "双通道示波器",
+          "数字万用表"
+        ]
+      },
+      {
+        "id": "05",
+        "title": "差分放大电路",
+        "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+        "insts": [
+          "双路直流电源",
+          "函数信号源",
+          "双通道示波器",
+          "数字万用表"
+        ]
+      },
+      {
+        "id": "08",
+        "title": "运算放大电路的线性应用",
+        "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+        "insts": [
+          "双路直流电源",
+          "函数信号源",
+          "双通道示波器",
+          "数字万用表",
+          "IC 取放夹"
+        ]
+      },
+      {
+        "id": "09",
+        "title": "RC 正弦波振荡电路",
+        "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+        "insts": [
+          "直流电源（+12V 单正）",
+          "函数信号源",
+          "双通道示波器",
+          "数字万用表"
+        ]
+      }
+    ],
+    "canvas": {
+      "w": 1600,
+      "h": 1000
+    },
+    "hasLab": true
+  },
+  "courses": [
+    {
+      "topbar": "实验 01 · 常用电子仪器的使用",
+      "status": "正在加载实验室场景模型（lab.glb，约 29.9 MiB）…",
+      "hint": "芯片在工位旁托盘上，点击拿起查看。",
+      "hintButtons": [
+        "点击拿起查看"
+      ],
+      "timeline": [
+        "阅读实验讲义",
+        "信号源、示波器、毫伏表并联到同一信号与公共地",
+        "设置正弦波并逐频点复核波形",
+        "读示波器频率、周期、Vpp、Vrms 记入表 1",
+        "选毫伏表量程并读有效值",
+        "关闭信号源，万用表二极管档测量器件正反向",
+        "填写实验记录表"
+      ],
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用",
+          "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+          "insts": [
+            "AFG-2005 函数发生器",
+            "GDS-1102A-U 双通道示波器",
+            "交流毫伏表",
+            "UT61E+ 数字万用表"
+          ]
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路",
+          "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+          "insts": [
+            "直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路",
+          "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用",
+          "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表",
+            "IC 取放夹"
+          ]
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路",
+          "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+          "insts": [
+            "直流电源（+12V 单正）",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "courseId": "01"
+    },
+    {
+      "topbar": "实验 02 · 单级共射放大电路",
+      "status": "正在加载实验室场景模型（lab.glb，约 29.9 MiB）…",
+      "hint": "芯片在工位旁托盘上，点击拿起查看。",
+      "hintButtons": [
+        "点击拿起查看"
+      ],
+      "timeline": [
+        "阅读实验讲义",
+        "接好直流供电",
+        "关闭信号源输出，万用表测静态工作点并调 RP₁",
+        "接入信号源与双通道示波器",
+        "改变输入幅度记录增益",
+        "观察削顶失真（E1）",
+        "更换 RC 与 RL 记录输出",
+        "估算输入电阻与输出电阻",
+        "填写实验记录表"
+      ],
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用",
+          "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+          "insts": [
+            "AFG-2005 函数发生器",
+            "GDS-1102A-U 双通道示波器",
+            "交流毫伏表",
+            "UT61E+ 数字万用表"
+          ]
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路",
+          "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+          "insts": [
+            "直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路",
+          "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用",
+          "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表",
+            "IC 取放夹"
+          ]
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路",
+          "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+          "insts": [
+            "直流电源（+12V 单正）",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "courseId": "02"
+    },
+    {
+      "topbar": "实验 05 · 差分放大电路",
+      "status": "正在加载实验室场景模型（lab.glb，约 29.9 MiB）…",
+      "hint": "芯片在工位旁托盘上，点击拿起查看。",
+      "hintButtons": [
+        "点击拿起查看"
+      ],
+      "timeline": [
+        "阅读实验讲义",
+        "接好 ±12 V 与 0 V，两路独立开启",
+        "关闭信号源，A/B 接地调零并测静态工作点",
+        "差模信号测量",
+        "共模信号测量",
+        "切换尾电阻与恒流源重复测量",
+        "计算差模/共模增益与共模抑制比",
+        "填写实验记录表"
+      ],
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用",
+          "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+          "insts": [
+            "AFG-2005 函数发生器",
+            "GDS-1102A-U 双通道示波器",
+            "交流毫伏表",
+            "UT61E+ 数字万用表"
+          ]
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路",
+          "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+          "insts": [
+            "直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路",
+          "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用",
+          "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表",
+            "IC 取放夹"
+          ]
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路",
+          "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+          "insts": [
+            "直流电源（+12V 单正）",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "courseId": "05"
+    },
+    {
+      "topbar": "实验 08 · 运算放大电路的线性应用",
+      "status": "正在加载实验室场景模型（lab.glb，约 29.9 MiB）…",
+      "hint": "芯片在工位旁托盘上，点击拿起查看。",
+      "hintButtons": [
+        "点击拿起查看"
+      ],
+      "timeline": [
+        "阅读实验讲义",
+        "拿起芯片放大查看丝印与缺口",
+        "用芯片夹夹持芯片",
+        "对准 DIP-8 芯座方向",
+        "入座并压紧",
+        "接好 ±12 V 供电",
+        "通电调零：输入短路，调零电位器使 6 脚输出直流 ≈0",
+        "反相比例测量",
+        "同相比例测量",
+        "反相加法测量",
+        "减法（差分）测量",
+        "积分波形观察",
+        "填写实验记录表"
+      ],
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用",
+          "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+          "insts": [
+            "AFG-2005 函数发生器",
+            "GDS-1102A-U 双通道示波器",
+            "交流毫伏表",
+            "UT61E+ 数字万用表"
+          ]
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路",
+          "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+          "insts": [
+            "直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路",
+          "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用",
+          "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表",
+            "IC 取放夹"
+          ]
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路",
+          "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+          "insts": [
+            "直流电源（+12V 单正）",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "courseId": "08"
+    },
+    {
+      "topbar": "实验 09 · RC 正弦波振荡电路",
+      "status": "正在加载实验室场景模型（lab.glb，约 29.9 MiB）…",
+      "hint": "芯片在工位旁托盘上，点击拿起查看。",
+      "hintButtons": [
+        "点击拿起查看"
+      ],
+      "timeline": [
+        "阅读实验讲义",
+        "断开 A–B，扫频测量 RC 选频网络幅频/相频特性",
+        "关闭信号源，测量两只晶体管静态工作点",
+        "断电接通 A–B，通电起振并调 RP 稳幅",
+        "断电逐只并入电阻/电容重复测量",
+        "负反馈测量：Ui/Uo/Uf/RF+RP，计算 AuF 与 F",
+        "填写实验记录表"
+      ],
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用",
+          "subtitle": "信号源、示波器、毫伏表与万用表的标准接线、量程选择与读数方法",
+          "insts": [
+            "AFG-2005 函数发生器",
+            "GDS-1102A-U 双通道示波器",
+            "交流毫伏表",
+            "UT61E+ 数字万用表"
+          ]
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路",
+          "subtitle": "静态工作点测量、电压增益、RC/RL 对输出的影响与输入输出电阻估算",
+          "insts": [
+            "直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路",
+          "subtitle": "双电源静态工作点、差模/共模测量、尾电阻与恒流源对比及共模抑制比",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用",
+          "subtitle": "µA741 安装、反相/同相/加法/减法/积分组态的增益与波形测量",
+          "insts": [
+            "双路直流电源",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表",
+            "IC 取放夹"
+          ]
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路",
+          "subtitle": "选频网络扫描、闭环起振与稳幅、阻容变化对频率的影响及反馈系数测量",
+          "insts": [
+            "直流电源（+12V 单正）",
+            "函数信号源",
+            "双通道示波器",
+            "数字万用表"
+          ]
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "courseId": "09"
+    }
+  ],
+  "chipFlow": [],
+  "console": [
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x4aac00166a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x4aac00166a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x4aac00166a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x4aac00166a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    },
+    {
+      "type": "error",
+      "text": "[lab-next] lab.glb 加载失败，保留占位场景 TypeError: Failed to fetch\n    at http://127.0.0.1:4184/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9:24052:28"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 01"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "error",
+      "text": "[lab-next] lab.glb 加载失败，保留占位场景 TypeError: Failed to fetch\n    at http://127.0.0.1:4184/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9:24052:28"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 02"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "error",
+      "text": "[lab-next] lab.glb 加载失败，保留占位场景 TypeError: Failed to fetch\n    at http://127.0.0.1:4184/node_modules/.vite/deps/chunk-UEAPINM3.js?v=0a1561a9:24052:28"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 05"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "[lab-next] props.json 加载失败，器材资产按占位降级 TypeError: Failed to fetch"
+    },
+    {
+      "type": "warning",
+      "text": "[lab-next] props.json 不可用，实训板保留占位几何"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 08"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "[lab-next] props.json 加载失败，器材资产按占位降级 TypeError: Failed to fetch"
+    },
+    {
+      "type": "warning",
+      "text": "[lab-next] props.json 不可用，实训板保留占位几何"
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connecting..."
+    },
+    {
+      "type": "debug",
+      "text": "[vite] connected."
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 09"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    }
+  ],
+  "pageErrors": [
+    "SyntaxError: Cannot use import statement outside a module",
+    "SyntaxError: Cannot use import statement outside a module",
+    "SyntaxError: Cannot use import statement outside a module",
+    "SyntaxError: Cannot use import statement outside a module",
+    "SyntaxError: Cannot use import statement outside a module"
+  ],
+  "requestFailed": [
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/props.json",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/props.json",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/lab/lab.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/props.json",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/props.json",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/chips/uA741.glb",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/props.json",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:4184/assets/props/chips/uA741.glb",
+      "failure": "net::ERR_ABORTED"
+    }
+  ],
+  "badResponses": [],
+  "errors": [],
+  "finishedAt": "2026-12-21T16:00:04.941Z"
+}

@@ -1,0 +1,1609 @@
+{
+  "startedAt": "2026-12-21T20:00:46.652Z",
+  "environment": {
+    "node": "v22.24.0",
+    "port": 4186,
+    "server": "preview",
+    "headless": true,
+    "date": "2026-12-22"
+  },
+  "server": {
+    "up": true,
+    "port": 4186,
+    "mode": "preview"
+  },
+  "smoke": [
+    {
+      "topbar": "实验 01 · 常用电子仪器的使用",
+      "status": "资源清单完整。",
+      "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用"
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路"
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路"
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用"
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路"
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "ready": true,
+      "phase": "ready",
+      "courseId": "01",
+      "readyMs": 104692,
+      "readyTimedOut": false
+    },
+    {
+      "topbar": "实验 02 · 单级共射放大电路",
+      "status": "资源清单完整。",
+      "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用"
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路"
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路"
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用"
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路"
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "ready": true,
+      "phase": "ready",
+      "courseId": "02",
+      "readyMs": 102331,
+      "readyTimedOut": false
+    },
+    {
+      "topbar": "实验 05 · 差分放大电路",
+      "status": "资源清单完整。",
+      "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用"
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路"
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路"
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用"
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路"
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "ready": true,
+      "phase": "ready",
+      "courseId": "05",
+      "readyMs": 103137,
+      "readyTimedOut": false
+    },
+    {
+      "topbar": "实验 08 · 运算放大电路的线性应用",
+      "status": "资源清单完整。",
+      "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用"
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路"
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路"
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用"
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路"
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "ready": true,
+      "phase": "ready",
+      "courseId": "08",
+      "readyMs": 90686,
+      "readyTimedOut": false
+    },
+    {
+      "topbar": "实验 09 · RC 正弦波振荡电路",
+      "status": "资源清单完整。",
+      "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+      "cards": [
+        {
+          "id": "01",
+          "title": "常用电子仪器的使用"
+        },
+        {
+          "id": "02",
+          "title": "单级共射放大电路"
+        },
+        {
+          "id": "05",
+          "title": "差分放大电路"
+        },
+        {
+          "id": "08",
+          "title": "运算放大电路的线性应用"
+        },
+        {
+          "id": "09",
+          "title": "RC 正弦波振荡电路"
+        }
+      ],
+      "canvas": {
+        "w": 1600,
+        "h": 1000
+      },
+      "hasLab": true,
+      "ready": true,
+      "phase": "ready",
+      "courseId": "09",
+      "readyMs": 103432,
+      "readyTimedOut": false
+    }
+  ],
+  "uceCheck": {
+    "readings": {
+      "B": 2.4677869230528104,
+      "C": 8.088659918898735,
+      "E": 1.8066595108311923,
+      "VCE": 6.2820004080675425,
+      "VBE": 0.6611274122216182,
+      "powered": true,
+      "keys": [
+        "B",
+        "C",
+        "E"
+      ]
+    },
+    "verdict": "pass",
+    "failures": [],
+    "note": "VCE=C−E ∈ [5.5,6.5]；VBE=B−E ∈ [0.55,0.75]",
+    "mode": {
+      "buttons": {
+        "guide": true,
+        "free": true,
+        "auto": true
+      },
+      "freeHidesTimeline": true,
+      "guideShowsTimeline": true,
+      "autoActive": true,
+      "powered": true,
+      "label": "自动演示 2/5 · 接直流供电",
+      "waitedMs": 1513
+    }
+  },
+  "chipFlow": [
+    {
+      "step": "CHIP-01 查看丝印/缺口/1 脚圆点",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "inspect",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "已拿到眼前放大：旋转查看丝印型号（如 µA741CN）、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "IC 夹夹持",
+          "取消"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-02 IC 夹夹持",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "正在对准芯座：缺口与芯座标记一致，8 根引脚分别落入两侧插孔。",
+        "buttons": [
+          "入座",
+          "取消"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-03 对准阶段 · 旋转角钩子确认",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "正在对准芯座：缺口与芯座标记一致，8 根引脚分别落入两侧插孔。",
+        "buttons": [
+          "入座",
+          "取消"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-04 入座（未压紧）",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "loose",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "未压紧：芯片翘起、接触不良，读数会异常或只有噪声。",
+        "buttons": [
+          "重新压紧",
+          "拔出芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-05 压紧入座",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "seated",
+        "state": "seated",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "seated",
+            "ok": true,
+            "code": null
+          }
+        },
+        "hint": "已正确入座并压紧：芯片贴平座面，引脚全部没入孔内，电气连接有效。",
+        "buttons": [
+          "压紧",
+          "拔出芯片",
+          "更换芯片",
+          "放回托盘"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-06 拔出 · 空座",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "seated",
+            "ok": true,
+            "code": null
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-07 插反反馈 + 电气后果",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "reversed",
+        "rotationDeg": 180,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "reversed",
+            "ok": false,
+            "code": "chip_reversed"
+          }
+        },
+        "hint": "插反：缺口与芯座标记方向不一致，可能不导通甚至发热。",
+        "buttons": [
+          "旋转 180° 重对齐",
+          "拔出芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-07b 反插恢复 · 拔出芯片",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 180,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "reversed",
+            "ok": false,
+            "code": "chip_reversed"
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-08 插偏反馈",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "misaligned",
+        "rotationDeg": 60,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "misaligned",
+            "ok": false,
+            "code": "chip_misaligned"
+          }
+        },
+        "hint": "插偏：引脚未全部入孔（或偏到孔外），电路未正确导通。",
+        "buttons": [
+          "重新对准",
+          "拔出芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-08b 偏位恢复 · 拔出芯片",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 60,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "misaligned",
+            "ok": false,
+            "code": "chip_misaligned"
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-09 未压紧反馈",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "aligning",
+        "state": "loose",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "未压紧：芯片翘起、接触不良，读数会异常或只有噪声。",
+        "buttons": [
+          "重新压紧",
+          "拔出芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-10 压紧后更换芯片",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "loose",
+            "ok": false,
+            "code": "chip_loose"
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-11 Esc 取消恢复",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "CHIP-12 复位后可重新开始",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "inspect",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": "uA741",
+        "held": true,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "已拿到眼前放大：旋转查看丝印型号（如 µA741CN）、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "IC 夹夹持",
+          "取消"
+        ],
+        "hasController": true
+      }
+    },
+    {
+      "step": "persist-08 重进持久态",
+      "ok": true,
+      "failures": [],
+      "state": {
+        "phase": "tray",
+        "state": "empty",
+        "rotationDeg": 0,
+        "chipId": null,
+        "held": false,
+        "chipStatus": {
+          "UQ": {
+            "phase": "tray",
+            "ok": false,
+            "code": "chip_missing"
+          }
+        },
+        "hint": "芯片在工位旁托盘上，点击拿起查看丝印型号、缺口方向与 1 脚圆点。",
+        "buttons": [
+          "查看芯片"
+        ],
+        "hasController": true
+      }
+    }
+  ],
+  "layout": [
+    {
+      "label": "course-01",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 151
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1215,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 297,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-02",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 151
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1591,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 673,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-05",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 151
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1253,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 335,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-08",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 176
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 2085,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 1167,
+          "reachedBottom": true
+        },
+        "readoutsRows": 6,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-09",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 151
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1387,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 469,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-01-1366",
+      "viewport": {
+        "vw": 1366,
+        "vh": 768
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1366,
+          "h": 48
+        },
+        "guide": {
+          "x": 16,
+          "y": 56,
+          "w": 310,
+          "h": 696
+        },
+        "chip": {
+          "x": 1060,
+          "y": 276,
+          "w": 290,
+          "h": 217
+        },
+        "readouts": {
+          "x": 1060,
+          "y": 56,
+          "w": 290,
+          "h": 151
+        },
+        "status": {
+          "x": 338,
+          "y": 735,
+          "w": 710,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1302,
+          "clientHeight": 694,
+          "overflowY": "auto",
+          "maxScrollTop": 608,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "12px",
+            "whiteSpace": "nowrap",
+            "w": 260,
+            "h": 38,
+            "scrollW": 258,
+            "clientW": 258
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-02-1366",
+      "viewport": {
+        "vw": 1366,
+        "vh": 768
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1366,
+          "h": 48
+        },
+        "guide": {
+          "x": 16,
+          "y": 56,
+          "w": 310,
+          "h": 696
+        },
+        "chip": {
+          "x": 1060,
+          "y": 276,
+          "w": 290,
+          "h": 217
+        },
+        "readouts": {
+          "x": 1060,
+          "y": 56,
+          "w": 290,
+          "h": 151
+        },
+        "status": {
+          "x": 338,
+          "y": 735,
+          "w": 710,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1550,
+          "clientHeight": 694,
+          "overflowY": "auto",
+          "maxScrollTop": 856,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "12px",
+            "whiteSpace": "nowrap",
+            "w": 260,
+            "h": 38,
+            "scrollW": 258,
+            "clientW": 258
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-05-1366",
+      "viewport": {
+        "vw": 1366,
+        "vh": 768
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1366,
+          "h": 48
+        },
+        "guide": {
+          "x": 16,
+          "y": 56,
+          "w": 310,
+          "h": 696
+        },
+        "chip": {
+          "x": 1060,
+          "y": 276,
+          "w": 290,
+          "h": 217
+        },
+        "readouts": {
+          "x": 1060,
+          "y": 56,
+          "w": 290,
+          "h": 151
+        },
+        "status": {
+          "x": 338,
+          "y": 735,
+          "w": 710,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1299,
+          "clientHeight": 694,
+          "overflowY": "auto",
+          "maxScrollTop": 605,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "12px",
+            "whiteSpace": "nowrap",
+            "w": 260,
+            "h": 38,
+            "scrollW": 258,
+            "clientW": 258
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-08-1366",
+      "viewport": {
+        "vw": 1366,
+        "vh": 768
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1366,
+          "h": 48
+        },
+        "guide": {
+          "x": 16,
+          "y": 56,
+          "w": 310,
+          "h": 696
+        },
+        "chip": {
+          "x": 1060,
+          "y": 276,
+          "w": 290,
+          "h": 217
+        },
+        "readouts": {
+          "x": 1060,
+          "y": 56,
+          "w": 290,
+          "h": 176
+        },
+        "status": {
+          "x": 338,
+          "y": 735,
+          "w": 710,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 2065,
+          "clientHeight": 694,
+          "overflowY": "auto",
+          "maxScrollTop": 1371,
+          "reachedBottom": true
+        },
+        "readoutsRows": 6,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "12px",
+            "whiteSpace": "nowrap",
+            "w": 260,
+            "h": 38,
+            "scrollW": 258,
+            "clientW": 258
+          }
+        ]
+      }
+    },
+    {
+      "label": "course-09-1366",
+      "viewport": {
+        "vw": 1366,
+        "vh": 768
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1366,
+          "h": 48
+        },
+        "guide": {
+          "x": 16,
+          "y": 56,
+          "w": 310,
+          "h": 696
+        },
+        "chip": {
+          "x": 1060,
+          "y": 276,
+          "w": 290,
+          "h": 217
+        },
+        "readouts": {
+          "x": 1060,
+          "y": 56,
+          "w": 290,
+          "h": 151
+        },
+        "status": {
+          "x": 338,
+          "y": 735,
+          "w": 710,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 1439,
+          "clientHeight": 694,
+          "overflowY": "auto",
+          "maxScrollTop": 745,
+          "reachedBottom": true
+        },
+        "readoutsRows": 5,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "12px",
+            "whiteSpace": "nowrap",
+            "w": 260,
+            "h": 38,
+            "scrollW": 258,
+            "clientW": 258
+          }
+        ]
+      }
+    },
+    {
+      "label": "chipFlow-start",
+      "viewport": {
+        "vw": 1600,
+        "vh": 1000
+      },
+      "ok": true,
+      "failures": [],
+      "regions": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 1600,
+          "h": 56
+        },
+        "guide": {
+          "x": 16,
+          "y": 64,
+          "w": 368,
+          "h": 920
+        },
+        "chip": {
+          "x": 1248,
+          "y": 260,
+          "w": 336,
+          "h": 221
+        },
+        "readouts": {
+          "x": 1248,
+          "y": 64,
+          "w": 336,
+          "h": 176
+        },
+        "status": {
+          "x": 396,
+          "y": 967,
+          "w": 840,
+          "h": 25
+        },
+        "guideScroll": {
+          "scrollHeight": 2085,
+          "clientHeight": 918,
+          "overflowY": "auto",
+          "maxScrollTop": 1167,
+          "reachedBottom": true
+        },
+        "readoutsRows": 6,
+        "guideButtons": [],
+        "chipButtons": [
+          {
+            "text": "查看芯片",
+            "chars": 4,
+            "fontSize": "13px",
+            "whiteSpace": "nowrap",
+            "w": 306,
+            "h": 38,
+            "scrollW": 304,
+            "clientW": 304
+          }
+        ]
+      }
+    }
+  ],
+  "console": [
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 01"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x2400124800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x2400124800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x2400124800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "text": "[.WebGL-0x2400124800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 02"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 05"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 08"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 09"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 01"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 02"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 05"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 08"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 09"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 02"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 08"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] 进入实验 08"
+    },
+    {
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+    },
+    {
+      "type": "info",
+      "text": "[lab-next] lab.glb 已加载"
+    }
+  ],
+  "pageErrors": [],
+  "requestFailed": [],
+  "badResponses": [],
+  "navigatedAborted": [
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 2
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 3
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 4
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 5
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 6
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 7
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 8
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 9
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 10
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 11
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 12
+    },
+    {
+      "url": "http://127.0.0.1:4186/assets/lab/anchors.json",
+      "failure": "net::ERR_ABORTED",
+      "aborted": true,
+      "navigationSeq": 13
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "smokeTotal": 5,
+    "smokeFailed": 0,
+    "chipSteps": 15,
+    "chipFailed": 0,
+    "layoutTotal": 11,
+    "layoutFailed": 0,
+    "uce": "pass",
+    "pageErrors": 0,
+    "requestFailed": 0,
+    "badResponses": 0,
+    "failures": 0
+  },
+  "ok": true,
+  "finishedAt": "2026-12-21T20:27:47.481Z"
+}

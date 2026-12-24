@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:,">
+    <title>模电实验室 · lab-next</title>
+    <style>
+      :root {
+        --shell-bg: #0e1116;
+        --panel-bg: rgba(20, 25, 32, 0.86);
+        --panel-line: rgba(255, 255, 255, 0.12);
+        --text: #e8edf2;
+        --text-dim: #9aa7b2;
+        --accent: #3aa0ff;
+        /* HUD 左右栏宽度 / 顶部预留（与 Lane 4 面板同契约分工） */
+        --hud-left-w: clamp(300px, 23vw, 380px);
+        --hud-right-w: clamp(280px, 21vw, 340px);
+        --hud-top: 64px;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; }
+      body {
+        background: var(--shell-bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+          "Microsoft YaHei", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      /* 3D 画布挂载点 */
+      #lab-canvas { position: absolute; inset: 0; }
+      #lab-canvas canvas { display: block; }
+
+      /* 各 lane 挂载点容器；Lane 4 的组件直接挂载到这些容器内 */
+      .shell-mount { position: absolute; inset: 0; pointer-events: none; }
+      .shell-mount > * { pointer-events: auto; }
+
+      #shell-cover { z-index: 30; }
+      #shell-hud { z-index: 20; }
+      #shell-timeline { z-index: 21; }
+      #shell-hint { z-index: 22; }
+      #shell-doc { z-index: 40; }
+
+      /* 引导时间线：左侧栏（滚动交给 Lane 4 .lab-ui-root，挂载层自身不滚动、不挡点击） */
+      #shell-timeline {
+        position: absolute; left: 16px; top: var(--hud-top); bottom: 16px;
+        width: var(--hud-left-w); height: auto; overflow: visible;
+        pointer-events: none;
+      }
+      /* 芯片提示条：右上读数卡之下 */
+      #shell-hint {
+        position: absolute; right: 16px; top: calc(var(--hud-top) + 196px);
+        left: auto; bottom: auto; width: var(--hud-right-w); height: auto;
+        overflow: visible; pointer-events: none;
+      }
+
+      /* 顶部工具条（壳层自带，Lane 4 可在 HUD 内覆盖） */
+      #shell-topbar {
+        position: absolute; top: 0; left: 0; right: 0; height: 56px;
+        z-index: 25; display: flex; align-items: center; gap: 12px;
+        padding: 0 16px;
+        background: linear-gradient(180deg, rgba(8, 10, 13, 0.94) 0%, rgba(8, 10, 13, 0.72) 70%, transparent 100%);
+        pointer-events: none;
+      }
+      #shell-topbar > * { pointer-events: auto; }
+      .shell-btn {
+        border: 1px solid var(--panel-line);
+        background: var(--panel-bg);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 14px;
+        line-height: 1.25;
+        white-space: nowrap;
+        min-height: 34px;
+        cursor: pointer;
+      }
+      .shell-btn:hover { border-color: var(--accent); }
+      /* 顶栏三模式入口：引导 / 自由 / 自动演示 + 演示当前步骤文案 */
+      #shell-mode-bar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+      .shell-mode-btn { padding: 8px 12px; font-size: 13px; }
+      .shell-mode-btn.is-active { background: rgba(58, 160, 255, 0.24); border-color: var(--accent); color: #fff; }
+      #shell-demo-label {
+        margin-left: 4px; font-size: 12px; color: #fbbf24;
+        max-width: min(34vw, 420px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #shell-demo-label:empty { display: none; }
+      #shell-course-label {
+        color: #e8edf2; font-size: 14px; font-weight: 600;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+      }
+
+      /* 加载/降级提示：居中于 HUD 两栏之间，空内容隐藏 */
+      #shell-status {
+        position: absolute;
+        left: calc(16px + var(--hud-left-w) + 12px);
+        right: calc(16px + var(--hud-right-w) + 12px);
+        bottom: 8px; max-width: none; width: auto; text-align: center;
+        color: #e8edf2; background: rgba(8, 10, 13, 0.78);
+        border-radius: 8px; padding: 4px 10px; font-size: 12px;
+        z-index: 24; pointer-events: none;
+      }
+      #shell-status:empty { display: none; }
+      .hidden { display: none !important; }
+
+      @media (max-width: 1500px) {
+        :root { --hud-left-w: 310px; --hud-right-w: 290px; }
+      }
+      @media (max-height: 800px) {
+        :root { --hud-top: 56px; }
+        #shell-topbar { height: 48px; }
+        /* 1366×768：读数卡 top=56 高约 151–190（09 多一行振荡频率），底约 207–246；
+           原 196px 与读数卡重叠。取 56+220=276，保证与读数卡底留 ≥30px 间距 */
+        #shell-hint { top: calc(var(--hud-top) + 220px); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D 场景挂载点（Lane 3 scene 层） -->
+      <div id="lab-canvas"></div>
+
+      <!-- 壳层顶栏：返回封面 / 当前课程 / 三模式入口（引导·自由·自动演示） -->
+      <div id="shell-topbar" data-hud-region="topbar" class="hidden">
+        <button id="btn-back" class="shell-btn" type="button">← 返回封面</button>
+        <span id="shell-course-label"></span>
+        <div id="shell-mode-bar" role="group" aria-label="实验模式">
+          <button id="btn-mode-guide" class="shell-btn shell-mode-btn is-active" type="button" data-mode="guide" aria-pressed="true">引导</button>
+          <button id="btn-mode-free" class="shell-btn shell-mode-btn" type="button" data-mode="free" aria-pressed="false">自由</button>
+          <button id="btn-mode-auto" class="shell-btn shell-mode-btn" type="button" data-mode="auto" aria-pressed="false">自动演示</button>
+        </div>
+        <span id="shell-demo-label" aria-live="polite"></span>
+      </div>
+
+      <!-- Lane 4 挂载点：封面 / 选课 UI -->
+      <div id="shell-cover" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：实验台 HUD（仪器读数、面板操作入口） -->
+      <div id="shell-hud" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：引导时间线 -->
+      <div id="shell-timeline" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：芯片操作提示条 -->
+      <div id="shell-hint" class="shell-mount"></div>
+      <!-- Lane 4 挂载点：讲义 / 报告 / 弹层 -->
+      <div id="shell-doc" class="shell-mount"></div>
+
+      <div id="shell-status" data-hud-region="status"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

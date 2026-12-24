@@ -1,0 +1,156 @@
+{
+  "checkedAt": "2026-12-21T15:04:14.269Z",
+  "static": {
+    "oldLab3d": {
+      "files": 87,
+      "bytes": 84421376,
+      "largest": [
+        {
+          "rel": "apps\\lab3d\\game\\assets\\bench.glb",
+          "bytes": 12267744
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\classroom\\ENV_Classroom.glb",
+          "bytes": 7845212
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\analog-v2\\trainer.glb",
+          "bytes": 6452776
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\real-case\\case.glb",
+          "bytes": 6431628
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\instruments\\GDS-1102A-U.glb",
+          "bytes": 4014192
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\instruments\\AFG-2005.glb",
+          "bytes": 3194168
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\classroom\\INS_SCOPE.glb",
+          "bytes": 2405248
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\boards\\BOARD_08.glb",
+          "bytes": 2386548
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\real-case\\kits\\09.glb",
+          "bytes": 2076868
+        },
+        {
+          "rel": "apps\\lab3d\\game\\assets\\classroom\\HOOKS_WALL.glb",
+          "bytes": 1925628
+        }
+      ]
+    },
+    "labNext": {
+      "files": 132,
+      "bytes": 46078742,
+      "largest": [
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\trainer.glb",
+          "bytes": 6452776
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\case.glb",
+          "bytes": 6431628
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\instruments\\scope.glb",
+          "bytes": 4014192
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\instruments\\afg.glb",
+          "bytes": 3194168
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\boards\\r2-08.glb",
+          "bytes": 2386508
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\kits\\09.glb",
+          "bytes": 2076868
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\kits\\08.glb",
+          "bytes": 1908324
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\boards\\r2-09.glb",
+          "bytes": 1802780
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\kits\\05.glb",
+          "bytes": 1667604
+        },
+        {
+          "rel": "apps\\lab-next\\public\\assets\\props\\kits\\02.glb",
+          "bytes": 1570920
+        }
+      ]
+    }
+  },
+  "http": {
+    "probes": [
+      {
+        "rel": "/",
+        "status": 200,
+        "ttfbMs": 5,
+        "bytes": 2027
+      },
+      {
+        "rel": "/game/runtime.js",
+        "status": 200,
+        "ttfbMs": 4,
+        "bytes": 870293
+      },
+      {
+        "rel": "/game/assets/course-documents/01/index.json",
+        "status": 200,
+        "ttfbMs": 3,
+        "bytes": 8629
+      },
+      {
+        "rel": "/game/assets/course-documents/02/index.json",
+        "status": 200,
+        "ttfbMs": 3,
+        "bytes": 10085
+      },
+      {
+        "rel": "/game/assets/course-documents/05/index.json",
+        "status": 200,
+        "ttfbMs": 4,
+        "bytes": 9821
+      },
+      {
+        "rel": "/game/assets/course-documents/08/index.json",
+        "status": 200,
+        "ttfbMs": 5,
+        "bytes": 10320
+      },
+      {
+        "rel": "/game/assets/course-documents/09/index.json",
+        "status": 200,
+        "ttfbMs": 3,
+        "bytes": 7191
+      }
+    ]
+  },
+  "browser": {
+    "available": true,
+    "engine": "edge",
+    "shots": [
+      "docs\\deepseek\\qa\\baseline\\screenshots\\lab3d-cover.png",
+      "docs\\deepseek\\qa\\baseline\\screenshots\\lab3d-lab02.png",
+      "docs\\deepseek\\qa\\baseline\\screenshots\\lab3d-lab09.png"
+    ],
+    "fps": null,
+    "fpsReason": "CLI 无头环境未挂载 RAF 采样循环；帧率需在有头/真机走查时用性能面板或 FPS 计数器补测。",
+    "webgl": "headless 内带 swiftshader 兜底；若截图仍为「硬件 WebGL 不可用」层，说明无头环境无法跑 3D，留待真机/有头走查（见 L7-017）"
+  },
+  "gaps": []
+}

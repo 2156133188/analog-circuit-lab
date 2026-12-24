@@ -1,0 +1,527 @@
+[
+ {
+  "file": "boards/r2-01.glb",
+  "bytes": 657872,
+  "nodes": 48,
+  "meshes": 37,
+  "ext": [],
+  "extrasKeys": [
+   "node",
+   "ref",
+   "component_type",
+   "value",
+   "terminals",
+   "shield",
+   "experiment",
+   "design_basis",
+   "envelope_mm",
+   "signal_path"
+  ]
+ },
+ {
+  "file": "boards/r2-02.glb",
+  "bytes": 1393208,
+  "nodes": 81,
+  "meshes": 65,
+  "ext": [],
+  "extrasKeys": [
+   "ref",
+   "component_type",
+   "value",
+   "terminals",
+   "positive_terminal",
+   "node",
+   "terminal_order",
+   "experiment",
+   "design_basis",
+   "envelope_mm",
+   "removable_load"
+  ]
+ },
+ {
+  "file": "boards/r2-05.glb",
+  "bytes": 1325932,
+  "nodes": 91,
+  "meshes": 73,
+  "ext": [],
+  "extrasKeys": [
+   "node",
+   "ref",
+   "component_type",
+   "value",
+   "terminals",
+   "terminal_order",
+   "experiment",
+   "design_basis",
+   "envelope_mm",
+   "switch_K"
+  ]
+ },
+ {
+  "file": "boards/r2-08.glb",
+  "bytes": 2386508,
+  "nodes": 146,
+  "meshes": 97,
+  "ext": [],
+  "extrasKeys": [
+   "ref",
+   "component_type",
+   "value",
+   "terminals",
+   "node",
+   "terminal_order",
+   "experiment",
+   "design_basis",
+   "envelope_mm",
+   "configurations",
+   "chip_pinout"
+  ]
+ },
+ {
+  "file": "boards/r2-09.glb",
+  "bytes": 1802780,
+  "nodes": 116,
+  "meshes": 92,
+  "ext": [],
+  "extrasKeys": [
+   "ref",
+   "component_type",
+   "value",
+   "terminals",
+   "positive_terminal",
+   "node",
+   "bridges",
+   "terminal_order",
+   "experiment",
+   "design_basis",
+   "envelope_mm",
+   "feedback",
+   "RC"
+  ]
+ },
+ {
+  "file": "case.glb",
+  "bytes": 6431628,
+  "nodes": 90,
+  "meshes": 90,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "chips/uA741.glb",
+  "bytes": 43444,
+  "nodes": 5,
+  "meshes": 4,
+  "ext": [],
+  "extrasKeys": [
+   "chipId",
+   "model",
+   "silkscreen",
+   "package",
+   "pinCount",
+   "notchSide",
+   "pin1Mark",
+   "pins"
+  ]
+ },
+ {
+  "file": "instruments/afg.glb",
+  "bytes": 3194168,
+  "nodes": 27,
+  "meshes": 24,
+  "ext": [],
+  "extrasKeys": [
+   "port",
+   "socketKey",
+   "gameKey",
+   "instrumentControl",
+   "lcd",
+   "widthCm",
+   "heightCm",
+   "catalogue_W_H_D_mm",
+   "reference",
+   "orientation",
+   "manufacturer",
+   "scale",
+   "evidence",
+   "station"
+  ]
+ },
+ {
+  "file": "instruments/dmm.glb",
+  "bytes": 159052,
+  "nodes": 70,
+  "meshes": 70,
+  "ext": [
+   "KHR_materials_clearcoat",
+   "KHR_materials_transmission"
+  ],
+  "extrasKeys": [
+   "station",
+   "gameKey"
+  ]
+ },
+ {
+  "file": "instruments/millivolt.glb",
+  "bytes": 1409628,
+  "nodes": 244,
+  "meshes": 238,
+  "ext": [],
+  "extrasKeys": [
+   "angle_at_zero_deg",
+   "angle_at_full_scale_deg",
+   "nominal_reading_V",
+   "purpose",
+   "state_angles_deg",
+   "default_step",
+   "local_tip_axis",
+   "insertion_axis",
+   "display_type",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "instruments/psu.glb",
+  "bytes": 1200060,
+  "nodes": 166,
+  "meshes": 161,
+  "ext": [
+   "KHR_materials_clearcoat"
+  ],
+  "extrasKeys": [
+   "station",
+   "gameKey",
+   "source_mesh",
+   "panel_label",
+   "outward_axis",
+   "insertion_axis"
+  ]
+ },
+ {
+  "file": "instruments/scope.glb",
+  "bytes": 4014192,
+  "nodes": 16,
+  "meshes": 12,
+  "ext": [],
+  "extrasKeys": [
+   "gameKey",
+   "instrumentControl",
+   "port",
+   "socketKey",
+   "lcd",
+   "widthCm",
+   "heightCm",
+   "catalogue_W_H_D_mm",
+   "reference",
+   "orientation",
+   "manufacturer",
+   "scale",
+   "evidence",
+   "station"
+  ]
+ },
+ {
+  "file": "kits/01.glb",
+  "bytes": 956644,
+  "nodes": 1,
+  "meshes": 1,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "kits/02.glb",
+  "bytes": 1570920,
+  "nodes": 2,
+  "meshes": 2,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "kits/05.glb",
+  "bytes": 1667604,
+  "nodes": 3,
+  "meshes": 3,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "kits/08.glb",
+  "bytes": 1908324,
+  "nodes": 3,
+  "meshes": 3,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "kits/09.glb",
+  "bytes": 2076868,
+  "nodes": 1,
+  "meshes": 1,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "kits/UA741.glb",
+  "bytes": 38120,
+  "nodes": 1,
+  "meshes": 1,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "leads/ADAPTER_BNC_T.glb",
+  "bytes": 134164,
+  "nodes": 25,
+  "meshes": 18,
+  "ext": [],
+  "extrasKeys": [
+   "local_tip_axis",
+   "insertion_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BANANA_BLACK.glb",
+  "bytes": 417752,
+  "nodes": 32,
+  "meshes": 23,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BANANA_BLUE.glb",
+  "bytes": 335604,
+  "nodes": 32,
+  "meshes": 23,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id",
+   "leadId",
+   "color",
+   "type"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BANANA_GRAY.glb",
+  "bytes": 335652,
+  "nodes": 32,
+  "meshes": 23,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id",
+   "leadId",
+   "color",
+   "type"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BANANA_RED.glb",
+  "bytes": 417640,
+  "nodes": 32,
+  "meshes": 23,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BANANA_YELLOW.glb",
+  "bytes": 335660,
+  "nodes": 32,
+  "meshes": 23,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id",
+   "leadId",
+   "color",
+   "type"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BNC_BREAKOUT.glb",
+  "bytes": 507912,
+  "nodes": 47,
+  "meshes": 31,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "local_axis",
+   "open_angle_deg",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_BNC_PATCH.glb",
+  "bytes": 409396,
+  "nodes": 36,
+  "meshes": 27,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_CLIP_BLACK.glb",
+  "bytes": 375600,
+  "nodes": 29,
+  "meshes": 19,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "local_axis",
+   "open_angle_deg",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_CLIP_RED.glb",
+  "bytes": 375504,
+  "nodes": 29,
+  "meshes": 19,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "local_axis",
+   "open_angle_deg",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_DMM_BLACK.glb",
+  "bytes": 405504,
+  "nodes": 37,
+  "meshes": 28,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_DMM_RED.glb",
+  "bytes": 405364,
+  "nodes": 37,
+  "meshes": 28,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_SCOPE_CH1.glb",
+  "bytes": 595020,
+  "nodes": 59,
+  "meshes": 44,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "step_labels",
+   "axis",
+   "travel_m",
+   "local_axis",
+   "open_angle_deg",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/LEAD_SCOPE_CH2.glb",
+  "bytes": 595012,
+  "nodes": 59,
+  "meshes": 44,
+  "ext": [],
+  "extrasKeys": [
+   "outer_diameter_m",
+   "pose",
+   "local_tip_axis",
+   "step_labels",
+   "axis",
+   "travel_m",
+   "local_axis",
+   "open_angle_deg",
+   "asset_id"
+  ]
+ },
+ {
+  "file": "leads/RACK_PROBE.glb",
+  "bytes": 1113864,
+  "nodes": 28,
+  "meshes": 24,
+  "ext": [],
+  "extrasKeys": [
+   "asset_id"
+  ]
+ },
+ {
+  "file": "tools/chip-clip.glb",
+  "bytes": 47840,
+  "nodes": 22,
+  "meshes": 21,
+  "ext": [],
+  "extrasKeys": [
+   "tool",
+   "toolId",
+   "kind",
+   "envelopeMm"
+  ]
+ },
+ {
+  "file": "trainer.glb",
+  "bytes": 6452776,
+  "nodes": 20,
+  "meshes": 12,
+  "ext": [
+   "EXT_meshopt_compression",
+   "KHR_materials_specular"
+  ],
+  "extrasKeys": []
+ },
+ {
+  "file": "trays/rc-substitution.glb",
+  "bytes": 340412,
+  "nodes": 68,
+  "meshes": 47,
+  "ext": [],
+  "extrasKeys": []
+ },
+ {
+  "file": "trays/sample-tray.glb",
+  "bytes": 118004,
+  "nodes": 41,
+  "meshes": 15,
+  "ext": [],
+  "extrasKeys": []
+ }
+]

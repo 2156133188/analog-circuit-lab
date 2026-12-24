@@ -1,0 +1,30 @@
+[
+  {
+    "id": "discrete-resistor",
+    "type": "resistor",
+    "glb": "discrete/discrete-resistor.glb",
+    "anchors": [],
+    "objects": 30
+  },
+  {
+    "id": "discrete-capacitor",
+    "type": "capacitor",
+    "glb": "discrete/discrete-capacitor.glb",
+    "anchors": [],
+    "objects": 8
+  },
+  {
+    "id": "discrete-diode",
+    "type": "diode",
+    "glb": "discrete/discrete-diode.glb",
+    "anchors": [],
+    "objects": 5
+  },
+  {
+    "id": "discrete-transistor",
+    "type": "transistor",
+    "glb": "discrete/discrete-transistor.glb",
+    "anchors": [],
+    "objects": 5
+  }
+]
