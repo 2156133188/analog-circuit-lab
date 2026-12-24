@@ -73,3 +73,11 @@
 - 缓存版本 `start.js?v=rsi-delivery-22`、`runtime.js?v=rsi-report-19`（style 仍 `rsi-taskbar-4`）；`npm run build`（894.4kb）、`npm run check:analog`、`npm run check:kits` 全部 exit 0。
 - 新增 QA `tools/qa/lab3d/walk09.mjs`；`RSI/导师使用说明与验收记录.md` 已补 09 全程与落笔/找位置修复。
 - 风险/遗留：08 尚未从第一根线不跳步全程实跑（已跳步核对 U+ 4.08897e-6 V）；08 深跳 30–60 秒等待与 1361 行 DOM 全量创建仍为可选优化；无新阻塞 bug。main 仍 `03cbbf6` 未动未推。
+
+## 2026-12-24 11:07
+- 实验 08 不跳步完整学生路径实跑（fresh 单页面 `rsi=916`，无 reload/无跳步；`tools/qa/lab3d/walk08.mjs` 154 actions + `fill08.mjs`，全部真实鼠标点击/键盘/拖拽）：打开讲义 → 芯片架拿夹具/夹取 µA741/插入第二组 8P/放回夹具 → 断电拆跳线（门控安全）→ 反相比例 11 线 + 上电 + DMM 接板面 → 直流源调 −0.2/0.5 V 测 6 点 → 同相比例重接 6 线调 −0.2/0.5 V 测 6 点 → 反相加法重接 8 线调（0.3/0.2 V、−0.3/0.2 V）测 6 点 → 减法重接 6 线调（1/0.5 V、0.2/−0.2 V）测 6 点 → 积分网络 10 线 + 6 根探头，方波 100 Hz/6 Vpp 得 5.9973/1.0955 Vpp → 微分网络 5 线，正弦 1000 Hz/1.4142 Vpp 得 1.4102/19.5077 Vpp → 报告填写 60 项（姓名学号、手绘运放电路图 57 笔、6 条公式、6 个预习空、24 个理论估算、手绘积分波形、误差分析思考题）→ 提交 **100/100，0 项复核**。证据 `walk08_r9a..e.log`、`fill08_r9a.log`；截图 `rsi9-lab08-submitted.png`、`rsi9-lab08-report-page0-top/bottom.png`、`rsi9-lab08-report-page1-top/tables/bottom.png`、`rsi9-lab08-before-submit.png`、`rsi9-lab08-report-open.png`。
+- 08 实测结果自动回填报告（4 位有效数字，窄列完整）：表 8-1 U+ 0.000004089/0.000005679、U− 0.0009036/0.001255、Uo 2.01/−4.986；表 8-2 −0.1998/0.4995、−0.1989/0.5007、−2.188/5.508；表 8-3 0.000003868/0.00000294、0.001253/0.0009519、−4.974/1.02；表 8-4 0.4541/−0.1816、0.4558/−0.1806、−4.986/−3.987。全流程未发现阻塞 bug（芯片、DC 旋钮点击/拖动、跳线重接、探头、报告与提交均一次通过）。
+- 08 跳步不代填回归（fresh `rsi=918`）：从任务栏直接点第 1361 步“提交实验报告”，约 15–20 秒补齐 1360 步后实验台 `power=true`、报告 `report.values` 0 项、captures 0；提交得 **0/100，58 项需要复核**（`rsi9-lab08-skip-submit-empty.png`、`tmp-skip8.log`）。
+- 回归（新构建 894.4kb）：01 跳读 1 kHz 0.800047 Vrms（`rsi9-lab01-read1k.png`）；02 表 2-1 集电极 8.08665 V（`rsi9-lab02-collector.png`）；05 表 5-1 B₁ −0.043579 V（`rsi9-lab05-b1.png`）；09 V₁ 基极 B₁ 2.1348 V（`rsi9-lab09-b1.png`）。`npm run build`（894.4kb，与上轮一致无源码改动）、`npm run check:analog`（01 0.800 Vrms；02 8.087 V；05 1.2646/0.0001 Vpp；08 六配置通过；09 733.2 Hz/100k 753.6 Hz）、`npm run check:kits` 均 exit 0。
+- 新增 QA：`walk08.mjs`（08 全流程真实操作 walker：doChip、capture 等待、DC 旋钮最多 130 次、任意跳步等待）、`fill08.mjs`（08 报告 60 项真实点击/键入/两幅 SVG 手绘并提交）。`RSI/STATE.md`、`RSI/QUEUE.md`、`RSI/导师使用说明与验收记录.md` 已更新。
+- 风险/遗留：08 仍 1361 行全量 DOM（仅视觉折叠）、远跳自动补齐约 15–20 秒，均为可选优化；无新阻塞 bug。5 个实验均已不跳步全程 100/100。main 仍 `03cbbf6` 未动未推。
