@@ -43,23 +43,32 @@ node "model-source\实验板\蓝箱课程套件\check.mjs"
 node tools\asset-opt\edge_capture.mjs --root . --port 8795 --cdp-port 9345 --out "$env:TEMP\lab3d-p1-shots" --prefix after --labs "01,09"
 ```
 
-## Design notes
+## Design notes (instrument repair pass)
 
-- **Meshopt trade-off**: Blender's built-in meshopt exporter applies a 12-bit `EXPONENTIAL` filter to
-  POSITION/NORMAL, which is lossy (≈0.05 mm error at 0.2 m local coords, but up to 1–2 mm on assets whose
-  local coordinates are 2–5 m, e.g. classroom chalk strokes). P1 therefore uses Blender's built-in
-  `builtin_exp` mode only for `trainer.glb` (original export format, local coords < 0.2 m), and the lossless
-  `meshopt_pack.py` codec for every other optimized asset. `bench.glb` and `VICTOR-VC9806+.glb` were packed
-  losslessly from their original uncompressed buffers.
-- **BBox preservation**: after decimation, `optimize_glb.py` rescales each object's world-space AABB back to
-  its pre-decimation bounds (ratio guard 0.5–2.0), eliminating per-object bounding-box drift while leaving the
-  node transforms unchanged. Catastrophically collapsible/non-manifold objects are excluded and kept untouched
-  (see `CLASSROOM_EXCLUDE` / `defective exclusions` in `p1_optimize.py`).
-- **Hero protection**: `trainer.glb` only reduces the `Analog V2 static geometry` mesh (677,083 → 237,481 tris);
-  all 19 control/LED meshes are untouched (36,540 tris). GDS-1102A-U and AFG-2005 only reduce the housing mesh
-  (to 53,154 / 37,588 tris); all control/LCD/socket nodes, names, transforms and extras are unchanged.
+- **Meshopt**: all optimized assets now use the lossless `meshopt_pack.py` codec (no 12-bit `EXPONENTIAL`
+  filter). Blender's built-in `builtin_exp` mode is no longer used anywhere.
+- **Material-aware hard-surface simplification**: `optimize_glb.py` splits multi-material meshes by
+  material slot, applies `Weld + Limited Dissolve(1°) + Decimate` only to unprotected material parts,
+  joins back, then clears mangled custom split normals, restores the world AABB and applies a 30° `EdgeSplit`
+  (`use_edge_angle=True, split_angle=radians(30), use_edge_sharp=True`) before exporting. All 3D text /
+  silkscreen / scale / face material slots are excluded from decimation (0 decimation, triangle counts unchanged).
+- **Hero instruments**:
+  - `trainer.glb`: `丝印 / 暖白` (106,322 tris) + `面板 / 海蓝搪漆` (39,951 tris) and small marking/icon
+    materials are protected; jack/component/cylinder materials go through ratio 0.30; static 677,083 → 280,302,
+    36,540 control/LED tris untouched; BBox 0.000 mm.
+  - `GDS-1102A-U.glb` / `AFG-2005.glb`: `print/blueink/plaque/face/white/ivory/stripe(/lcd)` protected;
+    only housing structural materials decimated (ratio 0.5); BBox 0.000 mm.
+  - `VICTOR-VC9806+.glb`: 0 decimation, lossless meshopt; `panel_print` 3280×7280 → 1846×4096 (Lanczos PNG),
+    `logo_print` 2897×513 kept original size; `lcd_off` untouched.
+  - `INS_AC_MILLIVOLT.glb`: 0 decimation, lossless meshopt only (all scale ink / needle / pointer untouched).
+  - `bench.glb` `psu_body`: untouched geometry (0 decimation), kept in pruned bench.
+- **Background instruments** `INS_SCOPE` / `INS_GENERATOR` / `INS_PSU`: `Printed graphite`, fascia, display and
+  keycap material slots protected; remaining hard-surface material parts decimated (0.30 / 0.30 / 0.35) with
+  30° EdgeSplit and lossless meshopt.
 - **Background dressing**: 15 classroom assets reduced to ~40–46% of original triangle count (50–60% cut),
   tiny text/plaque meshes (<100 tris) and fragile exclusions kept untouched. DOC_Manual page-curl morph targets
   (`targetNames: ["掀起右下页角"]`) are preserved.
-- **Texture caps**: VICTOR `panel_print` 3280×7280 → 923×2048 (PNG, Lanczos), `logo_print` 2897×513 →
-  2048×363; DOC_Manual 1400×1980 → 724×1024 (×4); DOC_Terminal 1920×1080 → 1024×576.
+- **Texture caps**: VICTOR `panel_print` 1846×4096 (PNG Lanczos), `logo_print` 2897×513 (original); DOC_Manual
+  1400×1980 → 724×1024 (×4); DOC_Terminal 1920×1080 → 1024×576.
+- **Zoom comparison**: `python tools/asset-opt/zoom_compare.py --before-dir <baseline> --after-dir <after> --out-dir <after>`
+  writes 1:1 crops for trainer/scope/gen/dmm/millivolt/psu and prints MAE / p99 / max channel differences.

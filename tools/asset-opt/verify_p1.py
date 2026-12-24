@@ -49,7 +49,7 @@ TARGETS = [
 ]
 BENCH_KEEP = ['bench_body', 'psu_body', 'voltage', 'psuOn', 'board_body', 'card_body', 'studio_body']
 TEXTURE_LIMITS = {
-    'instruments/VICTOR-VC9806+.glb': 2048,
+    'instruments/VICTOR-VC9806+.glb': 4096,
     'classroom/DOC_Terminal.glb': 1024,
     'classroom/DOC_Manual.glb': 1024,
 }
