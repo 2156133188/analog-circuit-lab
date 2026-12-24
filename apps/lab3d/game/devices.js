@@ -47,7 +47,7 @@ const dmmById=Object.fromEntries(DMM_DIAL.map((entry,index)=>[entry.id,index]));
 const DMM_ANGLES=[150,137,123,107,95,80,73,66,60,51,37,23,11,0,-10,-25,-32,-43,-58,-74,-95,-105,-117,-125,-135,-144,-153,-163,-172,-180,-185,-197];
 const dmmAngle=index=>(DMM_ANGLES[index]??150)*Math.PI/180;
 
-export function createDevices({scene, state, course, extraControls, instruments, controlSource=scene, onChange}) {
+export function createDevices({scene, state, course, extraControls, instruments, controlSource=scene, onChange, redraw}) {
   const pf=8.79;
   const targets=[], controls=new Map(), displays={};
   const limits={voltage:[0,15,.5],negativeVoltage:[0,15,.5],frequency:[100,course.id==='01'?50000:5000,100],vpp:[.001,10,.01],rb:[10000,1000000,5000]};
@@ -251,59 +251,103 @@ export function createDevices({scene, state, course, extraControls, instruments,
     ({selected,entry,digit,heldDmm,relative,relativeOn,dmmHold,heldScope}=saved);
     cancel();
   }
-  function draw(){
-    function text(c,t,x,y,size,color='#c4f3d6'){c.fillStyle=color;c.font=`${size}px Consolas, monospace`;c.fillText(t,x,y);}
-    for(const [name,on,voltage,connected] of [['psu',state.psuOn,state.voltage,result?.powered],['negPsu',state.negOn,-state.negativeVoltage,result?.negativePowered]]){
-      const display=displays[name];if(!display)continue;
-      const c=display.ctx;c.fillStyle='#061912';c.fillRect(0,0,1024,512);
-      text(c,on?voltage.toFixed(2)+' V':name==='negPsu'?'− OUTPUT OFF':'OUTPUT OFF',60,205,85);
-      text(c,on?(connected?'CV  CONNECTED':'OUTPUT ON / OPEN'):'STANDBY',60,390,38,result?.fault?'#ff776b':'#80d9ab');
+  const drawKeys={};
+  const dirtyDisplays=new Set();
+  function textOn(c,t,x,y,size,color='#c4f3d6'){c.fillStyle=color;c.font=`${size}px Consolas, monospace`;c.fillText(t,x,y);}
+  function displayKey(name){
+    const fault=result?.fault||'';
+    if(name==='psu')return `${state.psuOn}|${Number(state.voltage).toFixed(2)}|${!!result?.powered}|${fault}`;
+    if(name==='negPsu')return `${state.negOn}|${Number(state.negativeVoltage).toFixed(2)}|${!!result?.negativePowered}|${fault}`;
+    if(name==='gen')return `${state.waveform}|${state.genOn}|${selected}|${entry}|${digit}|${Number(state.frequency).toFixed(1)}|${Number(state.vpp).toFixed(3)}`;
+    if(name==='dmm'){
+      const raw=dmmHold?heldDmm:result?.dmm;
+      return `${state.dmmIndex}|${state.dmmMode}|${dmmHold}|${relativeOn}|${relative}|${dmmBacklight}|${raw==null?'null':typeof raw==='number'?(Number.isFinite(raw)?raw.toFixed(5):'nan'):String(raw)}`;
     }
-    drawGenerator(displays.gen.ctx,state,{selected,entry,digit});
-    const c=displays.dmm.ctx;
-    c.fillStyle=dmmBacklight?'#dcf2b7':'#a7b99a';c.fillRect(0,0,1024,512);
-    const pos=DMM_DIAL[state.dmmIndex]??DMM_DIAL[DMM_DEFAULT];
-    const raw=dmmHold?heldDmm:result?.dmm;
-    const active=state.dmmMode!=='OFF';
-    const over=typeof raw==='number'&&Number.isFinite(raw)&&Math.abs(raw-relative)>pos.range*1.02;
-    let shown='',unit='';
-    if(active){
-      if(raw==null||(typeof raw==='number'&&!Number.isFinite(raw)))shown='----';
-      else if(typeof raw==='string')shown=raw;
-      else if(pos.mode==='V'){
-        const value=(raw-relative)*(pos.range===.2?1000:1);
-        shown=Math.abs(raw-relative)>pos.range*1.02?'OL':value.toFixed(pos.digits??3);
-        unit=pos.range===.2?'mV':'V';
-      }else if(pos.mode==='ACV'){
-        // AC voltage mode is capacitively coupled, so a DC bench signal reads zero.
-        shown=over?'OL':'0.000';unit='V';
-      }else if(pos.mode==='OHM'){
-        const value=Math.abs(raw-relative);
-        shown=value>pos.range*1.02?'OL':(value*(pos.scale??1)).toFixed(pos.digits??2);
-        unit=pos.unit??'Ω';
-      }else if(pos.mode==='DIODE'){
-        const value=raw-relative;
-        shown=value>3||value<-.1?'OL':value.toFixed(3);unit=value>3||value<-.1?'':'V';
-      }else if(pos.mode==='CONT'){
-        shown=Math.abs(raw)<.01?'0.0':'OL';
-      }else if(pos.mode==='A'||pos.mode==='ACA'){
-        // Bench circuits here have no series current path; probes read an open lead.
-        shown=over?'OL':'0.000';unit='A';
-      }else shown='----';
+    if(name==='scope'){
+      const reading=state.scopeRunning?result?.scope:heldScope;
+      const sample=a=>{
+        if(!a||!a.length)return '-';
+        let hash=2166136261;
+        for(let i=0;i<a.length;i++){hash^=(Math.round(a[i]*1e4)|0);hash=Math.imul(hash,16777619);}
+        return `${a.length}:${hash>>>0}`;
+      };
+      return `${state.ch1On}|${state.ch2On}|${state.scale1}|${state.scale2}|${state.pos1??0}|${state.pos2??0}|${state.timebase}|${state.scopeRunning}|${fault}|${reading?.vpp1??''}|${reading?.vpp2??''}|${reading?.frequency??''}|${sample(reading?.ch1)}|${sample(reading?.ch2)}`;
     }
-    const fn=active?(pos.mode==='V'?'DC '+pos.label:pos.mode==='OHM'?'Ω '+pos.label:pos.mode==='A'?'DC '+pos.label:pos.mode==='ACA'?'AC '+pos.label:pos.mode==='NS'||pos.mode==='HFE'||pos.mode==='FREQ'||pos.mode==='CAP'?pos.label:pos.mode==='DIODE'?'DIODE':pos.mode==='CONT'?'CONT':'AC '+pos.label):'OFF';
-    text(c,shown,42,325,shown.length>5?108:130,'#23372b');
-    if(unit)text(c,unit,42+Math.min(420,shown.length*72),315,50,'#23372b');
-    c.textAlign='right';
-    text(c,fn,730,100,46,'#23372b');
-    c.textAlign='left';
-    if(dmmHold)text(c,'HOLD',42,74,36,'#23372b');
-    if(relativeOn)text(c,'REL',205,74,36,'#23372b');
-    drawScope(displays.scope.ctx,state,state.scopeRunning?result?.scope:heldScope,course,result?.fault);
-    for(const d of Object.values(displays))d.texture.needsUpdate=true;
+    return '';
   }
+  function markDisplays(){
+    for(const name of Object.keys(displays)){
+      const key=displayKey(name);
+      if(drawKeys[name]!==key){drawKeys[name]=key;dirtyDisplays.add(name);}
+    }
+    if(dirtyDisplays.size)redraw?.();
+  }
+  function drawDisplay(name){
+    const display=displays[name];
+    if(!display)return;
+    const c=display.ctx;
+    if(name==='psu'||name==='negPsu'){
+      const on=name==='psu'?state.psuOn:state.negOn;
+      const voltage=name==='psu'?state.voltage:-state.negativeVoltage;
+      const connected=name==='psu'?result?.powered:result?.negativePowered;
+      c.fillStyle='#061912';c.fillRect(0,0,1024,512);
+      textOn(c,on?voltage.toFixed(2)+' V':name==='negPsu'?'− OUTPUT OFF':'OUTPUT OFF',60,205,85);
+      textOn(c,on?(connected?'CV  CONNECTED':'OUTPUT ON / OPEN'):'STANDBY',60,390,38,result?.fault?'#ff776b':'#80d9ab');
+    }else if(name==='gen'){
+      drawGenerator(c,state,{selected,entry,digit});
+    }else if(name==='dmm'){
+      c.fillStyle=dmmBacklight?'#dcf2b7':'#a7b99a';c.fillRect(0,0,1024,512);
+      const pos=DMM_DIAL[state.dmmIndex]??DMM_DIAL[DMM_DEFAULT];
+      const raw=dmmHold?heldDmm:result?.dmm;
+      const active=state.dmmMode!=='OFF';
+      const over=typeof raw==='number'&&Number.isFinite(raw)&&Math.abs(raw-relative)>pos.range*1.02;
+      let shown='',unit='';
+      if(active){
+        if(raw==null||(typeof raw==='number'&&!Number.isFinite(raw)))shown='----';
+        else if(typeof raw==='string')shown=raw;
+        else if(pos.mode==='V'){
+          const value=(raw-relative)*(pos.range===.2?1000:1);
+          shown=Math.abs(raw-relative)>pos.range*1.02?'OL':value.toFixed(pos.digits??3);
+          unit=pos.range===.2?'mV':'V';
+        }else if(pos.mode==='ACV'){
+          shown=over?'OL':'0.000';unit='V';
+        }else if(pos.mode==='OHM'){
+          const value=Math.abs(raw-relative);
+          shown=value>pos.range*1.02?'OL':(value*(pos.scale??1)).toFixed(pos.digits??2);
+          unit=pos.unit??'Ω';
+        }else if(pos.mode==='DIODE'){
+          const value=raw-relative;
+          shown=value>3||value<-.1?'OL':value.toFixed(3);unit=value>3||value<-.1?'':'V';
+        }else if(pos.mode==='CONT'){
+          shown=Math.abs(raw)<.01?'0.0':'OL';
+        }else if(pos.mode==='A'||pos.mode==='ACA'){
+          shown=over?'OL':'0.000';unit='A';
+        }else shown='----';
+      }
+      const fn=active?(pos.mode==='V'?'DC '+pos.label:pos.mode==='OHM'?'Ω '+pos.label:pos.mode==='A'?'DC '+pos.label:pos.mode==='ACA'?'AC '+pos.label:pos.mode==='NS'||pos.mode==='HFE'||pos.mode==='FREQ'||pos.mode==='CAP'?pos.label:pos.mode==='DIODE'?'DIODE':pos.mode==='CONT'?'CONT':'AC '+pos.label):'OFF';
+      textOn(c,shown,42,325,shown.length>5?108:130,'#23372b');
+      if(unit)textOn(c,unit,42+Math.min(420,shown.length*72),315,50,'#23372b');
+      c.textAlign='right';
+      textOn(c,fn,730,100,46,'#23372b');
+      c.textAlign='left';
+      if(dmmHold)textOn(c,'HOLD',42,74,36,'#23372b');
+      if(relativeOn)textOn(c,'REL',205,74,36,'#23372b');
+    }else if(name==='scope'){
+      drawScope(c,state,state.scopeRunning?result?.scope:heldScope,course,result?.fault);
+    }
+    display.texture.needsUpdate=true;
+  }
+  // Multiple state changes in one animation frame only repaint each dirty
+  // display once; the main render loop calls flush() right before drawing.
+  function flush(){
+    if(!dirtyDisplays.size)return false;
+    for(const name of dirtyDisplays)drawDisplay(name);
+    dirtyDisplays.clear();
+    return true;
+  }
+  function update(r){result=r||result||{};if(state.scopeRunning&&result.scope)heldScope=result.scope;rotate();markDisplays();}
   update();
-  return {targets,hit:target=>{const k=keyOf(target);return controls.get(k)||null;},hover,press,drag,release,step,cancel,update,focus:positions,controls,
+  return {targets,hit:target=>{const k=keyOf(target);return controls.get(k)||null;},hover,press,drag,release,step,cancel,update,flush,focus:positions,controls,
     setForGuide,restoreGuide,snapshotGuide:()=>({selected,entry,digit,heldDmm,relative,relativeOn,dmmHold,heldScope}),
     dispose(){for(const d of Object.values(displays)){scene.remove(d.mesh);d.texture.dispose();d.mesh.geometry.dispose();d.mesh.material.dispose();}for(const t of targets){scene.remove(t);t.geometry.dispose();t.material.dispose();}}};
 }

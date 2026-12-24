@@ -6,7 +6,7 @@ import {createGuideAssist} from './guide-assist.js';
 const storageKey='modian-guided-01-original-report-v1';
 const lab01Phases=['领任务','并联接线','测量并记录','器件测试','提交报告'];
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor}){
+export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor,onFrame}){
   const phases=lesson?.phases??lab01Phases;
   const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
   const root=document.createElement('aside');
@@ -73,7 +73,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const collapsed=card.classList.toggle('collapsed');
     collapseButton.textContent=collapsed?'›':'‹';
     collapseButton.setAttribute('aria-label',collapsed?'展开引导面板':'收起引导面板');
-    layoutDirty=true;
+    layoutDirty=true;wake();
   };
   const receipt=root.querySelector('dialog');
   // 文字气泡不再带头像；保留一个空实现，让原有调用处（show/react/look）可直接复用。
@@ -86,6 +86,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   let skippedRows=new Set(),skippedFields=new Set(),skippedSteps=new Set();
   let navigating=false,navStatus='';
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const wake=()=>onFrame?.();
   function persistProgress(){
     return {taken,captures:structuredClone(captures),submitted:structuredClone(submitted),
       skippedRows:[...skippedRows],skippedFields:[...skippedFields],skippedSteps:[...skippedSteps]};
@@ -247,6 +248,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function refresh(){
     if(!active)return step;
+    wake();
     const sandbox=helper?.sandbox;
     const values=sandbox?.values??viewValues();
     const data={...read(),values,captures:sandbox?.captures??captures,taken:sandbox?sandbox.taken:taken,
@@ -361,7 +363,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function flash(pose,mood,duration=.85){
     layoutDirty=true;reaction=mood;flashUntil=performance.now()+duration*1000;
-    avatar.react(pose,mood);
+    avatar.react(pose,mood);wake();
   }
   // 找位置：一次点击就把镜头带到当前目标所在的仪器/箱面，不再需要先点一次“锁定”再点一次。
   function focusRef(ref){
@@ -408,7 +410,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     return '';
   }
   function jumpToCue(ref){
-    linger=null;forced=true;layoutDirty=true;flash('idle','curieux');
+    linger=null;forced=true;layoutDirty=true;wake();flash('idle','curieux');
     focusRef(ref);
   }
   function updateCues(data,width,height){
@@ -511,18 +513,19 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     }
   }
   function frame(now,sceneChanged){
-    if(!active||!step)return;
+    if(!active||!step)return false;
+    const more=()=>Boolean(layoutDirty||(typing&&!typing.complete)||(linger&&now<linger.end)||(reaction&&now<flashUntil));
     // A lead plug/unplug tween only flips the helper button out of "请稍候…" once
     // the animation finishes; refresh as soon as the connection settles.
     if(assist&&!!assist.busy!==connectionBusy){connectionBusy=!!assist.busy;if(!connectionBusy)refresh();}
     layoutDirty||=sceneChanged;
-    if(now-lastFrame<40)return;
+    if(now-lastFrame<40)return more();
     lastFrame=now;
     const dialogOpen=document.hidden||!!document.querySelector('dialog[open]');
     if(dialogOpen!==sceneDialog){sceneDialog=dialogOpen;layoutDirty=true;}
     if(dialogOpen){
       if(layoutDirty)hideCues();
-      layoutDirty=false;return;
+      layoutDirty=false;return false;
     }
     if(reaction&&now>flashUntil){
       reaction=null;layoutDirty=true;
@@ -533,7 +536,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       avatar.react(step.waiting?'thinking':'idle',step.wrong?'confus':'attentif');
       
     }
-    if(!layoutDirty){tickSpeech(now);return;}
+    if(!layoutDirty){tickSpeech(now);return more();}
     layoutDirty=false;
     const data=read();
     const ref=linger?.anchor??step.anchor;
@@ -544,7 +547,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const closeView=Boolean(data.focused);
     const dmm=data.focused==='dmm';
     card.classList.toggle('guide-offscreen',!real);
-    if(step.id==='done'&&!reaction){hideCues();return;}
+    if(step.id==='done'&&!reaction){hideCues();return more();}
     const point=real?projectedPoint:(dmm?{x:width*.12,y:height*.43}:{x:width*.24,y:height*.43});
     // 万用表读数时把目标环移到屏幕下沿，避免圆环压住数字和单位。
     if(real&&!linger&&ref.type==='display'&&ref.station==='dmm')point.y+=50;
@@ -571,7 +574,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     }
     line.style.visibility=bubble.hidden||!real?'hidden':'';
     updateCues(data,width,height);
-    if(bubble.hidden)return;
+    if(bubble.hidden)return more();
     bubble.dataset.mood=linger?'done':reaction??(step.wrong?'confus':'attentif');
     const bw=bubble.offsetWidth,bh=bubble.offsetHeight;
     const hud=card.getBoundingClientRect();
@@ -612,6 +615,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const path='M '+(tailX-dy/len*8)+' '+(tailY+dx/len*8)+' L '+tx+' '+ty+' L '+(tailX+dy/len*7)+' '+(tailY-dx/len*7);
     for(const edge of paths)edge.setAttribute('d',path);
     avatar.look(point.x-winner.x-40,point.y-winner.y-bh/2);
+    return more();
   }
   return {
     get step(){return step;},

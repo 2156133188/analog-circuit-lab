@@ -1,8 +1,33 @@
 import * as THREE from 'three';
-import { worldPoint, localPoint, stationAngle } from './layout.js';
+import { worldPoint, stationAngle, worldPointInto, localPointInto } from './layout.js';
+
+// Reusable scratch values for the per-frame rope physics and tube updates so the
+// hot loop performs zero temporary allocations.
+const _lp=[0,0,0], _wp=[0,0,0], _lp2=[0,0,0];
+const _pOld=new THREE.Vector3(), _pVel=new THREE.Vector3(), _link=new THREE.Vector3();
+const _bendMid=new THREE.Vector3(), _bendOffset=new THREE.Vector3();
+const _closestTmp=new THREE.Vector3(), _desired=new THREE.Vector3();
+const _endTmp=new THREE.Vector3(), _tailTmp=new THREE.Vector3(), _startTmp=new THREE.Vector3(), _dirTmp=new THREE.Vector3();
+const _aboveTmp=new THREE.Vector3();
+const _frameAxis=new THREE.Vector3(), _frameVec=new THREE.Vector3(), _frameMat=new THREE.Matrix4();
+const _DOWN=new THREE.Vector3(0,-1,0), _UP=new THREE.Vector3(0,1,0);
+const TUBE_SEGMENTS=40, TUBE_RADIAL=7, TUBE_ROWS=TUBE_SEGMENTS+1, TUBE_COLS=TUBE_RADIAL+1;
+const TUBE_VERTICES=TUBE_ROWS*TUBE_COLS;
+const TUBE_INDICES=(()=>{
+  const indices=new Uint16Array(TUBE_SEGMENTS*TUBE_RADIAL*6);
+  let k=0;
+  for(let j=1;j<=TUBE_SEGMENTS;j++){
+    for(let i=1;i<=TUBE_RADIAL;i++){
+      const a=TUBE_COLS*(j-1)+(i-1), b=TUBE_COLS*j+(i-1), c=TUBE_COLS*j+i, d=TUBE_COLS*(j-1)+i;
+      indices[k++]=a;indices[k++]=b;indices[k++]=d;
+      indices[k++]=b;indices[k++]=c;indices[k++]=d;
+    }
+  }
+  return indices;
+})();
 
 // All positions are Blender centimetres, with Z up.
-export function createLeads({ scene, course, courseTargets, boardBounds, extraSockets, onConnect = () => {}, onInteraction = () => {} }) {
+export function createLeads({ scene, course, courseTargets, boardBounds, extraSockets, onConnect = () => {}, onInteraction = () => {}, lowPower = () => false }) {
   const data = window.BENCH_WIRING;
   if (!data) throw new Error('BENCH_WIRING must be loaded before leads.js');
   const v = a => new THREE.Vector3(...a);
@@ -57,24 +82,123 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     return {obj,hit};
   }
   const stationFor = plug => plug.startsWith('neg') ? 'negPsu' : plug.startsWith('psu') ? 'psu' : plug === 'gen' ? 'gen' : plug.startsWith('ch') ? 'scope' : 'dmm';
-  const socket = plug => extraSockets[plug]?.position.clone() ?? v(worldPoint(stationFor(plug), plugPositions[plug]));
-  const socketDir = plug => extraSockets[plug]?.direction.clone() ?? (plug.startsWith('dmm') ? new THREE.Vector3(0,0,1) : new THREE.Vector3(0,-1,0).applyAxisAngle(new THREE.Vector3(0,0,1),stationAngle(stationFor(plug))));
+  const socketCache=new Map(), socketDirCache=new Map();
+  const socket = plug => {
+    let pos=socketCache.get(plug);
+    if(!pos){
+      pos=extraSockets[plug]?.position.clone() ?? v(worldPoint(stationFor(plug), plugPositions[plug]));
+      socketCache.set(plug,pos);
+    }
+    return pos;
+  };
+  const socketDir = plug => {
+    let dir=socketDirCache.get(plug);
+    if(!dir){
+      dir=extraSockets[plug]?.direction.clone() ?? (plug.startsWith('dmm') ? new THREE.Vector3(0,0,1) : new THREE.Vector3(0,-1,0).applyAxisAngle(new THREE.Vector3(0,0,1),stationAngle(stationFor(plug))));
+      socketDirCache.set(plug,dir);
+    }
+    return dir;
+  };
   function wire(color,radius) {
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(),mat(color,.7)); mesh.castShadow = true; group.add(mesh);
-    return {mesh,radius,last:null};
+    const geometry=new THREE.BufferGeometry();
+    const positions=new THREE.BufferAttribute(new Float32Array(TUBE_VERTICES*3),3).setUsage(THREE.DynamicDrawUsage);
+    const normals=new THREE.BufferAttribute(new Float32Array(TUBE_VERTICES*3),3).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position',positions);
+    geometry.setAttribute('normal',normals);
+    geometry.setIndex(new THREE.BufferAttribute(TUBE_INDICES.slice(),1));
+    const mesh = new THREE.Mesh(geometry,mat(color,.7)); mesh.castShadow = true; mesh.frustumCulled=false; group.add(mesh);
+    return {mesh,radius,last:null,positions,normals,
+      samples:Array.from({length:TUBE_ROWS},()=>new THREE.Vector3()),
+      tangents:Array.from({length:TUBE_ROWS},()=>new THREE.Vector3()),
+      frameNormals:Array.from({length:TUBE_ROWS},()=>new THREE.Vector3()),
+      binormals:Array.from({length:TUBE_ROWS},()=>new THREE.Vector3())};
   }
   function setWire(w, points) {
-    const signature=points.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).join(';');
-    if(signature===w.last) return; w.last=signature;
-    const curve = new THREE.CatmullRomCurve3(points,false,'centripetal');
-    const old=w.mesh.geometry; w.mesh.geometry=new THREE.TubeGeometry(curve,40,w.radius,7,false); old.dispose();
+    let lastCoords=w.lastCoords;
+    if(!lastCoords){lastCoords=new Float32Array(points.length*3);w.lastCoords=lastCoords;}
+    let changed=false,idx=0;
+    for(const p of points){
+      if(!changed&&(Math.abs(p.x-lastCoords[idx])>0.005||Math.abs(p.y-lastCoords[idx+1])>0.005||Math.abs(p.z-lastCoords[idx+2])>0.005))changed=true;
+      idx+=3;
+    }
+    if(!changed)return;
+    idx=0;
+    for(const p of points){lastCoords[idx]=p.x;lastCoords[idx+1]=p.y;lastCoords[idx+2]=p.z;idx+=3;}
+    const samples=w.samples;
+    let lengths=w.shapeLengths;
+    if(!lengths||lengths.length!==points.length)lengths=w.shapeLengths=new Float32Array(points.length);
+    lengths[0]=0;
+    for(let i=1;i<points.length;i++)lengths[i]=lengths[i-1]+points[i].distanceTo(points[i-1]);
+    const total=lengths[points.length-1]||1;
+    let seg=0;
+    for(let i=0;i<=TUBE_SEGMENTS;i++){
+      const target=total*i/TUBE_SEGMENTS;
+      while(seg<points.length-2&&lengths[seg+1]<target)seg++;
+      const a=points[seg],b=points[seg+1];
+      const span=lengths[seg+1]-lengths[seg]||1;
+      const t=Math.max(0,Math.min(1,(target-lengths[seg])/span));
+      samples[i].lerpVectors(a,b,t);
+    }
+    const tangents=w.tangents;
+    for(let i=0;i<=TUBE_SEGMENTS;i++){
+      if(i===0)tangents[i].subVectors(samples[1],samples[0]);
+      else if(i===TUBE_SEGMENTS)tangents[i].subVectors(samples[TUBE_SEGMENTS],samples[TUBE_SEGMENTS-1]);
+      else tangents[i].subVectors(samples[i+1],samples[i-1]);
+      if(tangents[i].lengthSq()<1e-8)tangents[i].set(0,1,0);
+      else tangents[i].normalize();
+    }
+    const frameNormals=w.frameNormals, binormals=w.binormals;
+    const t0=tangents[0];
+    let min=Number.MAX_VALUE,nx=0,ny=0,nz=0;
+    const tx=Math.abs(t0.x);
+    if(tx<=min){min=tx;nx=1;ny=0;nz=0;}
+    const ty=Math.abs(t0.y);
+    if(ty<=min){min=ty;nx=0;ny=1;nz=0;}
+    const tz=Math.abs(t0.z);
+    if(tz<=min){min=tz;nz=1;}
+    _frameAxis.set(nx,ny,nz);
+    _frameVec.crossVectors(t0,_frameAxis).normalize();
+    frameNormals[0].crossVectors(t0,_frameVec);
+    binormals[0].crossVectors(t0,frameNormals[0]);
+    for(let i=1;i<=TUBE_SEGMENTS;i++){
+      frameNormals[i].copy(frameNormals[i-1]);
+      binormals[i].copy(binormals[i-1]);
+      _frameVec.crossVectors(tangents[i-1],tangents[i]);
+      if(_frameVec.length()>Number.EPSILON){
+        _frameVec.normalize();
+        const theta=Math.acos(THREE.MathUtils.clamp(tangents[i-1].dot(tangents[i]),-1,1));
+        frameNormals[i].applyMatrix4(_frameMat.makeRotationAxis(_frameVec,theta));
+      }
+      binormals[i].crossVectors(tangents[i],frameNormals[i]);
+    }
+    const pos=w.positions.array, nrm=w.normals.array;
+    const radius=w.radius;
+    let out=0;
+    for(let i=0;i<=TUBE_SEGMENTS;i++){
+      const P=samples[i],N=frameNormals[i],B=binormals[i];
+      for(let j=0;j<=TUBE_RADIAL;j++){
+        const angle=j/TUBE_RADIAL*Math.PI*2;
+        const sin=Math.sin(angle), cos=-Math.cos(angle);
+        let x=cos*N.x+sin*B.x, y=cos*N.y+sin*B.y, z=cos*N.z+sin*B.z;
+        const len=Math.hypot(x,y,z)||1;
+        x/=len;y/=len;z/=len;
+        nrm[out]=x;nrm[out+1]=y;nrm[out+2]=z;
+        pos[out]=P.x+radius*x;pos[out+1]=P.y+radius*y;pos[out+2]=P.z+radius*z;
+        out+=3;
+      }
+    }
+    w.positions.needsUpdate=w.normals.needsUpdate=true;
   }
   // The board and meter are solids. The instruments are behind their sockets;
   // their leads emerge toward the user, so their tops must not lift the cable.
   function support(x,y,r=.1) {
-    const board=localPoint('board',[x,y,0]);
-    if(!courseTargets && board[0]>=-30-r && board[0]<=20+r && board[1]>=-28.9-r && board[1]<=4.1+r)
-      return worldPoint('board',[0,0,4.58+r])[2];
+    if(!courseTargets){
+      localPointInto('board',x,y,0,_lp);
+      if(_lp[0]>=-30-r && _lp[0]<=20+r && _lp[1]>=-28.9-r && _lp[1]<=4.1+r){
+        worldPointInto('board',0,0,4.58+r,_wp);
+        return _wp[2];
+      }
+    }
     if(boardBounds?.supports){
       for(const part of boardBounds.supports){
         if(Math.abs(x-part.x)<=part.width/2+r && Math.abs(y-part.y)<=part.depth/2+r)return part.z+r;
@@ -89,23 +213,27 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   // A damped position-based rope. Length is set once from the work area's reach,
   // while gravity, contact and constraint relaxation determine the slack shape.
   function rope(w,start,end,startDir,endDir,dt,slack=1.13,workReach=true,clearDmm=false) {
-    const n=36, a=start.clone().addScaledVector(startDir,1.35), b=end.clone().addScaledVector(endDir,1.25);
+    const n=36;
+    if(!w.aVec){w.aVec=new THREE.Vector3();w.bVec=new THREE.Vector3();}
+    const a=w.aVec.copy(start).addScaledVector(startDir,1.35), b=w.bVec.copy(end).addScaledVector(endDir,1.25);
     const clearMeter=p=>{
       if(!clearDmm)return;
-      const [mx,my,mz]=localPoint('dmm',[p.x,p.y,p.z]);
-      if(mx>27.7&&mx<38.3&&my>-27.5&&my<-7.6&&mz<4.8)p.z=Math.max(p.z,4.82+w.radius);
+      localPointInto('dmm',p.x,p.y,p.z,_lp2);
+      if(_lp2[0]>27.7&&_lp2[0]<38.3&&_lp2[1]>-27.5&&_lp2[1]<-7.6&&_lp2[2]<4.8)p.z=Math.max(p.z,4.82+w.radius);
     };
+    const low=lowPower();
     if(!w.nodes) {
       const dist=a.distanceTo(b);
       const reach=workReach ? Math.max(...targets.map(p=>a.distanceTo(p.pos)))+5 : 0;
       w.length=Math.max(dist*slack, dist+(workReach?5:.5), reach);
       w.nodes=[]; w.prev=[];
-      const d=b.clone().sub(a), side=new THREE.Vector3(-d.y,d.x,0).normalize();
+      const d=_link.subVectors(b,a), side=new THREE.Vector3(-d.y,d.x,0).normalize();
       if(clearDmm){
         // Parked / connected DMM probes must not throw their slack loop over the
         // meter body or faceplate: bias the loop outward and toward the bench front.
-        const mid=a.clone().add(b).multiplyScalar(.5), localMid=localPoint('dmm',[mid.x,mid.y,mid.z]);
-        side.set(localMid[0]>=33?.55:-.55,-1,0).normalize();
+        const mid=a.clone().add(b).multiplyScalar(.5);
+        localPointInto('dmm',mid.x,mid.y,mid.z,_lp2);
+        side.set(_lp2[0]>=33?.55:-.55,-1,0).normalize();
       }
       for(let i=0;i<=n;i++) {
         const t=i/n, p=a.clone().lerp(b,t).addScaledVector(side,Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*Math.min(13,Math.sqrt(Math.max(0,w.length-dist)*dist)*.5));
@@ -113,6 +241,8 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
         clearMeter(p);
         w.nodes.push(p); w.prev.push(p.clone());
       }
+      w.shape=Array.from({length:n+3},()=>new THREE.Vector3());
+      w.shapeNext=Array.from({length:n+3},()=>new THREE.Vector3());
       // Settle at creation, so the first rendered frame has no rising tails.
       for(let i=0;i<100;i++) step(1/60);
       w.lastA=a.clone();w.lastB=b.clone();w.awake=false;w.stillFor=0;w.accumulator=0;
@@ -123,8 +253,9 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     else if(w.awake)w.stillFor+=dt;
     w.lastA.copy(a);w.lastB.copy(b);
     if(w.awake && dt>0){
+      const substep=low?1/45:1/60;
       w.accumulator=Math.min(w.accumulator+dt,.05);
-      while(w.accumulator>=1/60){step(1/60);w.accumulator-=1/60;}
+      while(w.accumulator>=substep){step(substep);w.accumulator-=substep;}
       if(w.stillFor>=.8){
         w.awake=false;w.accumulator=0;
         for(let i=0;i<=n;i++)w.prev[i].copy(w.nodes[i]);
@@ -132,39 +263,47 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }
     function step(h) {
       const nodes=w.nodes, prev=w.prev, segment=w.length/n;
+      const iterations=low?9:14;
       nodes[0].copy(a); nodes[n].copy(b);
       for(let i=1;i<n;i++) {
-        const p=nodes[i], old=p.clone(), velocity=p.clone().sub(prev[i]).multiplyScalar(.90);
-        p.add(velocity); p.z-=72*h*h; prev[i].copy(old);
+        const p=nodes[i];
+        _pOld.copy(p);
+        _pVel.copy(p).sub(prev[i]).multiplyScalar(.90);
+        p.add(_pVel); p.z-=72*h*h; prev[i].copy(_pOld);
       }
-      for(let k=0;k<14;k++) {
+      for(let k=0;k<iterations;k++) {
         nodes[0].copy(a); nodes[n].copy(b);
         for(let i=0;i<n;i++) {
-          const delta=nodes[i+1].clone().sub(nodes[i]), d=delta.length()||1;
-          const correction=delta.multiplyScalar((d-segment)/d);
-          if(i===0) nodes[i+1].sub(correction);
-          else if(i===n-1) nodes[i].add(correction);
-          else {nodes[i].addScaledVector(correction,.5);nodes[i+1].addScaledVector(correction,-.5);}
+          _link.subVectors(nodes[i+1],nodes[i]);
+          const d=_link.length()||1;
+          _link.multiplyScalar((d-segment)/d);
+          if(i===0) nodes[i+1].sub(_link);
+          else if(i===n-1) nodes[i].add(_link);
+          else {nodes[i].addScaledVector(_link,.5);nodes[i+1].addScaledVector(_link,-.5);}
         }
         // Bending stiffness spreads turns across several segments; the thicker
         // coaxial trunk resists tighter bends than the soft silicone branches.
         for(let i=2;i<n-1;i++) {
-          const mid=nodes[i-1].clone().add(nodes[i+1]).multiplyScalar(.5);
-          if(workReach) nodes[i].lerp(mid,.055);
+          _bendMid.addVectors(nodes[i-1],nodes[i+1]).multiplyScalar(.5);
+          if(workReach) nodes[i].lerp(_bendMid,.055);
           else {
-            const offset=nodes[i].clone().sub(mid), limit=segment*segment/(2*1.2);
-            if(offset.length()>limit) nodes[i].copy(mid).add(offset.setLength(limit));
+            _bendOffset.subVectors(nodes[i],_bendMid);
+            const limit=segment*segment/(2*1.2);
+            if(_bendOffset.length()>limit) nodes[i].copy(_bendMid).add(_bendOffset.setLength(limit));
           }
         }
         for(let i=1;i<n;i++) {
           const p=nodes[i];
           // Cables from the rear instruments pass beside the handheld meter.
           if(a.y>0){
-            const [mx,my,mz]=localPoint('dmm',[p.x,p.y,p.z]);
-            if(mx>27.9 && mx<38.1 && my>-27.3 && my<-7.9 && mz<4.65)
-              p.fromArray(worldPoint('dmm',[27.9,my,mz]));
+            localPointInto('dmm',p.x,p.y,p.z,_lp2);
+            if(_lp2[0]>27.9 && _lp2[0]<38.1 && _lp2[1]>-27.3 && _lp2[1]<-7.9 && _lp2[2]<4.65){
+              worldPointInto('dmm',27.9,_lp2[1],_lp2[2],_wp);
+              p.set(_wp[0],_wp[1],_wp[2]);
+            }
           }
-          p.z=Math.max(p.z,support(p.x,p.y,w.radius));
+          const floor=support(p.x,p.y,w.radius);
+          if(p.z<floor)p.z=floor;
           clearMeter(p);
         }
       }
@@ -172,20 +311,27 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }
     // A compliant jacket bridges the point constraints instead of displaying
     // their tiny numerical zigzags. Keep both strain-relief tangents fixed.
-    const shape=[start.clone(),a.clone(),...w.nodes.slice(1,-1).map(p=>p.clone()),b.clone(),end.clone()];
+    const shape=w.shape;
+    shape[0].copy(start);shape[1].copy(a);
+    for(let i=1;i<n;i++)shape[i+1].copy(w.nodes[i]);
+    shape[n+1].copy(b);shape[n+2].copy(end);
+    let current=shape,next=w.shapeNext;
     for(let pass=0;pass<12;pass++) {
-      const next=shape.map(p=>p.clone());
+      for(let i=0;i<shape.length;i++)next[i].copy(current[i]);
       for(let i=2;i<shape.length-2;i++) {
-        next[i].copy(shape[i]).multiplyScalar(.5).addScaledVector(shape[i-1],.25).addScaledVector(shape[i+1],.25);
+        next[i].copy(current[i]).multiplyScalar(.5).addScaledVector(current[i-1],.25).addScaledVector(current[i+1],.25);
         next[i].z=Math.max(next[i].z,support(next[i].x,next[i].y,w.radius));
         clearMeter(next[i]);
       }
-      for(let i=2;i<shape.length-2;i++) shape[i].copy(next[i]);
+      const swap=current;current=next;next=swap;
     }
-    setWire(w,shape);
+    w.shape=current;w.shapeNext=next;
+    setWire(w,current);
+    w.last=true;
   }
   const branches = {};
   const dmmTails = {};
+  const branchList=[];
   for (const [id,plug,park,kind,color,cableColor] of specs) {
     const {obj,hit}=connector(kind,color); group.add(obj);
     const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[44.6,-29.4,.55],dmmBlack:[44.6,-33.2,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
@@ -197,6 +343,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     if (['gen','ch1','ch2','meter'].includes(plug) && !branches[plug]) {
       const p=socket(plug), dir=socketDir(plug); const split=p.clone().addScaledVector(dir,5.8); split.z=support(split.x,split.y)+.23;
       branches[plug]={split,wire:wire(cableColor,.15)};
+      branchList.push([plug,branches[plug]]);
       const jacket=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),dark); jacket.position.copy(split); group.add(jacket);
     }
     if((plug==='dmmRed'||plug==='dmmBlack')&&!dmmTails[plug]){
@@ -249,7 +396,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   }
   const cursor = new THREE.Mesh(new THREE.RingGeometry(.20,.28,24),new THREE.MeshBasicMaterial({color:0xffda70,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
   cursor.visible=false; group.add(cursor);
-  let held=null, candidate=null, hovered=null, hoverChanged=false, pointerPoint=new THREE.Vector3(), time=0;
+  let held=null, candidate=null, hovered=null, hoverChanged=false, pointerPoint=new THREE.Vector3(), time=0, heldConverging=false, markerAnimating=false;
   const plane=new THREE.Plane(new THREE.Vector3(0,0,1),-6.8);
   const uprightQ=new THREE.Quaternion();
   const handQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,.65,.76).normalize());
@@ -267,7 +414,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     let best=null, dist=densePanel ? 1.05 : courseTargets?1.45:2.7;
     for(const target of targets) {
       if(held?.kind==='banana' && leads.some(l=>l!==held && l.kind==='banana' && (l.slot===target.slot || l.animation?.slot===target.slot))) continue;
-      if(raycaster&&target.pos.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction)<0)continue;
+      if(raycaster&&_closestTmp.subVectors(target.pos,raycaster.ray.origin).dot(raycaster.ray.direction)<0)continue;
       const d=courseTargets&&raycaster ? raycaster.ray.distanceToPoint(target.pos) : Math.hypot(point.x-target.pos.x,point.y-target.pos.y); if(d<dist){dist=d;best=target;}
     }
     return best;
@@ -369,15 +516,21 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   }
   function update(elapsed,raycaster) {
     const dt=Math.min(.05,Math.max(0,elapsed||0)); time+=dt;hoverChanged=false;
+    heldConverging=false;markerAnimating=false;
     if(held && raycaster) {
       const p=pointer(raycaster); candidate=closest(p,raycaster);
-      const desired=p.clone();
+      const desired=_desired.copy(p);
       if(candidate) {const strength=1-THREE.MathUtils.clamp(Math.hypot(p.x-candidate.pos.x,p.y-candidate.pos.y)/2.7,0,1); desired.lerp(candidate.pos,strength*.62); desired.z+=.35;}
       if(held.detach) {
         const d=held.detach; d.elapsed+=dt; const t=Math.min(1,d.elapsed/.23);
         held.obj.position.copy(d.from).addScaledVector(d.axis,2.0*t);
         if(t===1) held.detach=null;
-      } else { held.obj.position.lerp(desired,1-Math.exp(-dt*10)); held.obj.quaternion.slerp(handQ,1-Math.exp(-dt*8)); }
+        heldConverging=t<1;
+      } else {
+        held.obj.position.lerp(desired,1-Math.exp(-dt*10));
+        held.obj.quaternion.slerp(handQ,1-Math.exp(-dt*8));
+        heldConverging=held.obj.position.distanceToSquared(desired)>1e-4||Math.abs(held.obj.quaternion.dot(handQ))<0.9999;
+      }
       cursor.visible=true; cursor.position.copy(desired); cursor.position.z+=.05;
     }
     if(candidateMarker){
@@ -390,15 +543,18 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }else for(const target of targets) {
       const selected=held && candidate===target;
       const opacity=held ? (selected ? .95 : .34) : 0;
-      target.marker.material.opacity=THREE.MathUtils.lerp(target.marker.material.opacity,opacity,Math.min(1,dt*10));
-      target.marker.visible=target.marker.material.opacity>.015;
+      const previous=target.marker.material.opacity;
+      const next=THREE.MathUtils.lerp(previous,opacity,Math.min(1,dt*10));
+      target.marker.material.opacity=next;
+      target.marker.visible=next>.015;
+      if(Math.abs(next-opacity)>.003||Math.abs(next-previous)>1e-4)markerAnimating=true;
       const s=selected?1.12+.10*Math.sin(time*7):1; target.marker.scale.setScalar(s);
     }
     for(const lead of leads) {
       if(lead.animation) {
         const a=lead.animation; a.elapsed+=Math.max(0,elapsed||0); const t=Math.min(1,a.elapsed/a.duration), eased=t*t*(3-2*t);
         if(a.target!==null) {
-          const above=a.to.clone().add(new THREE.Vector3(0,0,2));
+          const above=_aboveTmp.copy(a.to);above.z+=2;
           if(t<.65) { const u=t/.65; lead.obj.position.lerpVectors(a.from,above,u*u*(3-2*u)); lead.obj.quaternion.slerpQuaternions(a.fromQ,a.toQ,u); }
           else { const u=(t-.65)/.35; lead.obj.position.lerpVectors(above,a.to,u*u*(3-2*u)); lead.obj.quaternion.copy(a.toQ); }
         } else { lead.obj.position.lerpVectors(a.from,a.to,eased); lead.obj.position.z+=Math.sin(Math.PI*t)*.6; lead.obj.quaternion.slerpQuaternions(a.fromQ,a.toQ,eased); }
@@ -406,18 +562,24 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       }
       // localToWorld must reflect this frame's connector pose, not the previous render.
       lead.obj.updateMatrixWorld(true);
-      const end=lead.obj.localToWorld(new THREE.Vector3(0,0,lead.obj.userData.cableZ));
-      const probeTail=new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
+      _endTmp.set(0,0,lead.obj.userData.cableZ);
+      lead.obj.localToWorld(_endTmp);
+      _tailTmp.set(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
       const dmmTail=dmmTails[lead.plug];
-      const branched=!!branches[lead.plug];
-      const start=branches[lead.plug]?.split.clone()||dmmTail?.split.clone()||socket(lead.plug).addScaledVector(socketDir(lead.plug),1.08);
-      const startDir=branched?new THREE.Vector3(0,-1,0):dmmTail?dmmTail.dir.clone():socketDir(lead.plug);
-      rope(lead.wire,start,end,startDir,probeTail,dt,1.13,true,lead.plug.startsWith('dmm'));
+      const branch=branches[lead.plug];
+      if(branch) _startTmp.copy(branch.split);
+      else if(dmmTail) _startTmp.copy(dmmTail.split);
+      else _startTmp.copy(socket(lead.plug)).addScaledVector(socketDir(lead.plug),1.08);
+      if(branch) _dirTmp.copy(_DOWN);
+      else if(dmmTail) _dirTmp.copy(dmmTail.dir);
+      else _dirTmp.copy(socketDir(lead.plug));
+      rope(lead.wire,_startTmp,_endTmp,_dirTmp,_tailTmp,dt,1.13,true,lead.plug.startsWith('dmm'));
       if(lead===hovered && !held) lead.obj.scale.setScalar(1.06); else lead.obj.scale.setScalar(1);
     }
-    for(const [id,b] of Object.entries(branches)) {
-      const dir=socketDir(id), p=socket(id).addScaledVector(dir,1.08);
-      rope(b.wire,p,b.split,dir,new THREE.Vector3(0,1,0),dt,1.08,false);
+    for(const [id,b] of branchList) {
+      const dir=socketDir(id);
+      const p=_startTmp.copy(socket(id)).addScaledVector(dir,1.08);
+      rope(b.wire,p,b.split,dir,_UP,dt,1.08,false);
     }
   }
   update(0,null);
@@ -433,8 +595,8 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   }
   return {trace,leadPosition,pick,pickHit,hover,press,update,cancel,reset,setConnection,
     get connecting(){return leads.some(lead=>lead.animation);},
-    get moving(){return !!held || hoverChanged || leads.some(l=>l.animation||l.wire.awake) ||
-      Object.values(branches).some(b=>b.wire.awake) || markers.some(m=>m.material.opacity>.015);},
+    get moving(){return hoverChanged || heldConverging || markerAnimating ||
+      leads.some(l=>l.animation||l.wire.awake) || branchList.some(([,b])=>b.wire.awake);},
     get candidate(){return candidate?.id||null;},get candidateLabel(){return candidate?.label; },get targets(){return targets},get held(){return held?.id||null;},markers,group,info:{negMinus:{name:'负电源 −V 蓝线'},negCommon:{name:'负电源 0V 灰线'},meterTip:{name:'交流毫伏表测量夹'},meterGnd:{name:'交流毫伏表地夹'},psuPlus:{name:'电源正极',color:'红色'},psuMinus:{name:'电源负极',color:'黑色'},genTip:{name:'信号源探头',color:'黄色'},genGnd:{name:'信号源地夹',color:'黑色'},ch1Tip:{name:'示波器 CH1 探头',color:'黄色'},ch1Gnd:{name:'CH1 地夹',color:'黑色'},ch2Tip:{name:'示波器 CH2 探头',color:'蓝色'},ch2Gnd:{name:'CH2 地夹',color:'黑色'},dmmRed:{name:'万用表红表笔',color:'红色'},dmmBlack:{name:'万用表黑表笔',color:'黑色'}}};
 }
 

@@ -30,20 +30,29 @@ export function place(asset,position,heading,tilt,station) {
   return group;
 }
 
-// Batch rigid copies by material, within the same room section. Preserve the
-// source vertex attributes, textures and transparent meshes.
-export function batchRigid(group, preserve = () => false) {
+// Batch rigid copies by material, within a spatial chunk of the room or prop so
+// Three.js frustum culling can drop off-screen regions instead of one giant mesh
+// spanning the whole classroom. Preserve source attributes, textures and transparency.
+export function batchRigid(group, preserve = () => false, options = {}) {
+  const chunkSize=options.chunkSize??240;
   group.updateWorldMatrix(true,true);
   const inverse=group.matrixWorld.clone().invert();
   const buckets=new Map();
+  const center=new THREE.Vector3();
   group.traverse(node=>{
     if(!node.isMesh || !node.visible || preserve(node) || Array.isArray(node.material) ||
       node.material.transparent || node.isSkinnedMesh || node.isInstancedMesh ||
       node.morphTargetInfluences?.length || node.geometry.groups.length>1) return;
     const layout=Object.entries(node.geometry.attributes).sort(([a],[b])=>a.localeCompare(b));
     if(layout.some(([,a])=>a.isInterleavedBufferAttribute))return;
+    let chunk='';
+    if(chunkSize>0){
+      if(!node.geometry.boundingBox)node.geometry.computeBoundingBox();
+      node.geometry.boundingBox.getCenter(center).applyMatrix4(node.matrixWorld);
+      chunk=`/c${Math.floor(center.x/chunkSize)},${Math.floor(center.y/chunkSize)},${Math.floor(center.z/chunkSize)}`;
+    }
     const key=[node.material.uuid,!!node.geometry.index,
-      ...layout.map(([name,a])=>[name,a.itemSize,a.normalized,a.array.constructor.name].join(':'))].join('/');
+      ...layout.map(([name,a])=>[name,a.itemSize,a.normalized,a.array.constructor.name].join(':'))].join('/')+chunk;
     const bucket=buckets.get(key) || [];
     bucket.push(node);
     buckets.set(key,bucket);
@@ -61,8 +70,11 @@ export function batchRigid(group, preserve = () => false) {
     const geometry=parts.includes(null)?null:mergeGeometries(parts);
     for(const part of parts)part?.dispose();
     if(!geometry)continue;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
     const mesh=new THREE.Mesh(geometry,nodes[0].material);
     mesh.name=nodes[0].name+' · batch';
+    mesh.frustumCulled=true;
     group.add(mesh);
     for(const node of nodes)node.removeFromParent();
   }
@@ -75,26 +87,30 @@ export async function loadRoom(loader) {
 
   const placed=place(asset,[0,0,0],0,0,'room');
   const root=asset.getObjectByName('ENV_Classroom');
-  if(root) {
-    for(const section of root.children)batchRigid(section);
-  }
+  batchRigid(placed);
   return placed;
 }
 
 
 async function attachDressing(loader, attach, recipes) {
   const omitted=[];
-  for(const [file,position,heading,tilt,station] of recipes){
-    try {
+  let next=0;
+  const loadOne=async([file,position,heading,tilt,station])=>{
+    try{
       const {scene}=await loader.loadAsync('game/assets/classroom/'+file+'.glb');
       const prop=place(scene,position,heading,tilt,station);
       batchRigid(prop);
       attach(prop);
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-    } catch (error) {
+    }catch(error){
       omitted.push(file);
     }
-  }
+  };
+  // Load props in parallel batches, attaching each as soon as it is ready so the
+  // desk becomes usable first and the room fills in progressively.
+  const workers=Math.min(4,recipes.length);
+  await Promise.all(Array.from({length:workers},async()=>{
+    while(next<recipes.length)await loadOne(recipes[next++]);
+  }));
   return omitted;
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {stationAngle,worldPoint} from './layout.js';
+import {batchRigid} from './classroom.js';
 
 // Model coordinates are metre-scale Blender geometry with the origin at the front of the case.
 const models={
@@ -106,6 +107,20 @@ export async function loadInstruments(loader){
     if(!lcd || !controls.size || Object.keys(sockets).length!==expectedSockets){
       throw new Error(spec.model+' 模型缺少屏幕、操作控件或接线口。');
     }
+    // Merge only the static decorative shell by material. Every interactive
+    // control, socket anchor, LCD and any node with a gameKey stays independent.
+    const keepRoots=new Set();
+    asset.traverse(o=>{
+      if(o.userData.instrumentControl||o.userData.socketKey||o.userData.lcd||o.userData.gameKey)keepRoots.add(o);
+    });
+    const preserve=node=>{
+      for(let n=node;n&&n!==group;n=n.parent)if(keepRoots.has(n))return true;
+      return false;
+    };
+    batchRigid(group,preserve);
+    group.traverse(o=>{
+      if(o.isMesh&&!o.userData.pickOnly&&o.userData.instrumentVisual===undefined)o.userData.instrumentVisual=true;
+    });
     return [station,{group,lcd,controls,sockets}];
   })));
 }

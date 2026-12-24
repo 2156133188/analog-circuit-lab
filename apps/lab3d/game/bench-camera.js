@@ -49,8 +49,9 @@ export function createViewTravel(from,to,deck){
     const horizontal=Math.cos(pitch)*distance;
     target.set(Math.sin(yaw)*horizontal,Math.cos(yaw)*horizontal,Math.sin(pitch)*distance).add(camera.position);
     camera.fov=THREE.MathUtils.lerp(from.fov,to.fov,move);
-    if(time===1){camera.position.copy(to.pos);target.copy(to.target);}
-    return time===1;
+    const done=time>=.999;
+    if(done){camera.position.copy(to.pos);target.copy(to.target);camera.fov=to.fov;}
+    return done;
   };
 }
 

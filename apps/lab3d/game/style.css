@@ -308,6 +308,15 @@ canvas { display:block; width:100%; height:100%; outline:none; }
 .lab-settings-row small{display:block;margin-top:2px;font-size:11.5px;color:#8fa6c8;font-weight:500}
 .lab-settings-row output{min-width:62px;text-align:center;padding:4px 8px;border:1px solid #6f8ab4a6;border-radius:8px;background:#223353c4;color:#ffe4a1;font:700 12px "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .lab-settings-range{width:100%;height:22px;margin:0;accent-color:#6fd2ff;cursor:pointer}
+.lab-settings-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 0 4px}
+.lab-settings-seg button{font:600 12.5px "Microsoft YaHei",sans-serif;padding:8px 0;border:1px solid #6f8ab4a6;border-radius:9px;background:#182b47d9;color:#cfe0f8;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
+.lab-settings-seg button:hover,.lab-settings-seg button:focus-visible{border-color:#a9d4ff;background:#244069;outline:none}
+.lab-settings-seg button.is-active{border-color:#9ed6ffcc;background:linear-gradient(145deg,#8fe0ff,#5f8fff);color:#06182d;font-weight:800}
+.lab-settings-toggle{appearance:none;-webkit-appearance:none;position:relative;width:44px;height:24px;flex:0 0 44px;margin:0;border:1px solid #6f8ab4a6;border-radius:999px;background:#12203a;cursor:pointer;transition:background .16s,border-color .16s}
+.lab-settings-toggle::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#8fa6c8;transition:transform .16s,background .16s}
+.lab-settings-toggle:checked{border-color:#9ed6ffcc;background:#2f5d8f}
+.lab-settings-toggle:checked::after{transform:translateX(20px);background:#e8f6ff}
+.lab-settings-toggle:focus-visible{outline:2px solid #a9d4ff;outline-offset:2px}
 .lab-settings-scale{display:flex;justify-content:space-between;color:#7e95b8;font-size:10.5px;margin-top:2px}
 .lab-settings-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid #7090bf47}
 .lab-settings-foot button{font:600 12px "Microsoft YaHei",sans-serif;padding:8px 14px;border-radius:9px;cursor:pointer}

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 // 自动演示 / 「帮我做这一步」用的屏幕光标演出层：
 // 模拟真实鼠标移动、点击、高亮目标孔位、拖拽引线。只在演示运行时显示，不接管真实鼠标事件。
-export function createDemoCursor({camera,canvas}){
+export function createDemoCursor({camera,canvas,getRect,onActivity}){
+  const measure=()=>getRect?getRect():canvas.getBoundingClientRect();
   const root=document.createElement('div');
   root.className='demo-cursor-layer';
   root.setAttribute('aria-hidden','true');
@@ -19,7 +20,7 @@ export function createDemoCursor({camera,canvas}){
   const v=new THREE.Vector3();
   let W=innerWidth,H=innerHeight;
   function resize(){
-    const r=canvas.getBoundingClientRect();
+    const r=measure();
     if(r.width&&r.height){W=r.width;H=r.height;}
     wireSvg.setAttribute('viewBox',`0 0 ${W} ${H}`);
     wireSvg.setAttribute('width',W);wireSvg.setAttribute('height',H);
@@ -28,7 +29,7 @@ export function createDemoCursor({camera,canvas}){
   function proj(world){
     camera.updateMatrixWorld();
     v.copy(world).project(camera);
-    const r=canvas.getBoundingClientRect();
+    const r=measure();
     let px=(v.x+1)/2*W,py=(1-v.y)/2*H;
     if(r.width&&r.height){px=(v.x+1)/2*r.width+r.left;py=(1-v.y)/2*r.height+r.top;}
     const off=px<-30||px>W+30||py<-20||py>H+20||v.z>1;
@@ -76,6 +77,7 @@ export function createDemoCursor({camera,canvas}){
       if(motion){const m=motion;motion=null;m.resolve?.();}
       motion={world:world.clone?world.clone():world,fromX:x,fromY:y,start:performance.now(),duration:dur,resolve};
       place();
+      onActivity?.();
     });
   }
   function setRing(slot,world){
@@ -105,7 +107,7 @@ export function createDemoCursor({camera,canvas}){
     setTimeout(()=>el.remove(),640);
   }
   function tick(now=performance.now()){
-    if(!shown)return;
+    if(!shown)return false;
     if(motion){
       const t=proj(motion.world),k=Math.min(1,(now-motion.start)/motion.duration),ease=k*k*(3-2*k);
       x=motion.fromX+(t.x-motion.fromX)*ease;y=motion.fromY+(t.y-motion.fromY)*ease;
@@ -113,6 +115,7 @@ export function createDemoCursor({camera,canvas}){
       if(k>=1){const m=motion;motion=null;m.resolve?.();}
     }
     renderRings();renderWire();
+    return !!motion;
   }
   return {show,hide,moveTo,setRing,clearRings,press,release,wireFrom,wireEnd,flash,tick,
     get visible(){return shown},get position(){return {x,y}}};

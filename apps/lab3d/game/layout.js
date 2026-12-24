@@ -27,6 +27,25 @@ export function localPoint(station, point){
   const pose=placements[station];
   return pose?convert(pose.center,pose.pivot,point,-stationAngle(station)):[...point];
 }
+// Allocation-free variants for hot physics loops: write into a reusable array.
+function convertInto(source,target,px,py,pz,angle,out){
+  const dx=px-source[0],dy=py-source[1];
+  const c=Math.cos(angle),s=Math.sin(angle);
+  out[0]=target[0]+c*dx-s*dy;
+  out[1]=target[1]+s*dx+c*dy;
+  out[2]=pz+(target[2]??0)-(source[2]??0);
+  return out;
+}
+export function worldPointInto(station,px,py,pz,out){
+  const pose=placements[station];
+  if(!pose){out[0]=px;out[1]=py;out[2]=pz;return out;}
+  return convertInto(pose.pivot,pose.center,px,py,pz,stationAngle(station),out);
+}
+export function localPointInto(station,px,py,pz,out){
+  const pose=placements[station];
+  if(!pose){out[0]=px;out[1]=py;out[2]=pz;return out;}
+  return convertInto(pose.center,pose.pivot,px,py,pz,-stationAngle(station),out);
+}
 export function modelPlacement(station){
   const pose=placements[station];
   if(!pose)return null;

@@ -8,6 +8,11 @@ const particleCount = 28;
 const stepSize = 1 / 60;
 const gravity = 36;
 const zAxis = new THREE.Vector3(0, 0, 1);
+const samplePoint = new THREE.Vector3();
+const samplePrev = new THREE.Vector3();
+const sampleNext = new THREE.Vector3();
+const midpoint = new THREE.Vector3();
+const separation = new THREE.Vector3();
 
 export function createPatchCables(board, surface, deckBounds) {
   const rubber = colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .58 }));
@@ -60,17 +65,18 @@ export function createPatchCables(board, surface, deckBounds) {
     exit.z += .36;
   }
 
-  function sample(wire, t) {
+  function sampleInto(wire, t, target) {
     const scaled = t * particleCount;
     const index = Math.min(particleCount - 1, Math.floor(scaled));
-    return wire.nodes[index].clone().lerp(wire.nodes[index + 1], scaled - index);
+    return target.copy(wire.nodes[index]).lerp(wire.nodes[index + 1], scaled - index);
   }
 
   function buildSurface(wire) {
     for (let i = 0; i <= segments; i++) {
-      const p = sample(wire, i / segments);
-      tangent.subVectors(sample(wire, Math.min(1, (i + 1) / segments)),
-        sample(wire, Math.max(0, (i - 1) / segments))).normalize();
+      sampleInto(wire, i / segments, samplePoint);
+      sampleInto(wire, Math.min(1, (i + 1) / segments), sampleNext);
+      sampleInto(wire, Math.max(0, (i - 1) / segments), samplePrev);
+      tangent.subVectors(sampleNext, samplePrev).normalize();
       if (tangent.lengthSq() < .0001) tangent.set(1, 0, 0);
       normal.crossVectors(tangent, zAxis);
       if (normal.lengthSq() < .0001) normal.set(1, 0, 0);
@@ -81,8 +87,8 @@ export function createPatchCables(board, surface, deckBounds) {
         radial.copy(normal).multiplyScalar(Math.cos(angle)).addScaledVector(cross, Math.sin(angle));
         const vertex = i * sides + j;
         wire.normals.setXYZ(vertex, radial.x, radial.y, radial.z);
-        wire.positions.setXYZ(vertex, p.x + radius * radial.x,
-          p.y + radius * radial.y, p.z + radius * radial.z);
+        wire.positions.setXYZ(vertex, samplePoint.x + radius * radial.x,
+          samplePoint.y + radius * radial.y, samplePoint.z + radius * radial.z);
       }
     }
     wire.positions.needsUpdate = wire.normals.needsUpdate = true;
@@ -134,7 +140,7 @@ export function createPatchCables(board, surface, deckBounds) {
         }
         // A weak bending constraint gives the silicone cable a broad curve.
         for (let i = 2; i < particleCount - 1; i++) {
-          const midpoint = wire.nodes[i - 1].clone().add(wire.nodes[i + 1]).multiplyScalar(.5);
+          midpoint.addVectors(wire.nodes[i - 1], wire.nodes[i + 1]).multiplyScalar(.5);
           wire.nodes[i].lerp(midpoint, .085);
         }
         for (let i = 1; i < particleCount; i++) {
@@ -179,9 +185,9 @@ export function createPatchCables(board, surface, deckBounds) {
   }
 
   function layout(wire, a, b, aSlot, bSlot, below, dt = 0) {
-    const separation = new THREE.Vector3().subVectors(b, a).setZ(0);
-    const distance = separation.length();
-    const angle = distance > .001 ? Math.atan2(separation.y, separation.x) : 0;
+    const separationVector = separation.subVectors(b, a).setZ(0);
+    const distance = separationVector.length();
+    const angle = distance > .001 ? Math.atan2(separationVector.y, separationVector.x) : 0;
     const fan = slot => (slot % 2 ? 1 : -1) * Math.min(.94, Math.ceil(slot / 2) * .33);
     const aAngle = angle + fan(aSlot), bAngle = angle + Math.PI - fan(bSlot);
     updatePlug(wire, 'aPlug', a, aAngle);

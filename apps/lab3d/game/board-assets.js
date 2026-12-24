@@ -175,6 +175,15 @@ export async function loadAcMeter({loader,root,state,course,notify,controls,sock
       if(wanted.includes(n.name)||n.name==='ins_ac_millivolt.panel.face')roles[n.name]=await gltf.parser.getDependency('node',i);
     }
     const [needle,knob,socket]=wanted.map(name=>roles[name]);
+    // Merge the ~200 static decorative meshes of the AC millivoltmeter by
+    // material, keeping the animated needle, range knob, socket anchor and
+    // panel face (and their subtrees) independent.
+    const keepRoots=new Set(Object.values(roles));
+    batchRigid(instrument,node=>{
+      for(let n=node;n&&n!==instrument;n=n.parent)if(keepRoots.has(n))return true;
+      return false;
+    });
+    instrument.updateMatrixWorld(true);
     const direction=new THREE.Vector3(0,-1,0).applyAxisAngle(new THREE.Vector3(0,0,1),instrument.rotation.z);
     sockets.meter={position:socket.getWorldPosition(new THREE.Vector3()),direction};
     update.face={
