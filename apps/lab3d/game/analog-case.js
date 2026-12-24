@@ -287,29 +287,99 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   updateLamps();
   let worker,closed=false,busy=false,queued,revision=0,solvedRevision=0,measurementKey;
   let reading=emptyReading();
+  let preferredBackend='ngspice', solverBackend='loading', ngspiceReady=false, lastNet=null, lastWasPreview=false;
+  let solveTimer=0, warmupTimer=0, activeJob=null;
+  function clearSolveTimer(){if(solveTimer){clearTimeout(solveTimer);solveTimer=0;}}
+  function ensureWorker(){
+    if(worker||closed)return worker;
+    worker=new Worker(new URL('./real-case-solver.js?v=ngspice-v1',import.meta.url),{type:'module'});
+    worker.onmessage=({data})=>{
+      if(closed)return;
+      if(data?.type==='backend'){
+        if(data.backend==='ngspice')ngspiceReady=true;
+        if(preferredBackend==='ngspice'){
+          solverBackend=data.backend;
+          if(data.backend==='ngspice'&&lastWasPreview&&lastNet&&!busy){
+            revision++;
+            queued={generation:revision,net:lastNet,backendMode:'ngspice'};
+            send();
+          }
+        }
+        return;
+      }
+      clearSolveTimer();
+      busy=false;activeJob=null;
+      if(data.backend&&preferredBackend==='ngspice')solverBackend=data.backend;
+      else if(preferredBackend==='js')solverBackend='js';
+      if(data.generation===revision){
+        solvedRevision=data.generation;
+        lastWasPreview=!!data.preview;
+        Object.assign(reading,data.reading);onReading?.();redraw?.();
+      }
+      send();
+    };
+    worker.onerror=error=>{
+      clearSolveTimer();
+      const failedJob=activeJob;
+      busy=false;activeJob=null;worker?.terminate();worker=null;
+      if(failedJob&&failedJob.backendMode==='ngspice'){
+        solverBackend='js-fallback';
+        queued={...failedJob,backendMode:'js'};
+        send();
+        return;
+      }
+      queued=null;solvedRevision=revision;
+      reading.fault='无法启动电路计算：'+(error?.message||'Worker 异常');notify(reading.fault);
+    };
+    return worker;
+  }
   function send(){
     if(busy||!queued||closed)return;
-    if(!worker){
-      worker=new Worker(new URL('./real-case-solver.js?v=analog-v2',import.meta.url));
-      worker.onmessage=({data})=>{
-        if(closed)return;
-        busy=false;
-        if(data.generation===revision){
-          solvedRevision=data.generation;
-          Object.assign(reading,data.reading);onReading?.();redraw?.();
-        }
+    const w=ensureWorker();
+    if(!w)return;
+    const job=queued;queued=null;
+    busy=true;activeJob=job;
+    const timeoutMs=job.backendMode==='ngspice'?(job.net?.oscillator?10000:5000):8000;
+    clearSolveTimer();
+    solveTimer=setTimeout(()=>{
+      if(closed||activeJob!==job)return;
+      worker?.terminate();worker=null;
+      busy=false;activeJob=null;
+      if(job.backendMode==='ngspice'){
+        solverBackend='js-fallback';
+        queued={...job,backendMode:'js'};
         send();
-      };
-      worker.onerror=error=>{
-        busy=false;queued=null;solvedRevision=revision;worker.terminate();worker=null;
-        reading.fault='无法启动电路计算：'+error.message;notify(reading.fault);
-      };
+      }else{
+        solvedRevision=revision;
+        reading.fault='电路求解超时，请检查接线';onReading?.();redraw?.();
+      }
+    },timeoutMs);
+    w.postMessage(job);
+  }
+  // Silently warm up ngspice WASM in background after initial 3D frame so first paint is never blocked.
+  const scheduleWarmup=typeof requestIdleCallback==='function'
+    ? cb=>{warmupTimer=requestIdleCallback(cb,{timeout:1200});}
+    : cb=>{warmupTimer=setTimeout(cb,400);};
+  scheduleWarmup(()=>{
+    warmupTimer=0;
+    if(closed||preferredBackend!=='ngspice')return;
+    ensureWorker()?.postMessage({type:'warmup'});
+  });
+  function setSolverBackend(mode){
+    const next=mode==='js'?'js':'ngspice';
+    preferredBackend=next;
+    solverBackend=next==='js'?'js':(ngspiceReady?'ngspice':'loading');
+    if(next==='ngspice')ensureWorker()?.postMessage({type:'warmup'});
+    if(lastNet&&!closed){
+      revision++;
+      queued={generation:revision,net:lastNet,backendMode:next};
+      send();
     }
-    busy=true;worker.postMessage(queued);queued=null;
+    return solverBackend;
   }
   function measure(){
     const key=JSON.stringify([state.leads,state.genOn,state.vpp,state.frequency,state.waveform,
-      state.psuOn,state.voltage,state.negOn,state.negativeVoltage,state.dmmMode,state.realCaseRevision]);
+      state.psuOn,state.voltage,state.negOn,state.negativeVoltage,state.dmmMode,state.dmmRange,state.realCaseRevision]);
     if(key===measurementKey)return reading;
     measurementKey=key;
     const net=analogNetwork(panel,kit,state,[...jumps.values()].map(({a,b})=>[a,b]),settings);
@@ -317,8 +387,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     revision++;
     const measured=['ch1','ch2','meter'].some(id=>net.lead[id+'Tip']&&net.lead[id+'Gnd'])||
       net.lead.dmmRed&&net.lead.dmmBlack;
-    if(!measured||reading.fault){queued=null;solvedRevision=revision;}
-    else{queued={generation:revision,net};send();}
+    if(!measured||reading.fault){lastNet=null;lastWasPreview=false;queued=null;solvedRevision=revision;}
+    else{lastNet=net;lastWasPreview=false;queued={generation:revision,net,backendMode:preferredBackend};send();}
     return reading;
   }
   function equivalent(a,b){
@@ -364,6 +434,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     get powered(){return settings.power;},
     get settings(){return settings;},
     get solverReady(){return solvedRevision===revision;},
+    get solverBackend(){return solverBackend;},
+    setSolverBackend,
     snapshotCase:()=>({patches:[...jumps.values()].map(({a,b})=>[a,b]),settings:structuredClone(settings)}),
     restoreCase(saved){
       cancelPatch();
@@ -382,7 +454,9 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     },
     dispose(){
       cancelPatch();
-      closed=true;worker?.terminate();
+      closed=true;clearSolveTimer();
+      if(warmupTimer){if(typeof cancelIdleCallback==='function')cancelIdleCallback(warmupTimer);else clearTimeout(warmupTimer);warmupTimer=0;}
+      worker?.terminate();worker=null;
       cables.dispose();
     }
   };

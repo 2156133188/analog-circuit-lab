@@ -1160,4 +1160,6 @@ window.BenchGame={adapter,
   get contextFallback(){return contextFallback},setQuality,
   get qualityInfo(){return {tier:qualityTier,resolved:resolvedQuality,reason:qualityTier==='auto'?qualityReason:'manual',contextFallback,dpr:devicePixelRatio,cores:navigator.hardwareConcurrency||0,adapter};},
   refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,viewSettings,
-  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware},demoCursor};
+  get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware},demoCursor,
+  get solverBackend(){return hardware?.solverBackend??'js'},
+  setSolverBackend(mode){return hardware?.setSolverBackend?.(mode)??'js'}};
