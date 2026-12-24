@@ -272,7 +272,7 @@ const faces={
 function refresh(){
   redraw();
   const key=JSON.stringify([state.psuOn,state.voltage,state.genOn,state.frequency,state.vpp,
-    state.waveform,state.leads,state.negOn,state.negativeVoltage,state.dmmMode,state.bias,state.load,
+    state.waveform,state.leads,state.negOn,state.negativeVoltage,state.dmmMode,state.dmmRange,state.bias,state.load,
     state.tail,state.balance,state.loop,state.feedback,state.K1,state.K2,state.patches,state.realCaseRevision]);
   if(key!==circuitKey){
     result=hardware.measure ? hardware.measure() : measureBoard(course,state,hardware.components);
@@ -503,10 +503,12 @@ function describe(hit){const chip=hardware?.chipHolder?.describe(raycaster.ray);
 let pendingHover=null;
 let hoverTarget=null;
 const noHit={intersectObjects:()=>[]};
-function clearPointer(){
+let shiftHeld=false;
+function clearPointer(clearKeys=false){
  if(down?.pointerId!=null){try{canvas.releasePointerCapture(down.pointerId);}catch{}}
  if(down?.device)devices?.cancel();
- down=null;pendingHover=null;moving=false;keys.clear();hoverTarget=null;hoverControl=null;
+ down=null;pendingHover=null;moving=false;hoverTarget=null;hoverControl=null;
+ if(clearKeys){keys.clear();shiftHeld=false;}
  patchLimit=0;
  if(dampActive){dampActive=false;target.copy(manualGoalTarget);goalTarget.copy(target);placeCamera();}
  devices?.hover(null);leads?.hover(noHit);showTip('');
@@ -538,7 +540,7 @@ canvas.addEventListener('pointerdown',event=>{
  // Once the camera is parked in front of an instrument, pressing on that instrument
  // (panel rim, housing, LCD bezel) must never start an orbit drag — otherwise every
  // slightly-off button click swings the whole view.
- const panelLock=!!focused&&['scope','gen','psu','negPsu','dmm'].includes(focused)&&hit?.type==='scene'&&hit.station===focused;
+ const panelLock=!moveKeysHeld()&&!!focused&&['scope','gen','psu','negPsu','dmm'].includes(focused)&&hit?.type==='scene'&&hit.station===focused;
   down={x:event.clientX,y:event.clientY,button:event.button,pointerId:event.pointerId,hit,panelLock,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
   pendingHover=null;
   lastX=event.clientX;lastY=event.clientY;moving=false;
@@ -603,10 +605,10 @@ canvas.addEventListener('pointerup',event=>{
  }
  pendingHover=event;
 });
-canvas.addEventListener('pointercancel',clearPointer);
-canvas.addEventListener('lostpointercapture',()=>{if(down)clearPointer();});
-canvas.addEventListener('pointerleave',()=>{if(!down)clearPointer();});
-window.addEventListener('blur',clearPointer);
+canvas.addEventListener('pointercancel',()=>clearPointer(false));
+canvas.addEventListener('lostpointercapture',()=>{if(down)clearPointer(false);});
+canvas.addEventListener('pointerleave',()=>{if(!down)clearPointer(false);});
+window.addEventListener('blur',()=>clearPointer(true));
 canvas.addEventListener('webglcontextlost',event=>{
  event.preventDefault();
  error.textContent='显卡渲染连接中断，正在等待浏览器恢复。';
@@ -642,21 +644,26 @@ window.addEventListener('keydown',event=>{
     event.preventDefault();leads?.cancel();hardware?.chipHolder?.cancel();hardware?.cancelPatch?.();
     research?.close();goHome();showTip('');return;
   }
+  shiftHeld=!!event.shiftKey;
   if(event.target.closest?.('.lab-guide'))return;
-  updateHover();keys.add(key);
-  if(key==='m'&&!event.repeat)show(feedback.muted?'声音已关闭':'声音已开启',1600);
-  if(hoverControl&&['arrowup','arrowright','arrowdown','arrowleft'].includes(key)){
+  updateHover();
+  const isArrow=['arrowup','arrowright','arrowdown','arrowleft'].includes(key);
+  if(isArrow&&hoverControl){
     event.preventDefault();devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1);
+    return;
   }
+  if(isArrow)event.preventDefault();
+  keys.add(key);
+  if(key==='m'&&!event.repeat)show(feedback.muted?'声音已关闭':'声音已开启',1600);
   if(key==='home'&&!event.repeat){event.preventDefault();goHome();}
 });
-window.addEventListener('keyup',event=>{keys.delete(event.key.toLowerCase());requestFrame();});
+window.addEventListener('keyup',event=>{shiftHeld=!!event.shiftKey;keys.delete(event.key.toLowerCase());requestFrame();});
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(qualityPixelRatio());renderer.setSize(innerWidth,innerHeight);measureCanvas();updateBackgroundVisibility(true);redraw()});
 document.addEventListener('close',()=>redraw(),true);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     if(rafId){cancelAnimationFrame(rafId);rafId=0;}
-    clearPointer();
+    clearPointer(true);
     keys.clear();
     down=null;
     pendingHover=null;
@@ -1054,21 +1061,31 @@ function prepareGuide(handout){
 }
 
 function moveWithKeys(dt){
-  const horizontal=Number(keys.has('d'))-Number(keys.has('a'));
-  const depth=Number(keys.has('w'))-Number(keys.has('s'));
+  const horizontal=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+  const depth=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
   if(!horizontal&&!depth)return false;
   stopTravel();
-  const yaw=Math.atan2(target.x-camera.position.x,target.y-camera.position.y);
-  const speed=27*dt/Math.hypot(horizontal,depth);
+  const look=dampActive?manualGoalTarget:target;
+  const yaw=Math.atan2(look.x-camera.position.x,look.y-camera.position.y);
+  const sprint=(shiftHeld||keys.has('shift'))?2.5:1;
+  const speed=27*sprint*dt/Math.hypot(horizontal,depth);
   const {x,y,z}=camera.position;
   const nextX=THREE.MathUtils.clamp(x+speed*(Math.cos(yaw)*horizontal+Math.sin(yaw)*depth),-82,82);
   const nextY=THREE.MathUtils.clamp(y+speed*(-Math.sin(yaw)*horizontal+Math.cos(yaw)*depth),-120,26);
   const support=hardware?.supports?.[0];
   if(support&&z<support.z+2&&Math.abs(nextX-support.x)<support.width/2+1&&Math.abs(nextY-support.y)<support.depth/2+1)return false;
-  target.x+=nextX-x;target.y+=nextY-y;
+  const dxMove=nextX-x, dyMove=nextY-y;
+  target.x+=dxMove;target.y+=dyMove;
   camera.position.set(nextX,nextY,z);
-  goalPos.copy(camera.position);goalTarget.copy(target);manualGoalTarget.copy(target);
-  return nextX!==x||nextY!==y;
+  goalPos.copy(camera.position);
+  if(dampActive){
+    manualGoalTarget.x+=dxMove;manualGoalTarget.y+=dyMove;
+    goalTarget.copy(manualGoalTarget);
+  }else{
+    goalTarget.copy(target);
+    manualGoalTarget.copy(target);
+  }
+  return dxMove!==0||dyMove!==0;
 }
 
 function updateCamera(dt){
@@ -1099,7 +1116,7 @@ function updateCamera(dt){
   if(changed)placeCamera();
   return changed;
 }
-function moveKeysHeld(){return keys.has('a')||keys.has('d')||keys.has('w')||keys.has('s');}
+function moveKeysHeld(){return keys.has('a')||keys.has('d')||keys.has('w')||keys.has('s')||keys.has('arrowup')||keys.has('arrowdown')||keys.has('arrowleft')||keys.has('arrowright');}
 
 function frame(now){
   rafId=0;
