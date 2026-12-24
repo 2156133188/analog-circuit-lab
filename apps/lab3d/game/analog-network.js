@@ -1,4 +1,4 @@
-import {emptyReading} from './real-case-circuit.js';
+import {emptyReading,dmmTestConfig,dmmUsesVoltageInput} from './real-case-circuit.js';
 
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
@@ -103,14 +103,15 @@ export function analogNetwork(panel,kit,state,patches,settings){
     add('C',node('C4.A'),node('C4.B'),1e-8,{id:'panel_C4'});
     add('R',node('KIT.C'),node('KIT.F'),Math.max(1,(1-settings.feedback)*10000));
   }
-  const diodeTest=state.dmmMode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
-  const resistanceTest=state.dmmMode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
+  const dmmTest=dmmTestConfig(state);
+  const diodeTest=dmmTest?.mode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
+  const resistanceTest=dmmTest?.mode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
   if(diodeTest||resistanceTest){
     if(reading.powered||reading.negativePowered||state.genOn||drivers.has(lead.dmmRed)||drivers.has(lead.dmmBlack))
       fail('请先关闭被测回路电源和信号源');
-    else add('I',lead.dmmBlack,lead.dmmRed,diodeTest?.001:1e-6);
+    else add('I',lead.dmmBlack,lead.dmmRed,dmmTest.current,{compliance:dmmTest.compliance});
   }
-  if(lead.dmmRed&&lead.dmmBlack)add('R',lead.dmmRed,lead.dmmBlack,1e7);
+  if(lead.dmmRed&&lead.dmmBlack&&dmmUsesVoltageInput(state))add('R',lead.dmmRed,lead.dmmBlack,1e7);
   for(const key of ['ch1','ch2','meter']){
     add('R',lead[key+'Tip'],lead[key+'Gnd'],key==='meter'?1e6:1e7);
     if(key!=='meter')add('C',lead[key+'Tip'],lead[key+'Gnd'],15e-12);
@@ -121,7 +122,7 @@ export function analogNetwork(panel,kit,state,patches,settings){
   const es=['KIT.C','KIT.SER','KIT.A','KIT.GND'];
   const [r1,r2]=[0,2].map(i=>oscillator&&across('KIT.Ra','KIT.Rb',es[i],es[i+1])?16000*100000/116000:16000);
   const [c1,c2]=['C3','C4'].map(key=>oscillator&&across('KIT.Ca','KIT.Cb',key+'.A',key+'.B')?2e-8:1e-8);
-  return {elements,lead,observed,reading,frequency:state.frequency||1000,diodeTest,resistanceTest,
+  return {elements,lead,observed,reading,frequency:state.frequency||1000,diodeTest,resistanceTest,dmmTest,
     oscillator,oscHz:1/(2*Math.PI*Math.sqrt(r1*r2*c1*c2)),feedback:settings.feedback,
     oscNodes:{out:node('KIT.C'),netin:node('KIT.B'),netout:node('KIT.A')}};
 }

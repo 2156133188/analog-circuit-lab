@@ -13,6 +13,8 @@ ROOT_KEY = hashlib.sha256(os.fsencode(ROOT)).hexdigest()
 LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.wasm': 'application/wasm'}
+
     def end_headers(self):
         cache = 'no-store' if self.path.split('?', 1)[0] in ('/', '/index.html') else 'no-cache'
         self.send_header('Cache-Control', cache)
