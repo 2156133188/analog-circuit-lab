@@ -113,4 +113,21 @@ main：仍为 `03cbbf6`（未推送、未改动）
 - QA 命令：`tools/qa/lab3d/ctl.mjs`，临时 JSON 放 `tools/qa/lab3d/tmp-q.json`
 - 截图输出：`tools/qa/lab3d/shots/`
 
+## 本轮已完成（2026-12-24 13:20）— 用户当面 8 项
+- ① 示波器/函数发生器控件拾取修复（`devices.js` `add()`：`flat=top&&station==='dmm'`，仅平放万用表保持水平拾取面；scope/gen/psu 竖直拾取面 `rotation.x=π/2 + rotation.z=stationAngle`；旋钮热区 pad +0.12cm、按键 +0.09cm。`main.js` `pointerdown` 新增 `panelLock`：聚焦仪器时按在该仪器外框内不死转视角；`pointermove` 仅 dial 拖动；`pointerup` 非 dial 控件位移时 cancel）。实测聚焦示波器 ch1/ch2/run/auto/scale1/timebase/pos1 与发生器 waveform/genOn/frequency 的真实鼠标点击、拖动全部生效且相机不动；修复前示波器 ch1 列拾取矩形仅 2–17px 高，修复后 652–702×410–442（热区 50×32px）。
+- ② 默认视角拉近更俯视：`main.js` `homePos (1,-98,57.5)`、`homeTarget (-2.5,-2,6)`。
+- ③ 点万用表正对表盘：`focusStation('dmm')` 近垂直俯视（`+y -0.19d, +z 0.982d`，距离 ×1.24）；截图 `rsi11-02-dmm.png` LCD「DC 20V」居中。
+- ④ 万用表左移靠近电路箱：`layout.js` dmm center `[35.8,-18.8,.1]`（左移 6.5cm）；`leads.js` 停放点同步左移（dmmRed 51.4→45.4、dmmBlack 31.6→25.6）；`focusLead` 停放判定改 x22–54/y-37..0。
+- ⑤ 引导气泡去头像只留文字：`guide.js` 删除气泡 `.guide-avatar` 及 `createAvatar` 调用（结果核对框 `dialog.guide-result` 头像也一并删除，不再显示 "~"）；`style.css` 气泡重排（圆角 20px、内边距 11×16、行高 1.62、字号 clamp 14.5–18px、1.62 字距），结果核对框改蓝黑玻璃主题（圆点 + 22px 标题、深色列表按钮、蓝色主按钮）。
+- ⑥「帮我做这一步」每步常显可点、连点可做完实验：`guide-assist.js` 重写 `completeStep/auto`，`canAuto:true` 常显；task 打开讲义并自动关闭记已读；capture 轮询；report/openReport 调 `completeReport`（09 逐格、01 `setCell`、02/05/08 整表通过 `report-answers.js`，姓名学号 `manualReportField` 跳过）；submit 评分。`guide-timeline.js` 按钮常驻、执行中显示「正在做…」。新增 `apps/lab3d/game/report-answers.js`。
+- ⑦ 视角灵敏度：`main.js` `initViewSettings()` 生成 `dialog#lab-settings-dialog.lab-settings`（按钮「视角设置」：orbit 0.4–2.5、zoom 0.5–2、恢复默认、完成），`viewSettings{orbit,zoom}` 持久化 `localStorage['analog-lab-view-settings-v1']`。实测 orbit 1.0 拖 100px → 转角 12.03°，2.5 → 30.08°（2.5×）；重载保留、恢复默认回 1/1。
+- ⑧ 报告与讲义靠近并朝用户：`original-documents.js` 新增 `placeFacing/paperAxes/buildEasel`（斜放立架：深色背板 + 木脚 + 撑杆）。讲义 `scale=.68,tilt=60,pan=8,bottom(-63,12,1.02)` → 屏幕 box `[11,205,173,420]`；报告 `scale=.72,tilt=58,pan=12,bottom(-36,-34,1.02)` → box `[52,437,292,756]`；两者完整可读、不挡电路箱与 PSU 显示；点击纸面分别打开讲义/记录表阅读器；`focusReport()` 沿 `report.normal` 正对（`rsi11-focus-report.png`）。
+- 验证（缓存版本 `rsi-view-18`，runtime 927.4kb）：
+  - 「帮我做这一步」全程连点驱动 5 实验均 **100/100**：01 92 次点击 26/26；02 78–79 次 100/0 复核；05 63 次 100/0 复核；08 168 次 100/0 复核（约 100s）；09 150 次 100/0 复核。
+  - 跳步不代填：09 从时间线直达第 220 步「提交实验报告」，前置自动补齐后 `report.values=0`，直接提交可完成（0/100、38 项复核）→ 不硬卡、不代填约束保持。
+  - 结果核对框：lab02 在新 CSS 下 header 仅 `<h2>实验报告核对</h2>`，无 "~"（`rsi11-result-clean2.png`）。
+  - `npm run build` 927.4kb、`npm run check:analog`（01 0.800 Vrms/二极管 0.652V；02 8.087V；05 1.2646/0.0001Vpp；08 六配置通过；09 733.2Hz/100k 753.6Hz）、`npm run check:kits` 全部 exit 0。
+  - 截图：`rsi11-home-09.png`（09 总览：气泡纯文字、讲义/报告立放朝向用户、万用表左移）、`rsi11-home-final.png`、`rsi11-focus-report.png`、`rsi11-02-dmm.png`、`rsi11-02-scope.png`、`rsi11-settings.png`、`rsi11-result-clean2.png`。
+- 遗留风险：① 02 首次自动驱动曾偶发 96/100（表 2-2 第 1 行 Uo/Au），300ms 间隔重跑两次 100，偶发原因未复现；② 总览中气泡对讲义右侧约 45px 轻微重叠（可接受）；③ 本轮未重跑 5 实验手动 walker 全流程（前序轮 5 实验不跳步 100/100 已通过），下轮优先用 walk01/02/05/08/09 在新拾取面/默认视角/文档布局下回归；④ main 仍 `03cbbf6` 未动未推。
+
 

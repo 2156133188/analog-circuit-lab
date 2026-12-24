@@ -188,7 +188,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   const dmmTails = {};
   for (const [id,plug,park,kind,color,cableColor] of specs) {
     const {obj,hit}=connector(kind,color); group.add(obj);
-    const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[51.4,-29.0,.55],dmmBlack:[31.6,-29.0,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
+    const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[44.6,-29.4,.55],dmmBlack:[44.6,-33.2,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
     if(course.mode==='case')Object.assign(parking,{genTip:[15,-5,.55],genGnd:[18,-5,.55]});
     const start=v(parking[id]);start.z=support(start.x,start.y)+.25;obj.position.copy(start);
     const idleQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,1,0)); obj.quaternion.copy(idleQ);

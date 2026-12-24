@@ -78,13 +78,20 @@ export function createDevices({scene, state, course, extraControls, instruments,
   if(course.id!=='01')screen('psu',[-28.2,pf-.19,10.95],11,4.2);
   if(course.dual)screen('negPsu',[-28.2,pf-.19,10.95],11,4.2);
   function add(key,label,x,y,z,w,h,kind='button',top=false,override,physical=null){
-    const geometry=new THREE.PlaneGeometry(w,h);
+    // Only the handheld multimeter lies flat, so only its controls keep a horizontal
+    // pick plane. Upright instruments (scope / generator / PSU) get a pick plane that
+    // is parallel to their front panel — a horizontal plane there projects to a 2–6 px
+    // sliver and made buttons / knobs impossible to click.
+    const station=override ?? (top ? (key.startsWith('dmm')?'dmm':'board') : x<-20?'psu':x<12?'gen':'scope');
+    const flat=top&&station==='dmm';
+    // A small invisible margin so the visible rim of a button or knob stays clickable.
+    const pad=physical?(kind==='dial'?.12:.09):0;
+    const geometry=new THREE.PlaneGeometry(w+pad*2,h+pad*2);
     const material=new THREE.MeshBasicMaterial({color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geometry,material);
-    const station=override ?? (top ? (key.startsWith('dmm')?'dmm':'board') : x<-20?'psu':x<12?'gen':'scope');
-    mesh.position.copy(physical?physical.position:new THREE.Vector3(...worldPoint(station,[x,y,z])));mesh.rotation.order='ZYX';if(!top)mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(station);
+    mesh.position.copy(physical?physical.position:new THREE.Vector3(...worldPoint(station,[x,y,z])));mesh.rotation.order='ZYX';if(!flat)mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(station);
     mesh.userData.deviceKey=key;mesh.name='hit '+key;scene.add(mesh);targets.push(mesh);
-    const item={key,label,mesh,kind,top,physical};controls.set(key,item);return item;
+    const item={key,label,mesh,kind,top,physical,flat};controls.set(key,item);return item;
   }
   const instrumentControls={
     scale1:['CH1 垂直档位','dial'],scale2:['CH2 垂直档位','dial'],timebase:['时基','dial'],

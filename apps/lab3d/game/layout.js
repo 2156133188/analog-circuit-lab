@@ -5,7 +5,7 @@ const placements={
   gen:{pivot:[-3,28.22],center:[-18.5,26.7,.1],heading:3,turned:2},
   scope:{pivot:[28,20],center:[22.5,24.3,.1],heading:-13,turned:6},
   board:{pivot:[-5,-12.4],center:[-7.2,-16.4,1],heading:0,turned:0},
-  dmm:{pivot:[33,-17.6],center:[42.3,-19.4,.1],heading:0,turned:0}
+  dmm:{pivot:[33,-17.6],center:[35.8,-18.8,.1],heading:0,turned:0}
 };
 
 const radians=degrees=>degrees*Math.PI/180;

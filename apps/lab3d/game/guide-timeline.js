@@ -225,13 +225,18 @@ export function createTimelineTools(card,{onAuto,onRecord,onDemoToggle,onDemoSto
   step.onclick=onDemoStep;
   stop.onclick=onDemoStop;
   const demoLabels={idle:'开始自动演示',playing:'暂停演示',paused:'继续演示',finished:'重播演示'};
-  return ({canAuto=false,canRecord=false,demo='idle',busy=false,status=''}={})=>{
+  return ({canAuto=true,canRecord=false,demo='idle',busy=false,running=false,status=''}={})=>{
     const showingDemo=demo!=='idle';
     tools.dataset.demo=demo;
-    auto.hidden=!canAuto;
+    tools.dataset.running=String(Boolean(running));
+    // 「帮我做这一步」每一步都常显可点；执行中显示“正在做…”，此时再点会排队接着做下一步。
+    auto.hidden=showingDemo||!canAuto;
     record.hidden=!canRecord;
     helpers.hidden=showingDemo||(!canAuto&&!canRecord);
-    auto.disabled=record.disabled=busy;
+    auto.disabled=busy&&!running;
+    record.disabled=busy&&!running;
+    const autoLabel=running?'正在做…':(busy?'请稍候…':'帮我做这一步');
+    if(auto.textContent!==autoLabel)auto.textContent=autoLabel;
     toggle.textContent=demoLabels[demo]??demoLabels.idle;
     toggle.disabled=busy&&!showingDemo;
     step.hidden=demo!=='paused';

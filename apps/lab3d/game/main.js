@@ -49,7 +49,7 @@ function toggleLamp(){lampOn=!lampOn;redraw();lampLight.intensity=lampOn?1200:0;
 const fill=new THREE.DirectionalLight(0xd8e8ff,.4);fill.position.set(55,25,55);scene.add(fill);
 function baseFov(){return THREE.MathUtils.clamp(38 + Math.max(0,1.35-innerWidth/innerHeight)*12,38,48)}
 const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,2400);camera.up.set(0,0,1);
-const homePos=new THREE.Vector3(2,-112,51),homeTarget=new THREE.Vector3(-3,-1,7);camera.position.copy(homePos);camera.lookAt(homeTarget);
+const homePos=new THREE.Vector3(1,-98,57.5),homeTarget=new THREE.Vector3(-2.5,-2,6);camera.position.copy(homePos);camera.lookAt(homeTarget);
 const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
 let focused=null,goalFov=camera.fov,travel=null;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,6 +99,14 @@ function stopTravel(){
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),clock=new THREE.Clock(),keys=new Set();
 let model,devices,leads,research,report,hardware,openTask,roomReady=false,dressingDone=false,down=null,lastX=0,lastY=0,moving=false,result,hoverControl=null,mouseX=0,mouseY=0;
 let patchLimit=0;
+// View sensitivity preferences (persisted in localStorage, applied live).
+const viewSettingsKey='analog-lab-view-settings-v1';
+const viewSettings={orbit:1,zoom:1};
+try{
+  const saved=JSON.parse(localStorage.getItem(viewSettingsKey)||'null');
+  if(saved){if(Number.isFinite(+saved.orbit))viewSettings.orbit=THREE.MathUtils.clamp(+saved.orbit,.4,2.5);if(Number.isFinite(+saved.zoom))viewSettings.zoom=THREE.MathUtils.clamp(+saved.zoom,.5,2);}
+}catch{}
+function saveViewSettings(){try{localStorage.setItem(viewSettingsKey,JSON.stringify(viewSettings));}catch{}}
 let course, state, lessonRoot, lessonDisposers=[], guide, playing=false, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
 const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
@@ -177,10 +185,11 @@ function focusStation(station){
     else goalTarget.fromArray(worldPoint(station,face.center));
     const distance=Math.max(face.width/(2*horizontal),face.height/(2*vertical))*(station==='millivolt'?1.47:1.33);
     if(station==='dmm'){
-      // The handheld meter lies face-up, so look down at its panel from the front.
+      // The handheld meter lies face-up: look straight down at its panel (a slight
+      // tilt from the front keeps screen-up pointing away from the user).
       const yaw=stationAngle('dmm');
-      const faceDistance=Math.max(face.width/(2*horizontal),face.height*.86/(2*vertical))*1.28;
-      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*faceDistance*.02,-faceDistance*.58,faceDistance*.84));
+      const faceDistance=Math.max(face.width/(2*horizontal),face.height*.96/(2*vertical))*1.24;
+      goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*faceDistance*.02,-faceDistance*.19,faceDistance*.982));
     } else {
       const yaw=face.heading??stationAngle(station);
       goalPos.copy(goalTarget).add(new THREE.Vector3(Math.sin(yaw)*distance,-Math.cos(yaw)*distance,face.rise));
@@ -216,8 +225,8 @@ function focusReport(){
  focused='record';goalFov=baseFov();
  goalTarget.copy(report.surface.position);
  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
- const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
- goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
+ const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.16;
+ goalPos.copy(goalTarget).addScaledVector(report.normal,distance);
  shiftForGuidePanel(goalFov);
  beginCloseView();
  show('点击打开记录表 · J 直接打开 · Esc 总览',4500);
@@ -241,7 +250,7 @@ function rotate(dx,dy){
   goalFov=camera.fov;
   manualDirection.copy(target).sub(camera.position);
   manualSpherical.setFromCartesianCoords(manualDirection.x,manualDirection.z,manualDirection.y);
-  const sensitivity=.0021*Math.sqrt(camera.fov/38);
+  const sensitivity=.0021*Math.sqrt(camera.fov/38)*viewSettings.orbit;
   manualSpherical.theta-=dx*sensitivity;
   manualSpherical.phi=THREE.MathUtils.clamp(manualSpherical.phi+dy*sensitivity,.07,Math.PI-.16);
   manualDirection.setFromSpherical(manualSpherical);
@@ -332,7 +341,11 @@ canvas.addEventListener('pointerdown',event=>{
  if(guide?.demoLocked)return;
  feedback.unlock();setRay(event);
  const hit=event.button===0 && !leads.held ? hitScene():null;
- down={x:event.clientX,y:event.clientY,button:event.button,hit,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
+ // Once the camera is parked in front of an instrument, pressing on that instrument
+ // (panel rim, housing, LCD bezel) must never start an orbit drag — otherwise every
+ // slightly-off button click swings the whole view.
+ const panelLock=!!focused&&['scope','gen','psu','negPsu','dmm'].includes(focused)&&hit?.type==='scene'&&hit.station===focused;
+ down={x:event.clientX,y:event.clientY,button:event.button,hit,panelLock,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
  pendingHover=null;
  lastX=event.clientX;lastY=event.clientY;moving=false;
  try{canvas.setPointerCapture(event.pointerId);}catch{}
@@ -345,7 +358,8 @@ canvas.addEventListener('pointermove',event=>{
  if(down){
    if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
    if(moving){
-     if(down.device){devices.drag(down.device,dx,dy);redraw();return;}
+     if(down.device){if(down.device.kind==='dial'){devices.drag(down.device,dx,dy);redraw();}return;}
+     if(down.panelLock)return;
      if(down.hit?.type!=='lead'){rotate(dx,dy);setRay(event);if(hardware?.patchHeld)pendingHover=event;return;}
    }
  }
@@ -356,8 +370,9 @@ canvas.addEventListener('pointerup',event=>{
  const pressed=down;
  down=null;redraw();setRay(event);
  if(pressed.button!==event.button)return;
- if(pressed.device && moving){devices.release(pressed.device);return;}
+ if(pressed.device && moving){if(pressed.device.kind==='dial')devices.release(pressed.device);else devices.cancel();return;}
  if(moving)return;
+ if(pressed.panelLock)return;
  if(hardware?.patchHeld||pressed.hit?.type==='patch'){
    const hit=hitScene();
    if(hit.type==='patch'&&hit.target.action===(pressed.hit?.target?.action??'')){
@@ -406,7 +421,7 @@ canvas.addEventListener('wheel',event=>{
   setRay(event);
   const scale=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
   const wheel=THREE.MathUtils.clamp(event.deltaY*scale,-240,240);
-  const magnification=Math.exp(wheel*.00125);
+  const magnification=Math.exp(wheel*.00125*viewSettings.zoom);
   const halfAngle=Math.atan(Math.tan(THREE.MathUtils.degToRad(goalFov/2))*magnification);
   const next=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(halfAngle)*2,10,65);
   if(Math.abs(next-goalFov)<.001)return;
@@ -440,6 +455,37 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 let workbenchPromise, roomPromise, caseModel, positive, negative;
 const courseNavigation=document.getElementById('course-nav');
+function initViewSettings(){
+  const button=document.getElementById('lab-settings');
+  if(!button||document.getElementById('lab-settings-dialog'))return;
+  const dialog=document.createElement('dialog');
+  dialog.id='lab-settings-dialog';dialog.className='lab-settings';
+  dialog.setAttribute('aria-label','视角灵敏度设置');
+  dialog.innerHTML=`<section class="lab-settings-card">
+    <header class="lab-settings-head"><div><small>视角控制</small><h2>视角灵敏度</h2></div><button type="button" class="lab-settings-close" aria-label="关闭设置">×</button></header>
+    <p class="lab-settings-lead">觉得转视角太快或太慢，可以在这里调整；修改后立即生效，并会记住你的设置。</p>
+    <label class="lab-settings-row"><span><strong>拖动环视灵敏度</strong><small>按住左键拖动观察四周时的转动速度</small></span><output data-orbit-out>1.00×</output></label>
+    <input class="lab-settings-range" type="range" data-orbit min="40" max="250" step="5" value="${Math.round(viewSettings.orbit*100)}" aria-label="拖动环视灵敏度">
+    <div class="lab-settings-scale"><span>慢 0.40×</span><span>标准 1.00×</span><span>快 2.50×</span></div>
+    <label class="lab-settings-row"><span><strong>滚轮缩放灵敏度</strong><small>滚动滚轮拉近、推远或调节视野的快慢</small></span><output data-zoom-out>1.00×</output></label>
+    <input class="lab-settings-range" type="range" data-zoom min="50" max="200" step="5" value="${Math.round(viewSettings.zoom*100)}" aria-label="滚轮缩放灵敏度">
+    <div class="lab-settings-scale"><span>慢 0.50×</span><span>标准 1.00×</span><span>快 2.00×</span></div>
+    <footer class="lab-settings-foot"><button type="button" class="lab-settings-reset">恢复默认（1.00×）</button><button type="button" class="lab-settings-done">完成</button></footer>
+  </section>`;
+  document.body.append(dialog);
+  const orbit=dialog.querySelector('[data-orbit]'),zoom=dialog.querySelector('[data-zoom]');
+  const orbitOut=dialog.querySelector('[data-orbit-out]'),zoomOut=dialog.querySelector('[data-zoom-out]');
+  const sync=()=>{orbitOut.textContent=viewSettings.orbit.toFixed(2)+'×';zoomOut.textContent=viewSettings.zoom.toFixed(2)+'×';orbit.value=String(Math.round(viewSettings.orbit*100));zoom.value=String(Math.round(viewSettings.zoom*100));};
+  orbit.addEventListener('input',()=>{viewSettings.orbit=THREE.MathUtils.clamp(Number(orbit.value)/100,.4,2.5);orbitOut.textContent=viewSettings.orbit.toFixed(2)+'×';saveViewSettings();});
+  zoom.addEventListener('input',()=>{viewSettings.zoom=THREE.MathUtils.clamp(Number(zoom.value)/100,.5,2);zoomOut.textContent=viewSettings.zoom.toFixed(2)+'×';saveViewSettings();});
+  dialog.querySelector('.lab-settings-reset').addEventListener('click',()=>{viewSettings.orbit=1;viewSettings.zoom=1;saveViewSettings();sync();});
+  dialog.querySelector('.lab-settings-close').addEventListener('click',()=>dialog.close());
+  dialog.querySelector('.lab-settings-done').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  button.addEventListener('click',()=>{sync();if(!dialog.open)dialog.showModal();});
+  sync();
+}
+initViewSettings();
 
 function releaseLesson(root,disposers,asset){
   root.removeFromParent();
@@ -733,7 +779,7 @@ function prepareGuide(handout){
       if(state.leads?.[id])return false;
       const p=leads.leadPosition(id);
       if(!p)return false;
-      if(id.startsWith('dmm')&&p.z<3.5&&p.x>28&&p.x<60&&p.y>-32&&p.y<0){focusStation('dmm');return true;}
+      if(id.startsWith('dmm')&&p.z<3.5&&p.x>22&&p.x<54&&p.y>-37&&p.y<0){focusStation('dmm');return true;}
       goHome();return true;
     },
     onTrace:id=>{
@@ -824,5 +870,5 @@ window.BenchGame={adapter,
   get roomReady(){return roomReady},get dressingDone(){return dressingDone},
   get renderInfo(){return renderer.info.render},get gpuMemory(){return {...renderer.info.memory}},
   get focused(){return focused},get settled(){return !travel&&Math.abs(camera.fov-goalFov)<.02},
-  refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,
+  refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,viewSettings,
   get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware}};

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {createAvatar} from './bloub-avatar.js';
 import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
 import {createTimeline,createTimelineTools,timelineIndex,timelineEntries} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
@@ -40,15 +39,15 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     <div class="guide-target" hidden aria-hidden="true"><i></i><b></b><span></span></div>
     <div class="guide-secondary" hidden aria-hidden="true"></div>
     <div class="guide-cues" hidden></div>
-    <div class="guide-bubble" hidden aria-hidden="true"><div class="guide-avatar"></div><p><span class="guide-copy-size"></span><span class="guide-copy"></span></p></div>
-    <dialog class="paper-editor guide-result"><header><div class="guide-avatar guide-result-avatar"></div><h2>实验报告核对</h2></header><p></p><ul></ul><footer><button type="button">返回实验台</button></footer></dialog>`;
+    <div class="guide-bubble" hidden aria-hidden="true"><p><span class="guide-copy-size"></span><span class="guide-copy"></span></p></div>
+    <dialog class="paper-editor guide-result"><header><h2>实验报告核对</h2></header><p></p><ul></ul><footer><button type="button">返回实验台</button></footer></dialog>`;
   document.body.append(root);
   const card=root.querySelector('.guide-card'),heading=card.querySelector('h2');
   const live=card.querySelector('.guide-live'),actions=card.querySelector('.guide-actions');
   const browseNote=card.querySelector('.guide-browse-note');
   const summary=card.querySelector('.guide-summary');
   if(lesson)card.querySelector('.guide-kicker span').textContent=lesson.title;
-  let browsedIndex=null,activeStep=null;
+  let browsedIndex=null,activeStep=null,connectionBusy=false;
   const orderOf=current=>lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
   const timelineCount=(lesson?.timeline??timelineEntries).length;
   const updateTimeline=createTimeline(card,focus,lesson?.timeline,{
@@ -76,8 +75,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     collapseButton.setAttribute('aria-label',collapsed?'展开引导面板':'收起引导面板');
     layoutDirty=true;
   };
-  const receipt=root.querySelector('dialog'),avatar=createAvatar(bubble.querySelector('.guide-avatar'));
-  const resultAvatar=createAvatar(receipt.querySelector('.guide-result-avatar'));
+  const receipt=root.querySelector('dialog');
+  // 文字气泡不再带头像；保留一个空实现，让原有调用处（show/react/look）可直接复用。
+  const avatar={show(){},react(){},look(){},dispose(){}};
+  const resultAvatar={show(){},react(){},dispose(){}};
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
   let step,taken=false,active=false,captures={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
   let reaction=null,flashUntil=0,keySignature='',lastFrame=0,guideStatus='';
@@ -100,6 +101,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
       getIndex:current=>orderOf(current),isBrowsing:()=>browsedIndex!==null,exitBrowse,
+      getCaptures:()=>captures,openHandout:()=>task(),markTaskRead:taskRead,
+      skipStep:markStepSkipped,submitNow,showResults:()=>showResults(true)
       });
     timelineTools=createTimelineTools(card,{
       onAuto:()=>helper.auto(),onRecord:()=>helper.recordCurrent(),onDemoToggle:()=>helper.toggle(),
@@ -336,9 +339,21 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     }else if(step.action==='report'){
       openReport();
     }else if(step.action==='submit'){
-      submitted=lesson?.score?.({captures,values:report.values})??scoreLab01(captures,report.values);save();refresh();
-      showResults(true);
+      submitNow();
     }else if(step.action==='result')showResults();
+  }
+  function submitNow(){
+    submitted=lesson?.score?.({captures,values:report.values})??scoreLab01(captures,report.values);
+    save();refresh();
+    showResults(true);
+  }
+  function taskRead(){
+    if(!taken&&!helper?.locked){navStatus='';taken=true;lesson?.advance?.();save();refresh();}
+  }
+  function markStepSkipped(current){
+    if(!current)return;
+    skippedSteps.add(current.id);
+    save();refresh();
   }
   function openReport(){
     if(step.anchor.field!==undefined)report.openGuide(step.anchor.page,step.anchor.field);
@@ -471,13 +486,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     typing={message,complete:false,letters,offsets,count:0,start:now};
     speech.textContent='';
     bubble.dataset.typing='true';
-    const portrait=bubble.querySelector('.guide-avatar');
-    portrait.getAnimations().forEach(animation=>animation.cancel());
-    portrait.animate([
-      {transform:'translateY(8px) scale(.84,.78)',opacity:.65},
-      {transform:'translateY(-4px) scale(1.08,.97)',opacity:1,offset:.68},
-      {transform:'translateY(0) scale(1,1)',opacity:1}
-    ],{duration:310,easing:'cubic-bezier(.2,.78,.32,1)'});
+    // 气泡自身轻轻弹入即可，不再有头像动画。
+    try{bubble.animate([
+      {translate:'0 6px',opacity:.55},
+      {translate:'0 -1px',opacity:1,offset:.62},
+      {translate:'0 0',opacity:1}
+    ],{duration:270,easing:'cubic-bezier(.2,.78,.32,1)'});}catch{}
   }
   function tickSpeech(now){
     if(bubble.hidden||!typing||typing.complete)return;
@@ -498,6 +512,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function frame(now,sceneChanged){
     if(!active||!step)return;
+    // A lead plug/unplug tween only flips the helper button out of "请稍候…" once
+    // the animation finishes; refresh as soon as the connection settles.
+    if(assist&&!!assist.busy!==connectionBusy){connectionBusy=!!assist.busy;if(!connectionBusy)refresh();}
     layoutDirty||=sceneChanged;
     if(now-lastFrame<40)return;
     lastFrame=now;
@@ -607,7 +624,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       if(value)refresh();
       else {linger=null;reaction=null;hideCues();}
     },
-    taskRead(){if(!taken&&!helper?.locked){navStatus='';taken=true;lesson?.advance?.();save();refresh();}},
+    taskRead,
     connected(id,port){
       if(!port||navigating)return;
       const expected=activeStep?.expected;
