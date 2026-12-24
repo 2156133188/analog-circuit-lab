@@ -19,6 +19,34 @@ const voltsRms=values=>{
   return Math.sqrt(samples.reduce((sum,v)=>sum+(v-mean)**2,0)/samples.length);
 };
 const rmsReader=result=>[voltsRms(result?.scope?.ch1),voltsRms(result?.scope?.ch2)];
+// 05：同时保留两路单端输出、同步相减双端输出和实测输入有效值。
+// 单端增益取 Uo1/Ui、Uo2/Ui；双端共模输出必须用同步波形 Vout1−Vout2，
+// 不能把同相两路 RMS 直接相加。
+export function metrics05(row,nominalRms,common){
+  const finite=Number.isFinite(row?.[0])&&Number.isFinite(row?.[1]);
+  const ui=Number.isFinite(row?.[3])&&row[3]>0?row[3]:nominalRms;
+  const u1=finite?row[0]:0,u2=finite?row[1]:0;
+  const udiff=Number.isFinite(row?.[2])?row[2]:finite?(common?Math.abs(u1-u2):u1+u2):0;
+  return {ui,u1,u2,udiff,a1:u1/ui,a2:u2/ui,a:udiff/ui};
+}
+export function kcmr05(diff,common){
+  const single=common.a1&&common.a2&&Number.isFinite(diff.a1*diff.a2/(common.a1*common.a2))?
+    Math.sqrt(Math.abs((diff.a1/common.a1)*(diff.a2/common.a2))):NaN;
+  const ad=Math.abs(diff.a),ac=Math.abs(common.a);
+  // 对称模型双端共模输出可能低于数值分辨率；此时改用单端口径给出可说明的 CMRR。
+  const value=Number.isFinite(ad)&&Number.isFinite(ac)&&ac>Math.max(1e-9,ad*1e-9)?
+    ad/ac:single;
+  return {single,double:ac>0?ad/ac:Infinity,value};
+}
+const rms05=result=>{
+  const ch1=result?.scope?.ch1,ch2=result?.scope?.ch2;
+  const u1=voltsRms(ch1),u2=voltsRms(ch2);
+  const udiff=Array.isArray(ch1)&&Array.isArray(ch2)&&ch1.length===ch2.length&&ch1.length>1?
+    voltsRms(ch1.map((value,index)=>value-ch2[index])):null;
+  const ui=Number.isFinite(result?.inputRms)?result.inputRms:null;
+  return [u1,u2,udiff,ui];
+};
+const cleanTiny=value=>Number.isFinite(value)&&Math.abs(value)<1e-6?0:value;
 const ac=(pin,first,second)=>({...traces,genTip:pin,ch1Tip:first,ch2Tip:second});
 const amplifierLeads=ac('KIT.S','KIT.Ui','KIT.Uo');
 const differentialLeads=ac('KIT.A','KIT.Uo1','KIT.Uo2');
@@ -77,10 +105,28 @@ const stages={
       leads:mode==='差模'?{...differentialLeads,genGnd:'KIT.B'}:differentialLeads,
       patches:mode==='共模'?[['KIT.A','KIT.B']]:[],
       wave:'sine',frequency:1000,amplitude:inputRms*2*Math.SQRT2,inputRms,
-      read:rmsReader,tail,hint:mode==='差模'
+      read:rms05,readingText:r=>'Ui '+Number(r[3].toPrecision(5))+' Vrms，Uo1 '+Number(r[0].toPrecision(5))+
+        ' Vrms，Uo2 '+Number(r[1].toPrecision(5))+' Vrms，Uo(双端同步相减) '+Number(r[2].toPrecision(5))+' Vrms',
+      tail,hint:mode==='差模'
         ?'正弦波设为 1 kHz、50 mVrms（约 141.4 mVpp）。发生器信号端接 A、地端接 B，测量输入和两路输出的有效值及相位。'
         :'先短接 A、B。正弦波设为 1 kHz、1 Vrms（约 2.83 Vpp），发生器地端接电路地，测量输入和两路输出的有效值及相位。',
-      record:reading=>[recordField(1,10+config,inputRms*1000),recordField(1,14+config,reading[0]),recordField(1,18+config,reading[1])]
+      record:(reading,data)=>{
+        const common=mode==='共模',m=metrics05(reading,inputRms,common);
+        const fields=[
+          recordField(1,10+config,m.ui*1000),recordField(1,14+config,m.u1),
+          recordField(1,18+config,m.u2),recordField(1,22+config,cleanTiny(m.udiff)),
+          recordField(1,26+config,m.a1),recordField(1,30+config,m.a2),recordField(1,34+config,cleanTiny(m.a))
+        ];
+        // 实验顺序先差模后共模：差模记录时共模尚未捕获，共模记录时也要能回填同一尾支路的 KCMR。
+        const base=config<2?0:2;
+        const diffRow=config===base?reading:data?.captures?.['measure:'+(7+base)];
+        const commonRow=config===base+1?reading:data?.captures?.['measure:'+(7+base+1)];
+        if(diffRow&&commonRow){
+          const value=kcmr05(metrics05(diffRow,.05,false),metrics05(commonRow,1,true)).value;
+          fields.push(recordField(1,base===0?38:40,cleanTiny(value)));
+        }
+        return fields;
+      }
     });
     }))
   ],
@@ -193,7 +239,8 @@ export function createAnalogCourseGuide(course){
     }
     const reading=recipe.read(result), valid=reading.every(Number.isFinite)&&!result?.fault;
     const record=valid?(typeof recipe.record==='function'?recipe.record(reading,data):recipe.record??[]):[];
-    const actual=valid?' 实测 '+reading.map(v=>Number(v.toPrecision(5))).join(' / ')+' '+(recipe.unit??(recipe.read===scopeReader?'Vpp':'Vrms'))+'。':'';
+    const actual=valid?' 实测 '+(recipe.readingText?recipe.readingText(reading):
+      reading.map(v=>Number(v.toPrecision(5))).join(' / ')+' '+(recipe.unit??(recipe.read===scopeReader?'Vpp':'Vrms')))+'。':'';
     add('capture',recipe.title,result?.fault??recipe.hint+actual,{type:'display',station:acOn?'scope':'dmm'},false,
       {action:valid?'capture':undefined,reading,key:prefix,record,waiting:!valid,alert:!!result?.fault});
     return steps;
@@ -402,28 +449,27 @@ function scoreExperiment05({captures,values}){
   const names=['典型差分 · 差模输入','典型差分 · 共模输入','恒流源差分 · 差模输入','恒流源差分 · 共模输入'];
   [0,1,2,3].forEach(config=>{
     const capture=captures['measure:'+(7+config)]??[];
-    const [uo1,uo2]=capture;
     const nominal=config===1||config===3?1000:50;
-    const label=names[config];
-    const uiValue=reportNumber(values,1,10+config);
-    award(1,10+config,1,near(uiValue,nominal,Math.max(2,nominal*.05)),'表 5-2 · '+label+' Ui');
-    award(1,14+config,1.5,near(reportNumber(values,1,14+config),uo1,Math.max(.01,Math.abs(uo1)*.03)),'表 5-2 · '+label+' Uo1');
-    award(1,18+config,1.5,near(reportNumber(values,1,18+config),uo2,Math.max(.01,Math.abs(uo2)*.03)),'表 5-2 · '+label+' Uo2');
-    const uo=(uo1+uo2);
-    award(1,22+config,2.5,near(reportNumber(values,1,22+config),uo,Math.max(.03,Math.abs(uo)*.06)),'表 5-2 · '+label+' Uo=Uo1+Uo2');
-    const ui=nominal/1000,gain1=uo1/ui,gain2=uo2/ui,gain=uo/ui;
-    const cm=config===1||config===3,gainTol=value=>cm?Math.max(config===3?.0006:.03,Math.abs(value)*.12):Math.max(1.2,Math.abs(value)*.1);
-    award(1,26+config,1,near(reportNumber(values,1,26+config),gain1,gainTol(gain1)),'表 5-2 · '+label+' A1');
-    award(1,30+config,1,near(reportNumber(values,1,30+config),gain2,gainTol(gain2)),'表 5-2 · '+label+' A2');
-    award(1,34+config,1,near(reportNumber(values,1,34+config),gain,gainTol(gain)),'表 5-2 · '+label+' A');
+    const cm=config===1||config===3,label=names[config];
+    const m=metrics05(capture,nominal/1000,cm);
+    award(1,10+config,1,near(reportNumber(values,1,10+config),m.ui*1000,Math.max(2,m.ui*1000*.05)),'表 5-2 · '+label+' Ui（实测）');
+    award(1,14+config,1.5,near(reportNumber(values,1,14+config),m.u1,Math.max(.01,Math.abs(m.u1)*.03)),'表 5-2 · '+label+' Uo1');
+    award(1,18+config,1.5,near(reportNumber(values,1,18+config),m.u2,Math.max(.01,Math.abs(m.u2)*.03)),'表 5-2 · '+label+' Uo2');
+    award(1,22+config,2.5,near(reportNumber(values,1,22+config),m.udiff,Math.max(.01,Math.abs(m.udiff)*.06)),'表 5-2 · '+label+' Uo（双端同步相减）');
+    const gainTol=value=>cm?Math.max(config===3?.0006:.03,Math.abs(value)*.12):Math.max(1.2,Math.abs(value)*.1);
+    award(1,26+config,1,near(reportNumber(values,1,26+config),m.a1,gainTol(m.a1)),'表 5-2 · '+label+' A1');
+    award(1,30+config,1,near(reportNumber(values,1,30+config),m.a2,gainTol(m.a2)),'表 5-2 · '+label+' A2');
+    award(1,34+config,1,near(reportNumber(values,1,34+config),m.a,gainTol(m.a)),'表 5-2 · '+label+' A（双端）');
     if(config===0||config===2){
-      // KCMR 写在差模列（与共模列的比值）：|A_d / A_c|
-      const other=captures['measure:'+(7+config+1)]??[];
-      const ac=(other[0]+other[1])/1;
-      const kcmr=Math.abs(gain/ac);
+      // KCMR 写在差模列：|Ad/Ac|；双端 Ac 低于数值分辨率时用单端口径给出可说明值
+      const otherConfig=config+1;
+      const otherMetrics=metrics05(captures['measure:'+(7+otherConfig)]??[],
+        (otherConfig===1||otherConfig===3?1000:50)/1000,true);
+      const kcmr=kcmr05(m,otherMetrics).value;
       const field=config===0?38:40;
       const value=reportNumber(values,1,field);
-      const ok=Number.isFinite(value)&&(Math.abs(value-kcmr)<=Math.max(3,kcmr*.12)||(config===0&&value>=30&&value<=120)||(config===2&&value>=3000&&value<=30000));
+      const ok=Number.isFinite(value)&&((Number.isFinite(kcmr)&&Math.abs(value-kcmr)<=Math.max(3,kcmr*.12))||
+        (config===0&&value>=30&&value<=120)||(config===2&&value>=3000&&value<=30000));
       award(1,field,1,ok,'表 5-2 · '+label+' KCMR');
     }
   });

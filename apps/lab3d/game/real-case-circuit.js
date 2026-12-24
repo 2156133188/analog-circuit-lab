@@ -1,4 +1,24 @@
 export const emptyReading=()=>({dmm:null,meter:null,powered:false,negativePowered:false,fault:null,notes:[],voltages:{},scope:{time:[],ch1:null,ch2:null,vpp1:null,vpp2:null}});
+
+// DMM input/test circuit: voltage modes look like 10 MΩ to ground, while
+// Ω/DIODE modes inject a compliance-limited test current instead of shunting
+// the unknown with a 10 MΩ resistor.
+export const DMM_TEST={diodeCurrent:1e-3,diodeCompliance:3,ohmCompliance:2,ohmDefaultRange:2e6};
+export function dmmTestConfig(state){
+  const mode=state?.dmmMode;
+  if(mode==='DIODE')return {mode:'DIODE',current:DMM_TEST.diodeCurrent,compliance:DMM_TEST.diodeCompliance,range:null};
+  if(mode==='OHM'){
+    const raw=Number(state?.dmmRange),compliance=DMM_TEST.ohmCompliance;
+    const range=Number.isFinite(raw)&&raw>0?raw:DMM_TEST.ohmDefaultRange;
+    const current=Math.min(1e-3,Math.max(1e-8,compliance/range));
+    return {mode:'OHM',current,compliance,range};
+  }
+  return null;
+}
+export function dmmUsesVoltageInput(state){
+  const mode=state?.dmmMode;
+  return mode!=='OHM'&&mode!=='DIODE';
+}
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
   '02':{VCC:'vcc',GND:'gnd',S:'in',Ui:'ui',B:'b',C:'c',E:'e',Uo:'out',EF:'ef'},
@@ -154,20 +174,22 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     elements.push({type:'OA',p:socket('UQ.3'),n:socket('UQ.2'),out:socket('UQ.6'),
       vcc:state.voltage,vee:-state.negativeVoltage,A:2e4,rin:2e6,vos:offset*2e4});
   }
-  const diodeTest=state.dmmMode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
-  const resistanceTest=state.dmmMode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
+  const dmmTest=dmmTestConfig(state);
+  const diodeTest=dmmTest?.mode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
+  const resistanceTest=dmmTest?.mode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
   if(diodeTest){
     if(reading.powered||reading.negativePowered||drivers[lead.dmmRed]||drivers[lead.dmmBlack])
       fail('二极管档测量前请断开被测电路电源');
-    if(lead.dmmRed!==lead.dmmBlack)elements.push({type:'I',a:lead.dmmBlack,b:lead.dmmRed,value:.001});
+    if(lead.dmmRed!==lead.dmmBlack)
+      elements.push({type:'I',a:lead.dmmBlack,b:lead.dmmRed,value:dmmTest.current,compliance:dmmTest.compliance});
   }
   if(resistanceTest){
     if(reading.powered||reading.negativePowered||state.genOn)
       fail('电阻测量前请关闭电源和信号源');
     else if(lead.dmmRed!==lead.dmmBlack)
-      elements.push({type:'I',a:lead.dmmBlack,b:lead.dmmRed,value:1e-6});
+      elements.push({type:'I',a:lead.dmmBlack,b:lead.dmmRed,value:dmmTest.current,compliance:dmmTest.compliance});
   }
-  if(lead.dmmRed&&lead.dmmBlack)add('R',lead.dmmRed,lead.dmmBlack,1e7);
+  if(lead.dmmRed&&lead.dmmBlack&&!dmmTest)add('R',lead.dmmRed,lead.dmmBlack,1e7);
   for(const p of ['ch1','ch2','meter']){
     if(lead[p+'Tip']&&lead[p+'Gnd']){
       add('R',lead[p+'Tip'],lead[p+'Gnd'],p==='meter'?1e6:1e7);
@@ -202,7 +224,7 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     });
   }
   const [r1,r2,c1,c2]=values;
-  return {elements,lead,observed,reading,directClock,directLevels,frequency,diodeTest,resistanceTest,oscillator,
+  return {elements,lead,observed,reading,directClock,directLevels,frequency,diodeTest,resistanceTest,dmmTest,oscillator,
     oscHz:1/(2*Math.PI*Math.sqrt(r1*r2*c1*c2)),feedback:settings.pots[1],voltage:state.voltage,oscNodes:{out:kitNode('C'),netin:kitNode('B'),netout:kitNode('A')}};
 }
 
@@ -220,14 +242,27 @@ export function solveCase(net,library){
   const ground=dcAt(observed.caseCommon);
   for(const [k,n] of Object.entries(observed))if(k!=='caseCommon')r.voltages[k]=dcAt(n)-ground;
   if(l.dmmRed&&l.dmmBlack){
-    r.dmm=dcAt(l.dmmRed)-dcAt(l.dmmBlack);
-    if(net.diodeTest&&(r.dmm>3||r.dmm<-.1))r.dmm='OL';
-    if(net.resistanceTest)r.dmm=Math.abs(r.dmm)/1e-6;
+    const raw=dcAt(l.dmmRed)-dcAt(l.dmmBlack);
+    const test=net.dmmTest;
+    r.dmm=raw;
+    if(net.diodeTest){
+      const limit=test?.compliance??3;
+      if(raw>limit-.05||raw<-.1)r.dmm='OL';
+    }
+    if(net.resistanceTest){
+      if(test?.mode==='OHM'){
+        const ohms=Math.abs(raw)/test.current;
+        const overCompliance=Math.abs(raw)>test.compliance-.05;
+        const overRange=Number.isFinite(test.range)&&ohms>test.range*1.02;
+        r.dmm=overCompliance||overRange?'OL':ohms;
+      }else r.dmm=Math.abs(raw)/1e-6;
+    }
   }
   if(!channels.some(ready))return r;
   let f=net.frequency;
+  const genNodes=net.elements.some(e=>e.type==='VSIN')&&l.genTip&&l.genGnd?[l.genTip,l.genGnd]:[];
   const measuredNodes=channels.filter(ready).flatMap(k=>[l[k+'Tip'],l[k+'Gnd']]);
-  const nodes=[...new Set(net.oscillator?[...measuredNodes,net.oscNodes.out]:measuredNodes)];
+  const nodes=[...new Set([...measuredNodes,...genNodes,...(net.oscillator?[net.oscNodes.out]:[])])];
   let waves={},time=[];
   const periods=4,samples=64;
   if(net.oscillator){
@@ -236,7 +271,7 @@ export function solveCase(net,library){
     // transistor clipping instead of drawing a calibrated sine wave.
     f=net.oscHz;
     const kick=simulator.elements.find(e=>e.id==='panel_C3'||e.id==='panel_C4');
-    const tr=simulator.transient({h:1/(f*64),tstop:Math.max(.12,80/f),nodes,
+    const tr=simulator.transient({h:1/(f*64),tstop:Math.max(.12,80/f),nodes,dc,
       kick:kick?{id:kick.id,v:.02}:undefined});
     if(!tr.ok){r.fault='振荡器瞬态求解失败，请检查 A–B 反馈与阻容接线';return r;}
     const output=tr.waves[net.oscNodes.out];
@@ -280,7 +315,7 @@ export function solveCase(net,library){
       r.distortion=distortion;
     }else r.settling=false;
   }else if(net.elements.some(e=>e.type==='VSIN')){
-    const tr=simulator.transient({h:1/(f*samples),tstop:periods/f,nodes});
+    const tr=simulator.transient({h:1/(f*samples),tstop:periods/f,nodes,dc});
     if(!tr.ok){r.fault='当前接线无法取得稳定波形';return r;}
     const offset=Math.max(0,tr.t.length-2*samples-1);
     time=Array.from(tr.t.slice(offset),t=>t-tr.t[offset]);
@@ -291,6 +326,16 @@ export function solveCase(net,library){
   }
   const diff=k=>ready(k)?time.map((_,i)=>(waves[l[k+'Tip']]?.[i]||0)-(waves[l[k+'Gnd']]?.[i]||0)):null;
   const span=arr=>arr?Math.max(...arr)-Math.min(...arr):null;
+  const rmsWave=arr=>{
+    if(!arr||arr.length<2)return null;
+    const values=arr.slice(0,-1),mean=values.reduce((sum,value)=>sum+value,0)/values.length;
+    return Math.sqrt(values.reduce((sum,value)=>sum+(value-mean)**2,0)/values.length);
+  };
+  if(genNodes.length===2&&waves[l.genTip]){
+    const input=waves[l.genTip].map((value,index)=>value-(waves[l.genGnd]?.[index]??0));
+    const inputRms=rmsWave(input);
+    if(Number.isFinite(inputRms))r.inputRms=inputRms;
+  }
   const ch1=diff('ch1'),ch2=diff('ch2');r.scope={time,ch1,ch2,vpp1:span(ch1),vpp2:span(ch2),frequency:f};
   const meter=diff('meter');
   if(meter){

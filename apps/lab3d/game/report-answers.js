@@ -1,3 +1,5 @@
+import {metrics05,kcmr05} from './analog-course-guide.js';
+
 // Standard answers, computed report values and sketch strokes used by the
 // "帮我做这一步" assistant. Everything here is deterministic data taken from the
 // verified 100/100 walkthroughs; it is only written when the student explicitly
@@ -72,26 +74,30 @@ function answer05(captures){
     map['1:8']=S(Math.abs(ub1)/10*1000);
     map['1:9']=S(uc1-ueq);
   }
-  const nominal=[50,1000,50,1000];
-  const ui=[.05,1,.05,1];
-  const gains=[];
+  const energy=[.05,1,.05,1];
+  const metrics=[];
+  const safe=value=>Number.isFinite(value)&&Math.abs(value)<1e-6?'0':S(value);
   for(let config=0;config<4;config++){
     const c=cap(7+config);
     if(!c)continue;
-    const [uo1,uo2]=c;
-    const g1=uo1/ui[config],g2=uo2/ui[config],g=g1+g2;
-    gains[config]=g;
-    map['1:'+(10+config)]=String(nominal[config]);
-    map['1:'+(14+config)]=S(uo1);
-    map['1:'+(18+config)]=S(uo2);
-    map['1:'+(22+config)]=S(uo1+uo2);
-    map['1:'+(26+config)]=S(g1);
-    map['1:'+(30+config)]=S(g2);
-    map['1:'+(34+config)]=S(g);
+    const m=metrics05(c,energy[config],config===1||config===3);
+    metrics[config]=m;
+    map['1:'+(10+config)]=S(m.ui*1000);
+    map['1:'+(14+config)]=S(m.u1);
+    map['1:'+(18+config)]=S(m.u2);
+    map['1:'+(22+config)]=safe(m.udiff);
+    map['1:'+(26+config)]=S(m.a1);
+    map['1:'+(30+config)]=S(m.a2);
+    map['1:'+(34+config)]=safe(m.a);
   }
-  const c8=cap(8),c10=cap(10);
-  if(Number.isFinite(gains[0])&&c8){const ac=c8[0]+c8[1];if(Math.abs(ac)>1e-9)map['1:38']=S(Math.abs(gains[0]/ac));}
-  if(Number.isFinite(gains[2])&&c10){const ac=c10[0]+c10[1];if(Math.abs(ac)>1e-9)map['1:40']=S(Math.abs(gains[2]/ac));}
+  if(metrics[0]&&metrics[1]){
+    const value=kcmr05(metrics[0],metrics[1]).value;
+    if(Number.isFinite(value))map['1:38']=safe(value);
+  }
+  if(metrics[2]&&metrics[3]){
+    const value=kcmr05(metrics[2],metrics[3]).value;
+    if(Number.isFinite(value))map['1:40']=safe(value);
+  }
   return map;
 }
 

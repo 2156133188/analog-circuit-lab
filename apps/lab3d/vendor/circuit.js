@@ -223,6 +223,7 @@
         a = this.nodeIdx(e.a); b = this.nodeIdx(e.b);
         var iv = (typeof e.value === 'function') ? e.value(t) : e.value;
         this._current(z, a, b, iv || 0);
+        if (e.compliance) this._stampCompliance(A, z, v, a, b, e.compliance);
       } else if (t0 === 'D') {
         this._stampDiode(A, z, v, e);
       } else if (t0 === 'Q') {
@@ -233,10 +234,25 @@
       }
     }
 
-    // gmin：每个节点对地（1G 漏电，避免浮空节点矩阵奇异）
-    var leak = 1e-9 + (gmin || 0);
+    // gmin：极小对地数值稳定漏电；gmin 步进时临时叠加，收敛后回落到 GMIN
+    var leak = GMIN + (gmin || 0);
     for (i = 0; i < N; i++) A[i * n + i] += leak;
     return { A: A, z: z };
+  };
+
+  // 合规电压钳位：|Va−Vb| 超过 Vc 时由低阻支路吸收测试电流（DMM 欧姆/二极管档）。
+  Simulator.prototype._stampCompliance = function (A, z, v, a, b, Vc) {
+    var va = a >= 0 ? v[a] : 0, vb = b >= 0 ? v[b] : 0;
+    var vd = va - vb;
+    var G = 10;
+    var Id = 0, Gd = 0;
+    if (vd > Vc) { Id = G * (vd - Vc); Gd = G; }
+    else if (vd < -Vc) { Id = G * (vd + Vc); Gd = G; }
+    if (!Gd) return;
+    this._gndStamp(A, a, b, Gd);
+    var rhs = Gd * vd - Id;
+    if (a >= 0) z[a] += rhs;
+    if (b >= 0) z[b] -= rhs;
   };
 
   Simulator.prototype._stampDiode = function (A, z, v, e) {
@@ -354,29 +370,49 @@
   };
 
   /* ---------- DC ---------- */
+  Simulator.prototype._residual = function (v, mode, h, t, gmin) {
+    var n = this.n, sys = this._build(v, mode, h, t, gmin), res = 0;
+    for (var r = 0; r < n; r++) {
+      var s = 0;
+      for (var c = 0; c < n; c++) s += sys.A[r * n + c] * v[c];
+      var d = Math.abs(s - sys.z[r]);
+      if (d > res) res = d;
+    }
+    return res;
+  };
+
   Simulator.prototype.dc = function (initial) {
     this._prevJ = {};
-    var sol = initial || null;
+    var guess = initial ? Float64Array.from(initial) : null;
+    var sol = null, convergedAt = null, last = null;
     // 从较强 gmin 逐步减弱；某一步失败就跳过，保留最近一次收敛解
     var gmins = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 0];
     for (var k = 0; k < gmins.length; k++) {
-      var x = this._newton(sol, 'dc', 1e-3, 0, gmins[k]);
-      if (x) sol = x;
+      var x = this._newton(guess, 'dc', 1e-3, 0, gmins[k]);
+      if (x) { sol = x.v; guess = x.v; convergedAt = gmins[k]; last = x; }
     }
-    if (!sol) return { ok: false, v: null, iters: 0 };
-    // 用零 gmin 从当前解再收一次
-    var fin = this._newton(sol, 'dc', 1e-3, 0, 0);
-    if (fin) sol = fin;
+    if (!sol) {
+      this.op = null;
+      return { ok: false, converged: false, v: null, iters: 0, finalGmin: null, maxResidual: Infinity, error: 'DC 不收敛' };
+    }
+    if (convergedAt !== 0) {
+      var fin = this._newton(sol, 'dc', 1e-3, 0, 0);
+      if (fin) { sol = fin.v; convergedAt = 0; last = fin; }
+    }
+    var residual = last ? last.residual : this._residual(sol, 'dc', 1e-3, 0, convergedAt);
+    // 只有在正常 gmin（≤1e-9）下收敛且残差满足要求，才允许上报 ok
+    var ok = convergedAt !== null && convergedAt <= 1e-9 && residual <= 1e-7;
     this.op = sol;
-    return { ok: true, v: sol, iters: 0 };
+    return {
+      ok: ok, converged: ok, v: sol, iters: last ? last.iterations : 0,
+      finalGmin: convergedAt, maxResidual: residual
+    };
   };
 
   Simulator.prototype._newton = function (v0, mode, h, t, gmin) {
     var n = this.n;
     var v = v0 ? Float64Array.from(v0) : new Float64Array(n);
-    var self = this;
     for (var it = 0; it < 120; it++) {
-      this._prevJ = this._prevJ || {};
       var sys = this._build(v, mode, h, t, gmin);
       var A = sys.A, z = sys.z;
       var x = solveLin(A, z, n);
@@ -390,14 +426,8 @@
       v = x;
       if (maxd < 1e-8 * (1 + maxv) && it > 2) {
         // 残差检查
-        var sys2 = this._build(v, mode, h, t, gmin);
-        var res = 0;
-        for (var r = 0; r < n; r++) {
-          var s = 0;
-          for (var c = 0; c < n; c++) s += sys2.A[r * n + c] * v[c];
-          res = Math.max(res, Math.abs(s - sys2.z[r]));
-        }
-        if (res < 1e-8) return v;
+        var res = this._residual(v, mode, h, t, gmin);
+        if (res < 1e-8) return { v: v, residual: res, iterations: it + 1, gmin: gmin };
       }
     }
     return null;
@@ -410,8 +440,15 @@
     var tstop = opt.tstop || 0.005;
     var steps = Math.max(2, Math.ceil(tstop / h));
     var self = this;
-    var op = this.dc();
-    if (!op.ok) return { ok: false, error: 'DC 不收敛' };
+    var op;
+    if (opt.dc) {
+      var preset = opt.dc.v !== undefined ? opt.dc : { ok: true, v: opt.dc };
+      if (preset.ok === false || !preset.v) return { ok: false, converged: false, error: 'DC 不收敛' };
+      op = { ok: true, v: preset.v };
+    } else {
+      op = this.dc();
+    }
+    if (!op.ok || !op.v) return { ok: false, converged: false, error: 'DC 不收敛' };
     var v = Float64Array.from(op.v);
     // 电容初始电压
     this.elements.forEach(function (e) {
@@ -442,41 +479,96 @@
     };
     write(0, 0);
 
-    for (var s = 1; s <= steps; s++) {
-      var t = s * h;
-      var sys = this._build(v, 'tran', h, t, 1e-12);
-      var x = solveLin(sys.A, sys.z, n);
-      if (!x) {
-        // 失败则减小步长重试一次（简单回退）
-        return { ok: false, error: '瞬态不收敛 @t=' + t.toFixed(6), waves: waves, t: tArr };
+    var caps = this.elements.filter(function (e) { return e.type === 'C'; });
+    function snapshot() {
+      var capState = caps.map(function (e) { return { e: e, v: e._vprev, i: e._iprev }; });
+      var jState = {};
+      for (var key in self._prevJ) {
+        var j = self._prevJ[key];
+        jState[key] = { vd: j.vd, vbe: j.vbe, vbc: j.vbc };
       }
-      // 牛顿细化
-      var converged = false;
+      return { capState: capState, jState: jState };
+    }
+    function restore(snap) {
+      snap.capState.forEach(function (s) { s.e._vprev = s.v; s.e._iprev = s.i; });
+      self._prevJ = snap.jState;
+    }
+    function advanceCaps(vFrom, vTo, dt) {
+      for (var k = 0; k < caps.length; k++) {
+        var e = caps[k];
+        var a = self.nodeIdx(e.a), b = self.nodeIdx(e.b);
+        var vn = (a >= 0 ? vTo[a] : 0) - (b >= 0 ? vTo[b] : 0);
+        var g = 2 * e.value / dt;
+        e._iprev = g * (vn - e._vprev) - (e._iprev || 0);
+        e._vprev = vn;
+      }
+    }
+    function solveStep(vStart, tTarget, dt) {
+      var vCur = Float64Array.from(vStart);
+      var sys = self._build(vCur, 'tran', dt, tTarget, 1e-12);
+      var x = solveLin(sys.A, sys.z, n);
+      if (!x) return { ok: false, reason: 'linear' };
+      var lastResidual = Infinity;
       for (var it = 0; it < 40; it++) {
         var maxd = 0;
         for (var i = 0; i < n; i++) {
-          var d = Math.abs(x[i] - v[i]);
+          var d = Math.abs(x[i] - vCur[i]);
           if (d > maxd) maxd = d;
         }
-        v = x;
-        if (maxd < 1e-7) { converged = true; break; }
-        var sys2 = this._build(v, 'tran', h, t, 1e-12);
-        x = solveLin(sys2.A, sys2.z, n);
-        if (!x) return { ok: false, error: '瞬态牛顿失败 @t=' + t.toFixed(6) };
-      }
-      // 更新电容（梯形积分）
-      this.elements.forEach(function (e) {
-        if (e.type === 'C') {
-          var a = self.nodeIdx(e.a), b = self.nodeIdx(e.b);
-          var vn = (a >= 0 ? v[a] : 0) - (b >= 0 ? v[b] : 0);
-          var g = 2 * e.value / h;
-          e._iprev = g * (vn - e._vprev) - (e._iprev || 0);
-          e._vprev = vn;
+        vCur = x;
+        if (maxd < 1e-7) {
+          // 残差至少满足基本一致性，避免把发散迭代写进波形
+          lastResidual = self._residual(vCur, 'tran', dt, tTarget, 1e-12);
+          if (lastResidual < 1e-3) return { ok: true, v: vCur };
+          var sysR = self._build(vCur, 'tran', dt, tTarget, 1e-12);
+          x = solveLin(sysR.A, sysR.z, n);
+          if (!x) return { ok: false, reason: 'linear' };
+          continue;
         }
-      });
+        var sys2 = self._build(vCur, 'tran', dt, tTarget, 1e-12);
+        x = solveLin(sys2.A, sys2.z, n);
+        if (!x) return { ok: false, reason: 'linear' };
+      }
+      return { ok: false, reason: 'newton', residual: lastResidual };
+    }
+    function attempt(vStart, tStart, dt, depth) {
+      var snap = snapshot();
+      var r = solveStep(vStart, tStart + dt, dt);
+      if (r.ok) {
+        advanceCaps(vStart, r.v, dt);
+        return { ok: true, v: r.v };
+      }
+      restore(snap);
+      if (depth > 0) {
+        var half = dt / 2;
+        var r1 = attempt(vStart, tStart, half, depth - 1);
+        if (r1.ok) {
+          var r2 = attempt(r1.v, tStart + half, half, depth - 1);
+          if (r2.ok) return { ok: true, v: r2.v };
+          restore(snap);
+          return { ok: false, reason: r2.reason };
+        }
+        restore(snap);
+        return { ok: false, reason: r1.reason };
+      }
+      return { ok: false, reason: r.reason };
+    }
+
+    for (var s = 1; s <= steps; s++) {
+      var t = s * h;
+      var step = attempt(v, t - h, h, 2);
+      if (!step.ok) {
+        // 保留已收敛的前段波形；不把未收敛的值写入失败点
+        return {
+          ok: false, converged: false, error: '瞬态不收敛 @t=' + t.toFixed(6) + ' (' + (step.reason || 'newton') + ')',
+          failedAt: t, lastConverged: t - h, waves: waves, t: tArr.slice(0, s),
+          steps: steps, h: h, tstop: tstop
+        };
+      }
+      v = step.v;
       write(s, t);
     }
-    return { ok: true, t: tArr, waves: waves, steps: steps, h: h };
+    return { ok: true, converged: true, t: tArr, waves: waves, steps: steps, h: h, tstop: tstop };
   };
 
   /* ---------- 工具 ---------- */
