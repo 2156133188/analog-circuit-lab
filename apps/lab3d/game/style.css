@@ -441,11 +441,12 @@ body:has(.lab-guide:not([hidden])) #hint {
 }
 .guide-card {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 16px;
-  width: min(1080px, calc(100vw - 32px));
-  padding: 14px 20px;
+  grid-template-columns: 5.125rem minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: .625rem 1rem;
+  width: min(62rem, calc(100vw - 2rem));
+  padding: .875rem 1.25rem .75rem;
   border-radius: 22px;
 }
 .guide-kicker {
@@ -477,6 +478,9 @@ body:has(.lab-guide:not([hidden])) #hint {
 .guide-progress i[data-state="now"] { background: var(--accent); }
 
 .guide-live { min-width: 0; }
+.guide-card:not(.collapsed) .guide-kicker { grid-column: 1; grid-row: 1; }
+.guide-card:not(.collapsed) .guide-live { grid-column: 2 / 4; grid-row: 1; padding-right: 4.5rem; }
+.guide-card:not(.collapsed) .guide-collapse { position: absolute; top: .625rem; right: .75rem; }
 .guide-live h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; }
 .guide-summary {
   margin: 4px 0;
@@ -522,15 +526,16 @@ body:has(.lab-guide:not([hidden])) #hint {
 }
 
 .guide-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 7px;
-  max-width: none;
-  flex-wrap: nowrap;
-  padding-left: 12px;
-  border-left: 1px solid var(--border-subtle);
+  min-width: 0;
+  padding: .625rem 0 0;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .guide-card .lab-btn {
@@ -555,6 +560,7 @@ body:has(.lab-guide:not([hidden])) #hint {
 
 .guide-card.collapsed {
   grid-template-columns: auto minmax(0, auto) auto;
+  grid-template-rows: auto;
   width: max-content;
   max-width: calc(100vw - 32px);
   height: 36px;
@@ -1347,6 +1353,11 @@ body:has(.original-reader[open]:not(.report-reader))::before {
 .principle-diagrams figcaption { text-align: center; font-size: clamp(.55rem,1.55cqw,.95rem); }
 .principle-formulas { display: grid; align-content: center; gap: .3em; padding-inline: 2.4%; font-size: clamp(.51rem,1.62cqw,1rem); line-height: 1.24; }
 .principle-formulas p { margin: 0; }
+.math { font-family: "Cambria Math", "STIX Two Text", serif; }
+.math sub,.math sup { font-size: .72em; line-height: 0; }
+.math-frac { display: inline-grid; vertical-align: middle; text-align: center; line-height: 1.05; padding-inline: .12em; }
+.math-num,.math-den { padding: .06em .14em; }
+.math-den { border-top: .07em solid currentColor; }
 .prelab-scratch { position: absolute; inset: 0; z-index: 4; overflow: hidden; border-radius: .35rem; pointer-events: none; box-shadow: 0 2px 9px #30405028; }
 .prelab-scratch.revealed { box-shadow: none; }
 .prelab-scratch canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; pointer-events: auto; }
@@ -1413,6 +1424,8 @@ body:has(.original-reader[open]) .scope-wave-card { visibility: hidden; }
 .report-print-dialog > header { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; padding: .8rem 1rem; border-bottom: 1px solid #d1dce6; background: linear-gradient(130deg,#fff,#f4f9fd); }
 .report-print-dialog > header > div { margin-inline-end: auto; }
 .report-print-dialog h2 { margin: 0; font-size: 1rem; }
+.report-print-reference { display: inline-flex; align-items: center; gap: .4rem; color: var(--text-secondary); font-size: .8125rem; white-space: nowrap; }
+.report-print-reference input { accent-color: var(--accent-active); }
 .report-print-dialog p { margin: .2rem 0 0; font-size: .75rem; color: var(--text-secondary); }
 .report-print-dialog iframe { width: 100%; height: 100%; border: 0; background: #e8eef4; }
 
@@ -1865,11 +1878,10 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
   #course-nav { left: 8px; top: 8px; max-width: calc(100vw - 16px); gap: 5px; transform: none; }
   #course-nav #nav-course-title { max-width: 110px; }
   #course-nav .nav-divider { display: none; }
-  .guide-card { grid-template-columns: 70px minmax(0, 1fr) 142px; gap: 6px; padding: 7px; }
-  .guide-card:not(.collapsed) .guide-collapse { position: absolute; top: -29px; right: 2px; }
-  .guide-actions { grid-column: 3; grid-row: 1; padding-left: 4px; }
-  .guide-live { grid-column: 2; grid-row: 1; }
-  .guide-kicker { grid-column: 1; grid-row: 1; }
+  .guide-card:not(.collapsed) { grid-template-columns: 4.375rem minmax(0, 1fr); gap: .375rem; padding: .5rem; }
+  .guide-card:not(.collapsed) .guide-live { grid-column: 2; padding-right: 3.75rem; }
+  .guide-card:not(.collapsed) .guide-collapse { top: .375rem; right: .375rem; }
+  .guide-card:not(.collapsed) .guide-actions { grid-column: 1 / -1; gap: .25rem; padding-top: .375rem; }
   .guide-drawer { grid-template-columns: minmax(0, 1.35fr) minmax(290px, 1fr); }
   .guide-result .guide-result-overview { grid-template-columns: 86px minmax(0, 1fr); gap: 11px; }
   .original-reader { width: calc(100vw - .625rem); height: calc(100dvh - .625rem); border-radius: .5rem; }
@@ -1888,7 +1900,7 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
   .nav-tools #controls-help, .nav-tools #lab-settings { display: none; }
   .guide-card { width: min(740px, calc(100vw - 32px)); grid-template-columns: 52px minmax(0, 1fr) 116px; gap: 5px; min-height: 66px; padding: 6px 8px; }
   .guide-card .lab-btn { font-size: 12px; }
-  .guide-actions { gap: 1px; }
+  .guide-card:not(.collapsed) .guide-actions { gap: .125rem; padding-top: .25rem; }
   .guide-card [data-locate] { font-size: 0; }
   .guide-card [data-locate] svg { width: 14px; }
 
@@ -2039,9 +2051,9 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
 }
 
 .guide-card {
-  grid-template-columns: 5.125rem minmax(0, 1fr) auto auto;
+  grid-template-columns: 5.125rem minmax(0, 1fr) auto;
   gap: 1rem;
-  width: min(68rem, calc(100vw - 2rem));
+  width: min(62rem, calc(100vw - 2rem));
   padding: .875rem 1.25rem;
   border-radius: 1.375rem;
 }
@@ -2052,7 +2064,7 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
 .guide-summary { margin: .25rem 0; font-size: .875rem; }
 .guide-spec-list { font-size: .8125rem; gap: .125rem 1rem; }
 .guide-details { max-height: min(13.75rem, 40dvh); padding: .75rem 1rem; border-radius: .8125rem; }
-.guide-actions { gap: .4375rem; max-width: 26.25rem; padding-left: .75rem; }
+.guide-actions { gap: .4375rem; padding-top: .625rem; }
 .guide-card .lab-btn { min-height: 2.25rem; padding-inline: .875rem; gap: .375rem; font-size: .875rem; }
 .guide-card.collapsed { max-width: calc(100vw - 2rem); height: 2.25rem; padding: .1875rem .4375rem .1875rem .5625rem; }
 .guide-card.collapsed .guide-compact-title { font-size: .75rem; }
@@ -2096,15 +2108,18 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
   #course-nav { left: .5rem; top: .5rem; max-width: calc(100vw - 1rem); gap: .3125rem; }
   #course-nav .nav-tools > .lab-btn { padding-inline: .5rem; }
   #course-nav #nav-course-title { max-width: 6.875rem; }
-  .guide-card { grid-template-columns: 4.375rem minmax(0, 1fr) 8.875rem; gap: .375rem; padding: .4375rem; }
-  .guide-card:not(.collapsed) .guide-collapse { top: -1.8125rem; right: .125rem; }
-  .guide-actions { padding-left: .25rem; }
+  .guide-card:not(.collapsed) { grid-template-columns: 4.375rem minmax(0, 1fr); gap: .375rem; padding: .5rem; }
+  .guide-card:not(.collapsed) .guide-live { grid-column: 2; padding-right: 3.75rem; }
+  .guide-card:not(.collapsed) .guide-collapse { top: .375rem; right: .375rem; }
+  .guide-card:not(.collapsed) .guide-actions { grid-column: 1 / -1; gap: .25rem; padding-top: .375rem; }
   .guide-drawer { grid-template-columns: minmax(0, 1.35fr) minmax(18.125rem, 1fr); }
 }
 
 @media (max-width: 520px) {
   .cover-content { padding: 1.75rem 1.125rem; }
-  .guide-card { width: min(46.25rem, calc(100vw - 2rem)); grid-template-columns: 3.25rem minmax(0, 1fr) 7.25rem; gap: .3125rem; min-height: 4.125rem; padding: .375rem .5rem; }
+  .guide-card:not(.collapsed) { width: min(62rem, calc(100vw - 2rem)); grid-template-columns: 3.25rem minmax(0, 1fr); gap: .3125rem; min-height: 4.125rem; padding: .5rem; }
+  .guide-card:not(.collapsed) .guide-live { grid-column: 2; padding-right: 3.5rem; }
+  .guide-card:not(.collapsed) .guide-collapse { top: .375rem; right: .375rem; }
   .guide-card .lab-btn { font-size: .75rem; }
   .guide-card [data-locate] svg { width: .875rem; }
   .guide-spec-list { font-size: .75rem; }

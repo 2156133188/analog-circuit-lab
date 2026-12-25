@@ -315,8 +315,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
           part.position.y+=pivot*(1-Math.cos(angle));
           part.position.z-=pivot*Math.sin(angle);
         }else if(isSlide){
-          const engaged=value===true||value==='current';
-          part.position.x+=slideTravel*(Number(engaged)-Number(slideStartsRight.has(id)));
+          const right=id==='DIFF.TAIL'?value==='current':value!==true;
+          part.position.x+=slideTravel*(Number(right)-Number(slideStartsRight.has(id)));
         }
       }
     }

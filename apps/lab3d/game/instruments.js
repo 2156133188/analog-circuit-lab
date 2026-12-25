@@ -64,7 +64,7 @@ export async function loadInstruments(loader){
       };
       if(o.userData.socketKey)sockets[o.userData.socketKey]={
         position:o.getWorldPosition(new THREE.Vector3()),
-        direction:station==='dmm'?new THREE.Vector3(0,0,1):o.getWorldDirection(new THREE.Vector3()),
+        direction:station==='dmm'?new THREE.Vector3(0,0,1):direction.clone(),
         kind:o.userData.socketKind==='banana'?'banana':'bnc'
       };
       if(o.userData.instrumentControl){

@@ -10,7 +10,8 @@ const _closestTmp=new THREE.Vector3(), _desired=new THREE.Vector3();
 const _endTmp=new THREE.Vector3(), _tailTmp=new THREE.Vector3(), _startTmp=new THREE.Vector3(), _dirTmp=new THREE.Vector3();
 const _aboveTmp=new THREE.Vector3();
 const _frameAxis=new THREE.Vector3(), _frameVec=new THREE.Vector3(), _frameMat=new THREE.Matrix4();
-const _DOWN=new THREE.Vector3(0,-1,0), _UP=new THREE.Vector3(0,1,0);
+const bncRibStart=1.05,bncRibStep=.075,bncRibWidth=.035;
+const bncTail=bncRibStart+2*bncRibStep+bncRibWidth/2;
 const TUBE_SEGMENTS=40, TUBE_RADIAL=7, TUBE_ROWS=TUBE_SEGMENTS+1, TUBE_COLS=TUBE_RADIAL+1;
 const TUBE_VERTICES=TUBE_ROWS*TUBE_COLS;
 const TUBE_INDICES=(()=>{
@@ -323,7 +324,6 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   }
   const branches = {};
   const dmmTails = {};
-  const branchList=[];
   for (const [id,plug,park,kind,color,cableColor] of specs) {
     const {obj,hit}=connector(kind,color); group.add(obj);
     const parking={psuPlus:[-51,-22,.55],psuMinus:[-47,-22,.55],genTip:[-42,-22,.55],genGnd:[-38,-22,.55],ch1Tip:[22,-31,.55],ch1Gnd:[25,-31,.55],ch2Tip:[28,-31,.55],ch2Gnd:[31,-31,.55],dmmRed:[44.6,-29.4,.55],dmmBlack:[44.6,-33.2,.55],negMinus:[41,-3,.55],negCommon:[46,-3,.55],meterTip:[9,-32,.55],meterGnd:[14,-32,.55]};
@@ -333,9 +333,16 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     const lead={id,plug,kind,obj,hit,start,position:start.clone(),wire:wire(cableColor,kind==='probe'?.085:.10),connected:null,slot:null,animation:null,idleQ,lag:null};
     hit.userData.lead=lead; leads.push(lead);
     if (['gen','ch1','ch2','meter'].includes(plug) && !branches[plug]) {
-      const p=socket(plug), dir=socketDir(plug); const split=p.clone().addScaledVector(dir,5.8); split.z=support(split.x,split.y)+.23;
-      branches[plug]={split,wire:wire(cableColor,.15)};
-      branchList.push([plug,branches[plug]]);
+      const origin=socket(plug),dir=socketDir(plug);
+      const start=origin.clone().addScaledVector(dir,bncTail);
+      const split=origin.clone().addScaledVector(dir,9);
+      split.z=support(split.x,split.y)+.23;
+      const arc=new THREE.CubicBezierCurve3(start,start.clone().addScaledVector(dir,2.5),
+        split.clone().addScaledVector(dir,-2.5),split);
+      const trunk=new THREE.Mesh(new THREE.TubeGeometry(arc,40,.15,12,false),mat(cableColor,.7));
+      trunk.castShadow=true;
+      group.add(trunk);
+      branches[plug]={split,dir};
       const jacket=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),dark); jacket.position.copy(split); group.add(jacket);
     }
     if((plug==='dmmRed'||plug==='dmmBlack')&&!dmmTails[plug]){
@@ -364,7 +371,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       cyl(.61,.61,.17,steel,.43,fixed,32);
       cyl(.43,.54,.26,dark,.64,fixed,24);
       cyl(.28,.43,.42,black,.94,fixed,20);
-      for(let i=0;i<3;i++)cyl(.31-.019*i,.31-.019*i,.035,dark,1.05+i*.075,fixed,20);
+      for(let i=0;i<3;i++)cyl(.31-.019*i,.31-.019*i,bncRibWidth,dark,bncRibStart+i*bncRibStep,fixed,20);
     }else{
       cyl(.24,.24,.38,steel,.18,fixed); cyl(.30,.25,.52,dark,.62,fixed); cyl(.24,.24,.20,black,.98,fixed);
     }
@@ -559,19 +566,14 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       _tailTmp.set(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
       const dmmTail=dmmTails[lead.plug];
       const branch=branches[lead.plug];
-      if(branch) _startTmp.copy(branch.split);
+      if(branch) _startTmp.copy(branch.split).addScaledVector(branch.dir,-1.35);
       else if(dmmTail) _startTmp.copy(dmmTail.split);
       else _startTmp.copy(socket(lead.plug)).addScaledVector(socketDir(lead.plug),1.08);
-      if(branch) _dirTmp.copy(_DOWN);
+      if(branch) _dirTmp.copy(branch.dir);
       else if(dmmTail) _dirTmp.copy(dmmTail.dir);
       else _dirTmp.copy(socketDir(lead.plug));
       rope(lead.wire,_startTmp,_endTmp,_dirTmp,_tailTmp,dt,1.13,true,lead.plug.startsWith('dmm'));
       if(lead===hovered && !held) lead.obj.scale.setScalar(1.06); else lead.obj.scale.setScalar(1);
-    }
-    for(const [id,b] of branchList) {
-      const dir=socketDir(id);
-      const p=_startTmp.copy(socket(id)).addScaledVector(dir,1.08);
-      rope(b.wire,p,b.split,dir,_UP,dt,1.08,false);
     }
   }
   update(0,null);
@@ -588,7 +590,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
   return {trace,leadPosition,pick,pickHit,hover,press,update,cancel,reset,setConnection,
     get connecting(){return leads.some(lead=>lead.animation);},
     get moving(){return hoverChanged || heldConverging || markerAnimating ||
-      leads.some(l=>l.animation||l.wire.awake) || branchList.some(([,b])=>b.wire.awake);},
+      leads.some(l=>l.animation||l.wire.awake);},
     get candidate(){return candidate?.id||null;},get candidateLabel(){return candidate?.label; },get targets(){return targets},get held(){return held?.id||null;},markers,group,info:{negMinus:{name:'负电源 −V 蓝线'},negCommon:{name:'负电源 0V 灰线'},meterTip:{name:'交流毫伏表测量夹'},meterGnd:{name:'交流毫伏表地夹'},psuPlus:{name:'电源正极',color:'红色'},psuMinus:{name:'电源负极',color:'黑色'},genTip:{name:'信号源探头',color:'黄色'},genGnd:{name:'信号源地夹',color:'黑色'},ch1Tip:{name:'示波器 CH1 探头',color:'黄色'},ch1Gnd:{name:'CH1 地夹',color:'黑色'},ch2Tip:{name:'示波器 CH2 探头',color:'蓝色'},ch2Gnd:{name:'CH2 地夹',color:'黑色'},dmmRed:{name:'万用表红表笔',color:'红色'},dmmBlack:{name:'万用表黑表笔',color:'黑色'}}};
 }
 

@@ -285,6 +285,24 @@ export function getPreLabAnswers(courseId){
   }));
 }
 
+export function isPrincipleHelperValue(courseId,field,value){
+  if(!value||Array.isArray(value)&&!value.length)return false;
+  if(field===2&&Array.isArray(value)){
+    const expected={
+      '02':strokesOf(SKETCH02_AMP),'05':strokesOf(SKETCH05_DIFF),
+      '08':ampSketch08(),'09':oscSketch09(),
+    }[courseId];
+    return expected&&JSON.stringify(value)===JSON.stringify(expected);
+  }
+  const expected={
+    '02':LAB02['0:3'],
+    '05':LAB05['0:3'],
+    '08':LAB08_TEXT['0:3'],
+    '09':'RC 串并联选频网络振荡频率 f = 1/(2πRC)，起振条件 AF > 1，反馈系数 F = 1/3。',
+  }[courseId];
+  return field===3&&typeof value==='string'&&value===expected;
+}
+
 const preLabQuestions={
   '01':[['共地接线',4,5],['正弦波峰峰值与有效值之比',6,6],['仪表误用与保护',7,7]],
   '02':[['三极管工作状态',4,13],['静态工作点过高或过低时的失真',14,15]],
@@ -295,38 +313,74 @@ const preLabQuestions={
 
 export function getPreLabQuestions(courseId){
   const answers=getPreLabAnswers(courseId);
+  const mathAnswers={
+    '01':{6:'$2√2 ≈ 2.828$'},
+    '02':{11:'$V_CC$（12 V）'},
+    '08':{4:'开环电压增益 $A_ud → ∞$（无穷大）',5:'输入电阻 $R_i → ∞$（无穷大）',
+      6:'输出电阻 $R_o → 0$',7:'通频带 $f_BW → ∞$（无穷大）'},
+    '09':{5:'$f_0 = {1|2πRC} ≈ 994.7$ Hz。'},
+  }[courseId];
   return (preLabQuestions[courseId]??[]).map(([title,first,last])=>({
-    title,answers:Array.from({length:last-first+1},(_,index)=>answers[`0:${first+index}`]),
+    title:courseId==='05'&&first===4?'增大尾电阻 $R_E$ 的影响':title,
+    answers:Array.from({length:last-first+1},(_,index)=>mathAnswers?.[first+index]??answers[`0:${first+index}`]),
   }));
+}
+
+const escapeMathText=text=>text.replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]));
+
+function renderExpression(expression){
+  const tokens=/\{([^{}|]+)\|([^{}|]+)\}|([A-Za-zβπμ])(?:_([A-Za-z0-9+−]+))?(?:\^([A-Za-z0-9+−]+))?|./gu;
+  return expression.replace(tokens,(token,num,den,variable,sub,sup)=>{
+    if(num!==undefined)return `<span class="math-frac"><span class="math-num">${renderExpression(num)}</span><span class="math-den">${renderExpression(den)}</span></span>`;
+    if(variable)return `<i>${variable}</i>${sub?`<sub>${sub}</sub>`:''}${sup?`<sup>${sup}</sup>`:''}`;
+    return escapeMathText(token==='-'?'−':token);
+  });
+}
+
+export function renderMath(text){
+  return text.split('$').map((part,index)=>index%2
+    ?`<span class="math">${renderExpression(part)}</span>`:escapeMathText(part)).join('');
 }
 
 const principleReferences={
   '01':{figures:['图1-1'],formulas:[
     '共地：信号源、示波器和交流毫伏表的公共端均接实验电路 GND。',
-    '正弦信号：Vpp = 2√2 Vrms。测电阻或 PN 结前，先断开被测电路的电源。',
+    '正弦信号：$V_pp = 2√2 V_rms$。测电阻或 PN 结前，先断开被测电路的电源。',
   ]},
   '02':{figures:['图2-1'],formulas:[
-    '静态工作点：I_CQ ≈ (V_CC − U_CQ)/R_C，U_CEQ = U_CQ − U_EQ。',
-    '小信号放大：Aᵤ ≈ −β(R_C ∥ R_L)/r_be，Rᵢ ≈ R_B₁ ∥ R_B₂ ∥ r_be，Rₒ ≈ R_C。',
+    '静态工作点：$I_CQ ≈ {V_CC − U_CQ|R_C}$，$U_CEQ = U_CQ − U_EQ$。',
+    '小信号放大：$A_u ≈ −{β(R_C ∥ R_L)|r_be}$，$R_i ≈ R_B1 ∥ R_B2 ∥ r_be$，$R_o ≈ R_C$。',
     '输出相对输入反相。工作点过高易产生饱和削波，过低易产生截止削波。',
   ]},
   '05':{figures:['图5-1'],formulas:[
-    '双端差模增益 A_d ≈ −β(R_C ∥ R_L/2)/r_be，单端输出时约为其一半。',
-    '单端共模增益 A_c ≈ −βR_C/[r_be + 2(1 + β)R_E]；KCMR = |A_d/A_c|。',
+    '双端差模增益 $A_d ≈ −{β(R_C ∥ 0.5R_L)|r_be}$，单端输出时约为其一半。',
+    '单端共模增益 $A_c ≈ −{βR_C|r_be + 2(1 + β)R_E}$；$K_CMR = |{A_d|A_c}|$。',
   ]},
   '08':{figures:['图8-2','图8-6'],formulas:[
-    '深度负反馈且在线性区：U₊ ≈ U₋（虚短），I₊ ≈ I₋ ≈ 0（虚断）。',
-    '反相：Uₒ = −(R_f/R₁)Uᵢ；同相：Uₒ = (1 + R_f/R₁)Uᵢ。',
-    '等阻输入时，反相加法 Uₒ = −(R_f/R₁)(Uᵢ₁ + Uᵢ₂)；匹配电阻比时，减法 Uₒ = (R_f/R₁)(Uᵢ₂ − Uᵢ₁)。',
-    '零初值积分：Uₒ = −(1/RC)∫Uᵢ dt。',
+    '深度负反馈且在线性区：$U_+ ≈ U_−$（虚短），$I_+ ≈ I_− ≈ 0$（虚断）。',
+    '反相：$U_o = −{R_f|R_1} U_i$；同相：$U_o = (1 + {R_f|R_1}) U_i$。',
+    '等阻反相加法：$U_o = −{R_f|R_1}(U_i1 + U_i2)$；匹配电阻比时，减法：$U_o = {R_f|R_1}(U_i2 − U_i1)$。',
+    '零初值积分：$U_o = −{1|RC}∫U_i dt$；微分：$U_o = −RC {dU_i|dt}$。',
   ]},
   '09':{figures:['图9-2'],formulas:[
-    '等值 RC 串并联选频网络：f₀ = 1/(2πRC)，在 f₀ 处相移为 0、反馈系数 F = 1/3。',
-    '起振时 |AF| > 1，即 |A| > 3；稳幅后 |AF| = 1。',
+    '等值 RC 串并联选频网络：$f_0 = {1|2πRC}$，在 $f_0$ 处相移为 0、反馈系数 $F = {1|3}$。',
+    '起振时 $|AF| > 1$，即 $|A| > 3$；稳幅后 $|AF| = 1$。',
   ]},
 };
 
 export const getPrincipleReference=courseId=>principleReferences[courseId];
+
+export async function loadPrincipleFigures(handoutUrl,figures){
+  const response=await fetch(handoutUrl);
+  if(!response.ok)throw new Error('Handout unavailable');
+  const handout=new DOMParser().parseFromString(await response.text(),'text/html');
+  const drawings=[...handout.querySelectorAll('figure.handout-diagram svg')];
+  return figures.map(prefix=>{
+    const source=drawings.find(svg=>svg.getAttribute('aria-label')?.startsWith(prefix+'　'));
+    if(!source)throw new Error('Missing handout figure '+prefix);
+    return source.closest('figure');
+  });
+}
 
 function lab01Answer(step,captures){
   const a=step?.anchor??{};

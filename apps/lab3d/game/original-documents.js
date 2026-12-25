@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {icon} from './ui/icons.js';
 import {isCompareSupported} from './compare/schema.js';
 import {createCompareWorkspace} from './compare/view.js';
-import {getPreLabQuestions} from './report-answers.js';
+import {getPreLabQuestions,renderMath} from './report-answers.js';
 import {createPrincipleScratch} from './prelab-scratch.js';
 import {appendStroke,boxStyle,exportFilledReport,fieldFont,sketchInk,svgNS} from './report-print.js';
 import {captureWaveformSlot,waveformChannels,waveformTarget,waveformUnavailable} from './waveform-card.js';
@@ -80,9 +80,9 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     for(const {title,answers} of questions){
       const item=document.createElement('li');
       const heading=document.createElement('strong');
-      heading.textContent=title;
+      heading.innerHTML=renderMath(title);
       const text=document.createElement('p');
-      text.textContent=answers.join(' ／ ');
+      text.innerHTML=answers.map(renderMath).join(' ／ ');
       item.append(heading,text);
       answerPanel.querySelector('ol').append(item);
     }
@@ -178,7 +178,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
       onJumpToField:({page,field})=>open(page,field)});
   }
   function exportReport(){
-    exportFilledReport({course,pages,values,getSimSnapshot});
+    exportFilledReport({course,pages,values,getSimSnapshot,handoutUrl});
   }
   function announce(open){
     if(announcedOpen===open)return;

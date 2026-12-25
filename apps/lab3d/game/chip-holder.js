@@ -9,16 +9,19 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
   const seat=box.localToWorld(installedPosition.clone());
   const loose=new THREE.Group();
   loose.name='µA741 · DIP-8';
-  board.add(loose);
   loose.add(chip);
   chip.position.set(0,0,0);
   chip.rotation.set(Math.PI/2,0,0);
   chip.scale.setScalar(100);
+  const chipBottom=new THREE.Box3().setFromObject(loose,true).min.z;
+  board.add(loose);
 
   const station=new THREE.Group();
   station.name='芯片架与防静电夹具';station.position.copy(home);
+  const trayTop=-.91,padHeight=.27,padX=1.85,padY=.15;
+  const parkedPos=home.clone().add(new THREE.Vector3(1.55,1.8,trayTop-.03));
   const holder=new THREE.Group();
-  holder.name='DIP-8 芯片夹具';holder.position.copy(home);
+  holder.name='DIP-8 芯片夹具';holder.position.copy(parkedPos);
   board.add(station,holder);
   const base=new THREE.MeshStandardMaterial({color:0x303939,roughness:.74});
   const grip=new THREE.MeshStandardMaterial({color:0x28546c,roughness:.56});
@@ -28,12 +31,12 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
     mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
   piece(station,base,8.1,4.4,.38,0,.7,-1.1);
-  piece(station,grip,2.9,1.9,.27,1.85,-.65,-.83);
+  piece(station,grip,2.9,1.9,padHeight,padX,padY,trayTop+padHeight/2);
   for(const side of [-1,1]){
     piece(station,base,7.6,.22,.27,0,.7+side*2.01,-.8);
     const jaw=piece(holder,metal,5.25,.19,.26,-2.65,side*.6,.16);
     jaw.rotation.z=side*-.1;
-    piece(holder,grip,3.6,.26,.43,-3.48,side*.55,.27);
+    piece(holder,grip,3.6,.26,.43,-3.48,side*.55,.245);
   }
   piece(holder,metal,.63,1.45,.32,-5.18,0,.26);
 
@@ -42,7 +45,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
   ring.name='芯片落座确认';ring.position.copy(seat).add(new THREE.Vector3(0,0,.22));ring.visible=false;board.add(ring);
   const raycaster=new THREE.Raycaster(), plane=new THREE.Plane(new THREE.Vector3(0,0,1),-7.4);
   const point=new THREE.Vector3(),delta=new THREE.Vector3();
-  const pocket=home.clone().add(new THREE.Vector3(1.85,-.65,-.54));
+  const pocket=home.clone().add(new THREE.Vector3(padX,padY,trayTop+padHeight-chipBottom));
   const find=(ray,group)=>{
     raycaster.ray.copy(ray);
     return raycaster.intersectObject(group,true).length>0;
@@ -74,6 +77,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
     if(animation)return true;
     if(phase==='parked'){
       if(!find(ray,holder)&&!find(ray,station))return false;
+      holder.position.copy(home);
       change(installed?'extract':'tool',installed?'夹具已拿起 · 点击 '+socketName+' 可拔出芯片':'夹具已拿起 · 点击架上 µA741');
       return true;
     }
@@ -81,6 +85,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
       cancel();return true;
     }
     if(phase==='tool'&&near(ray,pocket,1.1)){
+      holder.position.copy(pocket);
       change('chip','夹住 µA741 · 移到 '+socketName+' 插座，缺口将自动对齐');return true;
     }
     if(phase==='extract'&&near(ray,seat,1.05)){
@@ -144,7 +149,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
   }
   function cancel(){
     if(phase==='parked')return false;
-    animation=null;holder.position.copy(home);change('parked','夹具已放回芯片架');
+    animation=null;holder.position.copy(parkedPos);change('parked','夹具已放回芯片架');
     return true;
   }
   return {
@@ -158,7 +163,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
     },
     positions:{home:home.clone(),seat:seat.clone(),pocket:pocket.clone()},
     setInstalled(value){
-      installed=!!value;animation=null;holder.position.copy(home);
+      installed=!!value;animation=null;holder.position.copy(parkedPos);
       change('parked');
     },
     describe,press,update,cancel

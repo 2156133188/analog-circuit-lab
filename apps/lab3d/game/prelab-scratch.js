@@ -1,5 +1,5 @@
 import {boxStyle} from './report-print.js';
-import {getPrincipleReference} from './report-answers.js';
+import {getPrincipleReference,loadPrincipleFigures,renderMath} from './report-answers.js';
 
 const regions={'01':[42,212,510,254],'02':[42,192,510,346],'05':[42,202,510,405],
   '08':[42,187,510,507],'09':[42,198,510,380]};
@@ -22,21 +22,9 @@ export function createPrincipleScratch(courseId,page,handoutUrl){
   }
   const diagram=referenceBox(2,'principle-diagrams');
   const notes=referenceBox(3,'principle-formulas');
-  for(const formula of formulas){
-    const paragraph=document.createElement('p');
-    paragraph.textContent=formula;
-    notes.append(paragraph);
-  }
-  fetch(handoutUrl).then(async response=>{
-    if(!response.ok)throw new Error('Handout unavailable');
-    const handout=new DOMParser().parseFromString(await response.text(),'text/html');
-    const drawings=[...handout.querySelectorAll('figure.handout-diagram svg')];
-    const references=figures.map(prefix=>{
-      const source=drawings.find(svg=>svg.getAttribute('aria-label')?.startsWith(prefix+'　'));
-      if(!source)throw new Error('Missing handout figure '+prefix);
-      return document.importNode(source.closest('figure'),true);
-    });
-    diagram.replaceChildren(...references);
+  notes.innerHTML=formulas.map(formula=>`<p>${renderMath(formula)}</p>`).join('');
+  loadPrincipleFigures(handoutUrl,figures).then(references=>{
+    diagram.replaceChildren(...references.map(figure=>document.importNode(figure,true)));
   }).catch(()=>{diagram.textContent='原理图加载失败，请打开实验讲义查看。';});
 
   const surface=document.createElement('section');
