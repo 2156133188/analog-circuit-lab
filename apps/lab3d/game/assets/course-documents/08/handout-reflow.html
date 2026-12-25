@@ -9,7 +9,56 @@
 <h4>三、实验原理</h4>
 <p>集成运算放大器是一种具有高电压放大倍数的直接耦合多级放大电路。当外部接入不同的线性或非线性元器件组成输入和负反馈电路时，可以灵活地实现各种特定的函数关系。在线性应用方面，可组成比例、加法、减法、积分、微分、对数等模拟运算电路。</p>
 <h5>1．集成运放μA741的引脚分配和连接方法。</h5>
-<figure class="handout-diagram"><svg viewBox="0 0 680 275" role="img" aria-label="图8-1　μA741的引脚及连接示意图"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M161,45h42q16,22 32,0h42v171H161z M161,65h-22 M161,109h-22 M161,153h-22 M161,197h-22 M277,65h22 M277,109h22 M277,153h22 M277,197h22"/><path d="M458,110v78l86,-39z M424,130h34 M424,169h34 M544,149h72 M511,133V85 M511,166v62 M474,180v23h15 M500,203h9v-36 M489,200h11v6h-11z M494,215v13h17"/><path d="M418,130a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M418,169a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M615,149a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M508,83a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M508,230a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/></g><g fill="currentColor" font-size="15"><text x="136" y="70" text-anchor="end">调零端　1</text><text x="136" y="114" text-anchor="end">反相输入端　2</text><text x="136" y="158" text-anchor="end">同相输入端　3</text><text x="136" y="202" text-anchor="end">−UCC　4</text><text x="302" y="70" text-anchor="start">8　空</text><text x="302" y="114" text-anchor="start">7　+UCC</text><text x="302" y="158" text-anchor="start">6　输出端</text><text x="302" y="202" text-anchor="start">5　调零端</text><text x="463" y="135" text-anchor="start">+</text><text x="463" y="174" text-anchor="start">−</text><text x="442" y="123" text-anchor="start">3</text><text x="442" y="163" text-anchor="start">2</text><text x="517" y="121" text-anchor="start">7</text><text x="521" y="166" text-anchor="start">4</text><text x="554" y="144" text-anchor="start">6</text><text x="519" y="88" text-anchor="start">+UCC</text><text x="519" y="235" text-anchor="start">−UCC</text><text x="200" y="260" text-anchor="start">（a）引脚</text><text x="477" y="260" text-anchor="start">（b）连接示意图</text></g></svg><figcaption>图8-1　μA741的引脚及连接示意图</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 752 312" role="img" aria-label="图8-1　μA741的引脚及连接示意图">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M163 28h66a16 16 0 0 0 32 0h66v225H163Z"/>
+    <path d="M163 60H130 M327 60h33"/>
+    <path d="M163 110H130 M327 110h33"/>
+    <path d="M163 160H130 M327 160h33"/>
+    <path d="M163 210H130 M327 210h33"/>
+    <path d="M502 80V180L620 130Z M502 107H450 M502 153H450 M620 130H696 M594 119V53 M594 141V237 M594 237v24 M526 170v41h16 M580 147v64h-8 M557 237h37 M557 237v-18"/>
+    <rect x="542.0" y="205" width="30" height="12"/>
+    <polygon points="557.00,219.00 559.88,225.00 554.12,225.00" fill="currentColor" stroke="none"/>
+    <circle cx="450" cy="107" r="3.5" fill="#fffefa"/>
+    <circle cx="450" cy="153" r="3.5" fill="#fffefa"/>
+    <circle cx="594" cy="53" r="3.5" fill="#fffefa"/>
+    <circle cx="696" cy="130" r="3.5" fill="#fffefa"/>
+    <circle cx="594" cy="261" r="3.5" fill="#fffefa"/>
+    <circle cx="594" cy="237" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="119" y="65" text-anchor="end">调零端</text>
+    <text x="147" y="47" text-anchor="middle" font-size="14">1</text>
+    <text x="372" y="65" text-anchor="start">空</text>
+    <text x="343" y="47" text-anchor="middle" font-size="14">8</text>
+    <text x="119" y="115" text-anchor="end">反相输入端</text>
+    <text x="147" y="97" text-anchor="middle" font-size="14">2</text>
+    <text x="372" y="115" text-anchor="start">+UCC</text>
+    <text x="343" y="97" text-anchor="middle" font-size="14">7</text>
+    <text x="119" y="165" text-anchor="end">同相输入端</text>
+    <text x="147" y="147" text-anchor="middle" font-size="14">3</text>
+    <text x="372" y="165" text-anchor="start">输出端</text>
+    <text x="343" y="147" text-anchor="middle" font-size="14">6</text>
+    <text x="119" y="215" text-anchor="end">−UCC</text>
+    <text x="147" y="197" text-anchor="middle" font-size="14">4</text>
+    <text x="372" y="215" text-anchor="start">调零端</text>
+    <text x="343" y="197" text-anchor="middle" font-size="14">5</text>
+    <text x="524" y="112" text-anchor="middle">+</text>
+    <text x="524" y="154" text-anchor="middle">−</text>
+    <text x="473" y="94" text-anchor="middle">3</text>
+    <text x="473" y="140" text-anchor="middle">2</text>
+    <text x="579" y="89" text-anchor="end">7</text>
+    <text x="608" y="174" text-anchor="start">4</text>
+    <text x="635" y="117" text-anchor="middle">6</text>
+    <text x="513" y="201" text-anchor="end">1</text>
+    <text x="563" y="177" text-anchor="end">5</text>
+    <text x="609" y="58" text-anchor="start">+UCC</text>
+    <text x="609" y="266" text-anchor="start">−UCC</text>
+    <text x="557" y="134" text-anchor="middle">A</text>
+    <text x="245" y="293" text-anchor="middle">（a）引脚</text>
+    <text x="575" y="293" text-anchor="middle">（b）连接示意图</text>
+  </g>
+</svg><figcaption>图8-1　μA741的引脚及连接示意图</figcaption></figure>
 <h5>2．理想集成运放的特性。</h5>
 <p>在大多数情况下，将运放视为理想运放，就是将运放的各项技术指标理想化。满足下列条件的运算放大电路称为理想运放：</p>
 <p>开环电压增益：A<sub>ud</sub>=∞；　输入阻抗：R<sub>i</sub>=∞；<br>输出阻抗：R<sub>o</sub>=0；　通频带：f<sub>BW</sub>=∞。</p>
@@ -25,33 +74,362 @@
 <p class="handout-equation">u<sub>o</sub>=−(R<sub>f</sub>／R<sub>1</sub>)u<sub>i</sub></p>
 <p>为了减小输入级偏置电流引起的运算误差，在同相输入端应接入平衡电阻：</p>
 <p class="handout-equation">R<sub>2</sub>=R<sub>1</sub>∥R<sub>f</sub>。</p>
-<figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="图8-2　反相比例运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M46,150a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M52,150H120M184,150H252"/><path d="M120,150h14v-6h36v12h-36v-6m36,0h14"/><path d="M290,198H230"/><path d="M230,198v14"/><path d="M230,212v14h-6v36h12v-36h-6m0,36v14"/><path d="M230,276v10m-11,0h22m-16,5h10m-8,4h6"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 100K</text><text x="29" y="139" text-anchor="start">ui</text><text x="152" y="137" text-anchor="middle">R₁ 10K</text><text x="143" y="244" text-anchor="start">R₃ 9.1K</text></g></svg><figcaption>图8-2　反相比例运算电路</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="图8-2　反相比例运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="162" r="3.5" fill="#fffefa"/>
+    <path d="M52 162h47 M137 162H219"/>
+    <rect x="99.0" y="156" width="38" height="12"/>
+    <path d="M267 224H188V268 m0 38v15"/>
+    <rect x="182" y="268.0" width="12" height="38"/>
+    <path d="M188 321v12 m-11 0h22"/>
+    <circle cx="219" cy="162" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 100 kΩ</text>
+    <text x="37" y="167" text-anchor="end">uᵢ</text>
+    <text x="118" y="142" text-anchor="middle">R₁ 10 kΩ</text>
+    <text x="171" y="292" text-anchor="end">R₂ 9.1 kΩ</text>
+  </g>
+</svg><figcaption>图8-2　反相比例运算电路</figcaption></figure>
 <p>（2）反相加法电路</p>
 <p>电路如图8-3所示，输出电压与输入电压之间的关系为：</p>
 <p class="handout-equation">u<sub>o</sub>=−[(R<sub>f</sub>／R<sub>1</sub>)u<sub>i1</sub>+(R<sub>f</sub>／R<sub>2</sub>)u<sub>i2</sub>]，　R<sub>3</sub>=R<sub>1</sub>∥R<sub>2</sub>∥R<sub>f</sub>。</p>
-<figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="图8-3　反相加法运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M46,150a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M52,150H120M184,150H252"/><path d="M120,150h14v-6h36v12h-36v-6m36,0h14"/><path d="M52,96H120M184,96H252"/><path d="M120,96h14v-6h36v12h-36v-6m36,0h14"/><path d="M46,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M290,198H230"/><path d="M230,198v14"/><path d="M230,212v14h-6v36h12v-36h-6m0,36v14"/><path d="M230,276v10m-11,0h22m-16,5h10m-8,4h6"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 100K</text><text x="29" y="139" text-anchor="start">ui₁</text><text x="152" y="137" text-anchor="middle">R₁ 10K</text><text x="152" y="83" text-anchor="middle">R₂ 10K</text><text x="26" y="86" text-anchor="start">ui₂</text><text x="143" y="244" text-anchor="start">R₃ 6.2K</text></g></svg><figcaption>图8-3　反相加法运算电路</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="图8-3　反相加法运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="111" r="3.5" fill="#fffefa"/>
+    <path d="M52 111h47 M137 111H219"/>
+    <rect x="99.0" y="105" width="38" height="12"/>
+    <circle cx="52" cy="162" r="3.5" fill="#fffefa"/>
+    <path d="M52 162h47 M137 162H219"/>
+    <rect x="99.0" y="156" width="38" height="12"/>
+    <circle cx="219" cy="111" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="219" cy="162" r="3" fill="currentColor" stroke="none"/>
+    <path d="M267 224H188V268 m0 38v15"/>
+    <rect x="182" y="268.0" width="12" height="38"/>
+    <path d="M188 321v12 m-11 0h22"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 100 kΩ</text>
+    <text x="37" y="116" text-anchor="end">uᵢ₁</text>
+    <text x="118" y="91" text-anchor="middle">R₁ 10 kΩ</text>
+    <text x="37" y="167" text-anchor="end">uᵢ₂</text>
+    <text x="118" y="142" text-anchor="middle">R₂ 10 kΩ</text>
+    <text x="171" y="292" text-anchor="end">R₃ 6.2 kΩ</text>
+  </g>
+</svg><figcaption>图8-3　反相加法运算电路</figcaption></figure>
 <p>（3）同相比例运算电路</p>
 <p>图8-4(a)是同相比例运算电路，它的输出电压与输入电压之间的关系为：</p>
 <p class="handout-equation">u<sub>o</sub>=(1+R<sub>f</sub>／R<sub>1</sub>)u<sub>i</sub>，　R<sub>2</sub>=R<sub>1</sub>∥R<sub>f</sub></p>
 <p>当R<sub>1</sub>→∞时，u<sub>o</sub>=u<sub>i</sub>，即得到如图8-4(b)所示的电压跟随器。图中R<sub>2</sub>=R<sub>f</sub>，用以减小漂移和起保护作用。一般R<sub>f</sub>取10KΩ，R<sub>f</sub>太小起不到保护作用，太大则影响跟随性。</p>
-<div class="handout-figures"><figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="（a）同相比例运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M105,150H146M210,150H252"/><path d="M146,150h14v-6h36v12h-36v-6m36,0h14"/><path d="M105,150v10m-11,0h22m-16,5h10m-8,4h6"/><path d="M52,198H139M203,198H290"/><path d="M139,198h14v-6h36v12h-36v-6m36,0h14"/><path d="M46,198a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 100K</text><text x="178" y="137" text-anchor="middle">R₁ 10K</text><text x="171" y="185" text-anchor="middle">R₂ 9.1K</text><text x="35" y="187" text-anchor="start">ui</text></g></svg><figcaption>（a）同相比例运算电路</figcaption></figure><figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="（b）电压跟随器"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M52,198H139M203,198H290"/><path d="M139,198h14v-6h36v12h-36v-6m36,0h14"/><path d="M46,198a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 10K</text><text x="171" y="185" text-anchor="middle">R₂ 10K</text><text x="35" y="187" text-anchor="start">ui</text></g></svg><figcaption>（b）电压跟随器</figcaption></figure></div><p class="handout-caption">图8-4　同相比例运算电路</p>
+<div class="handout-figures"><figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="（a）同相比例运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="224" r="3.5" fill="#fffefa"/>
+    <path d="M52 224h47 M137 224H267"/>
+    <rect x="99.0" y="218" width="38" height="12"/>
+    <path d="M219 162v55 M219 231V272 M219 310v15"/>
+    <rect x="213" y="272.0" width="12" height="38"/>
+    <path d="M219 325v12 m-11 0h22"/>
+    <circle cx="219" cy="162" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 100 kΩ</text>
+    <text x="37" y="229" text-anchor="end">uᵢ</text>
+    <text x="118" y="204" text-anchor="middle">R₂ 9.1 kΩ</text>
+    <text x="203" y="296" text-anchor="end">R₁ 10 kΩ</text>
+  </g>
+</svg><figcaption>（a）同相比例运算电路</figcaption></figure><figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="（b）电压跟随器">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="224" r="3.5" fill="#fffefa"/>
+    <path d="M52 224h47 M137 224H267"/>
+    <rect x="99.0" y="218" width="38" height="12"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 10 kΩ</text>
+    <text x="37" y="229" text-anchor="end">uᵢ</text>
+    <text x="118" y="204" text-anchor="middle">R₂ 10 kΩ</text>
+  </g>
+</svg><figcaption>（b）电压跟随器</figcaption></figure></div><p class="handout-caption">图8-4　同相比例运算电路</p>
 </article>
 <article aria-label="讲义第 3 节">
 <p>（4）减法运算电路</p>
 <p>对于图8-5所示的减法运算电路，当R<sub>1</sub>=R<sub>2</sub>，R<sub>3</sub>=R<sub>f</sub>时，有如下关系式：</p>
 <p class="handout-equation">u<sub>o</sub>=(R<sub>f</sub>／R<sub>1</sub>)(u<sub>i2</sub>−u<sub>i1</sub>)</p>
-<figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="图8-5　减法运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M46,150a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M52,150H120M184,150H252"/><path d="M120,150h14v-6h36v12h-36v-6m36,0h14"/><path d="M52,198H139M203,198H290"/><path d="M139,198h14v-6h36v12h-36v-6m36,0h14"/><path d="M46,198a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M230,198v14"/><path d="M230,212v14h-6v36h12v-36h-6m0,36v14"/><path d="M230,276v10m-11,0h22m-16,5h10m-8,4h6"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/><circle cx="230" cy="198" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 100K</text><text x="29" y="139" text-anchor="start">ui₁</text><text x="152" y="137" text-anchor="middle">R₁ 10K</text><text x="171" y="185" text-anchor="middle">R₂ 10K</text><text x="26" y="187" text-anchor="start">ui₂</text><text x="143" y="244" text-anchor="start">R₃ 100K</text></g></svg><figcaption>图8-5　减法运算电路</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="图8-5　减法运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="162" r="3.5" fill="#fffefa"/>
+    <path d="M52 162h47 M137 162H219"/>
+    <rect x="99.0" y="156" width="38" height="12"/>
+    <circle cx="52" cy="224" r="3.5" fill="#fffefa"/>
+    <path d="M52 224h47 M137 224H267"/>
+    <rect x="99.0" y="218" width="38" height="12"/>
+    <path d="M267 224H190V268 m0 38v15"/>
+    <rect x="184" y="268.0" width="12" height="38"/>
+    <path d="M190 321v12 m-11 0h22"/>
+    <circle cx="190" cy="224" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="219" cy="162" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 100 kΩ</text>
+    <text x="37" y="167" text-anchor="end">uᵢ₁</text>
+    <text x="118" y="142" text-anchor="middle">R₁ 10 kΩ</text>
+    <text x="37" y="229" text-anchor="end">uᵢ₂</text>
+    <text x="118" y="204" text-anchor="middle">R₂ 10 kΩ</text>
+    <text x="173" y="292" text-anchor="end">R₃ 100 kΩ</text>
+  </g>
+</svg><figcaption>图8-5　减法运算电路</figcaption></figure>
 <p>（5）积分运算电路</p>
 <p>积分电路是模拟计算机中的基本单元。利用它可以实现对微分方程的模拟，同时它也是控制和测量系统中的重要单元。利用它的充、放电过程，可以实现延时、定时以及产生各种波形。反相积分电路如图8-6所示。在理想化条件下，输出电压u<sub>o</sub>等于：</p>
 <p class="handout-equation">u<sub>o</sub>(t)=−[1／(R<sub>1</sub>C)]∫<sub>0</sub><sup>t</sup>u<sub>i</sub>dt+u<sub>c</sub>(0)</p>
 <p>式中u<sub>c</sub>(0)是t=0时刻电容C两端的电压值，即初始值。积分输出电压u<sub>o</sub>所能达到的最大值受集成运放最大输出范围的限制。</p>
 <p>在进行积分运算之前，首先应对运放调零。为了便于调节，将图中K<sub>1</sub>闭合，即通过电阻R<sub>2</sub>的负反馈作用帮助实现调零。但在完成调零后，应将K<sub>1</sub>打开，以免因R<sub>2</sub>的接入造成积分误差。K<sub>2</sub>的设置一方面为积分电容放电提供通路，同时可实现积分电容初始电压u<sub>c</sub>(0)=0V；另一方面，可控制积分起始点，即在加入信号u<sub>i</sub>后，只要K<sub>2</sub>一打开，电容就将被恒流充电，电路也就开始进行积分运算。</p>
-<figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="图8-6　积分运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H343M383,50H475"/><path d="M343,50h16m0,-9v18m8,-18v18m0,-9h16"/><path d="M252,50v100h38 M475,50v126"/><path d="M46,150a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M52,150H120M184,150H252"/><path d="M120,150h14v-6h36v12h-36v-6m36,0h14"/><path d="M290,198H230"/><path d="M230,198v14"/><path d="M230,212v14h-6v36h12v-36h-6m0,36v14"/><path d="M230,276v10m-11,0h22m-16,5h10m-8,4h6"/><path d="M252,50V20h96 M364,20h111v30 M348,20l15,-10 M252,86h30 M346,86h35 M396,86h79 M381,86l14,-10"/><path d="M282,86h14v-6h36v12h-36v-6m36,0h14"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="50" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="50" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="86" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="86" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">C 0.15μF</text><text x="29" y="139" text-anchor="start">ui</text><text x="152" y="137" text-anchor="middle">R₁ 100K</text><text x="143" y="244" text-anchor="start">R₃ 100K</text><text x="343" y="16" text-anchor="start">K₂</text><text x="383" y="81" text-anchor="start">K₁</text><text x="304" y="105" text-anchor="start">R₂ 1M</text></g></svg><figcaption>图8-6　积分运算电路</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 620 471" role="img" aria-label="图8-6　积分运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="219" width="170" height="128"/>
+    <path d="M437 281H543 M400 219V178 M407 347V441 M297 347V399h31 M381 347V399h-15 M347 424h60 M347 424V407"/>
+    <rect x="328.0" y="393" width="38" height="12"/>
+    <polygon points="347.00,407.00 350.36,414.00 343.64,414.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="178" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="441" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="281" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="424" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="281" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 268l27 13l-27 13Z"/>
+    <path d="M219 252H267"/>
+    <path d="M219 252V44H321 M365 44H477V281 M219 94H328 M336 94H477 M219 148h64 M321 148h40 M410 148h67"/>
+    <path d="M328 83v22 M336 83v22"/>
+    <rect x="283.0" y="142" width="38" height="12"/>
+    <circle cx="321" cy="44" r="3.5" fill="#fffefa"/>
+    <circle cx="365" cy="44" r="3.5" fill="#fffefa"/>
+    <circle cx="361" cy="148" r="3.5" fill="#fffefa"/>
+    <circle cx="410" cy="148" r="3.5" fill="#fffefa"/>
+    <path d="M321 44l31 -19 M361 148l32 -19"/>
+    <circle cx="219" cy="94" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="219" cy="148" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="94" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="148" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="52" cy="252" r="3.5" fill="#fffefa"/>
+    <path d="M52 252h47 M137 252H219"/>
+    <rect x="99.0" y="246" width="38" height="12"/>
+    <path d="M267 314H188V358 m0 38v15"/>
+    <rect x="182" y="358.0" width="12" height="38"/>
+    <path d="M188 411v12 m-11 0h22"/>
+    <circle cx="219" cy="252" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="256" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="318" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="239" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="301" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="205" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="372" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="268" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="372" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="372" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="183" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="446" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="286" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="382" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="429" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="286" text-anchor="middle" font-size="15">∞</text>
+    <text x="385" y="30" text-anchor="middle">K₂</text>
+    <text x="332" y="72" text-anchor="middle">C 0.15 μF</text>
+    <text x="312" y="119" text-anchor="middle">+</text>
+    <text x="302" y="133" text-anchor="middle">R₂ 1 MΩ</text>
+    <text x="416" y="116" text-anchor="middle">K₁</text>
+    <text x="37" y="257" text-anchor="end">uᵢ</text>
+    <text x="118" y="232" text-anchor="middle">R₁ 100 kΩ</text>
+    <text x="171" y="382" text-anchor="end">R₃ 100 kΩ</text>
+  </g>
+</svg><figcaption>图8-6　积分运算电路</figcaption></figure>
 <p>（6）微分运算电路</p>
 <p>微分电路是积分运算的逆运算。图8-7为微分电路图，它与图8-6的区别仅在于电容C变换了位置。利用虚短的概念则有：</p>
 <p class="handout-equation">U<sub>o</sub>=−i<sub>R</sub>R=−i<sub>C</sub>R=−RC du<sub>C</sub>／dt=−RC du<sub>i</sub>／dt</p>
 <p>故知输出电压是输入电压的微分。</p>
-<figure class="handout-diagram"><svg viewBox="0 0 565 313" role="img" aria-label="图8-7　微分运算电路"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M290,123h145v106H290z"/><path d="M397,123v-24 M397,229v57 M435,176h68"/><path d="M394,96a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M394,286a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M503,176a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M315,229v27h13m35,0h10v-27 M344,272v14h53 M328,250h35v12h-35z M344,268v-6"/><path d="M252,50H331M395,50H475"/><path d="M331,50h14v-6h36v12h-36v-6m36,0h14"/><path d="M252,50v100h38 M475,50v126"/><path d="M46,150a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/><path d="M52,150H132M172,150H252"/><path d="M132,150h16m0,-9v18m8,-18v18m0,-9h16"/><path d="M290,198H230"/><path d="M230,198v14"/><path d="M230,212v14h-6v36h12v-36h-6m0,36v14"/><path d="M230,276v10m-11,0h22m-16,5h10m-8,4h6"/><circle cx="397" cy="286" r="3" fill="currentColor" stroke="none"/><circle cx="475" cy="176" r="3" fill="currentColor" stroke="none"/><circle cx="252" cy="150" r="3" fill="currentColor" stroke="none"/></g><g fill="currentColor" font-size="15"><text x="303" y="152" text-anchor="start">−</text><text x="303" y="196" text-anchor="start">+</text><text x="311" y="143" text-anchor="start">2</text><text x="310" y="209" text-anchor="start">3</text><text x="401" y="118" text-anchor="start">7</text><text x="401" y="244" text-anchor="start">4</text><text x="437" y="169" text-anchor="start">6</text><text x="313" y="244" text-anchor="start">1</text><text x="370" y="244" text-anchor="start">5</text><text x="406" y="96" text-anchor="start">+12V</text><text x="407" y="293" text-anchor="start">−12V</text><text x="521" y="181" text-anchor="start">uo</text><text x="323" y="248" text-anchor="start">100K</text><text x="319" y="291" text-anchor="start">RP</text><text x="339" y="177" text-anchor="start">▷ ∞</text><text x="363" y="37" text-anchor="middle">RF 10K</text><text x="29" y="139" text-anchor="start">ui</text><text x="152" y="137" text-anchor="middle">C 0.22μF</text><text x="143" y="244" text-anchor="start">R₃ 10K</text></g></svg><figcaption>图8-7　微分运算电路</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 620 381" role="img" aria-label="图8-7　微分运算电路">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="267" y="129" width="170" height="128"/>
+    <path d="M437 191H543 M400 129V88 M407 257V351 M297 257V309h31 M381 257V309h-15 M347 334h60 M347 334V317"/>
+    <rect x="328.0" y="303" width="38" height="12"/>
+    <polygon points="347.00,317.00 350.36,324.00 343.64,324.00" fill="currentColor" stroke="none"/>
+    <circle cx="400" cy="88" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="351" r="3.5" fill="#fffefa"/>
+    <circle cx="543" cy="191" r="3.5" fill="#fffefa"/>
+    <circle cx="407" cy="334" r="3" fill="currentColor" stroke="none"/>
+    <circle cx="477" cy="191" r="3" fill="currentColor" stroke="none"/>
+    <path d="M329 178l27 13l-27 13Z"/>
+    <path d="M219 162H267"/>
+    <path d="M219 162V53h102 M359 53h118v138"/>
+    <rect x="321.0" y="47" width="38" height="12"/>
+    <circle cx="52" cy="162" r="3.5" fill="#fffefa"/>
+    <path d="M52 162h62 M122 162H219"/>
+    <path d="M114 151v22 M122 151v22"/>
+    <path d="M267 224H188V268 m0 38v15"/>
+    <rect x="182" y="268.0" width="12" height="38"/>
+    <path d="M188 321v12 m-11 0h22"/>
+    <circle cx="219" cy="162" r="3" fill="currentColor" stroke="none"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="291" y="166" text-anchor="middle" font-size="15">−</text>
+    <text x="291" y="228" text-anchor="middle" font-size="15">+</text>
+    <text x="251" y="149" text-anchor="middle" font-size="15">2</text>
+    <text x="251" y="211" text-anchor="middle" font-size="15">3</text>
+    <text x="387" y="115" text-anchor="end" font-size="15">7</text>
+    <text x="422" y="282" text-anchor="start" font-size="15">4</text>
+    <text x="455" y="178" text-anchor="middle" font-size="15">6</text>
+    <text x="283" y="282" text-anchor="end" font-size="15">1</text>
+    <text x="367" y="282" text-anchor="end" font-size="15">5</text>
+    <text x="414" y="93" text-anchor="start" font-size="15">+12 V</text>
+    <text x="422" y="356" text-anchor="start" font-size="15">−12 V</text>
+    <text x="556" y="196" text-anchor="start" font-size="15">uₒ</text>
+    <text x="347" y="292" text-anchor="middle" font-size="15">100 kΩ</text>
+    <text x="326" y="339" text-anchor="end" font-size="15">RP</text>
+    <text x="385" y="196" text-anchor="middle" font-size="15">∞</text>
+    <text x="340" y="35" text-anchor="middle">RF 10 kΩ</text>
+    <text x="37" y="167" text-anchor="end">uᵢ</text>
+    <text x="118" y="142" text-anchor="middle">C 0.22 μF</text>
+    <text x="171" y="292" text-anchor="end">R 10 kΩ</text>
+  </g>
+</svg><figcaption>图8-7　微分运算电路</figcaption></figure>
 </article>
 <article aria-label="讲义第 4 节">
 <h4>四、实验内容</h4>
@@ -72,8 +450,50 @@
 <article aria-label="讲义第 5 节">
 <h5>5．积分运算电路。</h5>
 <p>（1）按图8-6所示连接实验电路，接通±12V直流电压。打开K<sub>2</sub>，闭合K<sub>1</sub>，对运放输出u<sub>o</sub>进行调零。<br>（2）调零完成后，再打开K<sub>1</sub>，闭合K<sub>2</sub>，使u<sub>c</sub>(0)=0。</p>
-<figure class="handout-diagram"><svg viewBox="0 0 680 235" role="img" aria-label="图8-8　积分运算电路的波形图"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M86,22v85M86,65h477m-7,-4l7,4l-7,4"/><path d="M105,62v6"/><path d="M124,62v6"/><path d="M143,62v6"/><path d="M162,62v6"/><path d="M181,62v6"/><path d="M200,62v6"/><path d="M219,62v6"/><path d="M238,62v6"/><path d="M257,62v6"/><path d="M276,62v6"/><path d="M295,62v6"/><path d="M314,62v6"/><path d="M333,62v6"/><path d="M352,62v6"/><path d="M371,62v6"/><path d="M390,62v6"/><path d="M409,62v6"/><path d="M428,62v6"/><path d="M447,62v6"/><path d="M466,62v6"/><path d="M485,62v6"/><path d="M504,62v6"/><path d="M523,62v6"/><path d="M542,62v6"/><path d="M561,62v6"/><path d="M82,35h8"/><path d="M82,45h8"/><path d="M82,55h8"/><path d="M82,75h8"/><path d="M82,85h8"/><path d="M82,95h8"/><path d="M86,141v85M86,184h477m-7,-4l7,4l-7,4"/><path d="M105,181v6"/><path d="M124,181v6"/><path d="M143,181v6"/><path d="M162,181v6"/><path d="M181,181v6"/><path d="M200,181v6"/><path d="M219,181v6"/><path d="M238,181v6"/><path d="M257,181v6"/><path d="M276,181v6"/><path d="M295,181v6"/><path d="M314,181v6"/><path d="M333,181v6"/><path d="M352,181v6"/><path d="M371,181v6"/><path d="M390,181v6"/><path d="M409,181v6"/><path d="M428,181v6"/><path d="M447,181v6"/><path d="M466,181v6"/><path d="M485,181v6"/><path d="M504,181v6"/><path d="M523,181v6"/><path d="M542,181v6"/><path d="M561,181v6"/><path d="M82,154h8"/><path d="M82,164h8"/><path d="M82,174h8"/><path d="M82,194h8"/><path d="M82,204h8"/><path d="M82,214h8"/></g><g fill="currentColor" font-size="15"><text x="57" y="29" text-anchor="start">ui</text><text x="65" y="79" text-anchor="start">O</text><text x="565" y="76" text-anchor="start">ωt</text><text x="57" y="148" text-anchor="start">uo</text><text x="65" y="198" text-anchor="start">O</text><text x="565" y="195" text-anchor="start">ωt</text></g></svg><figcaption>图8-8　积分运算电路的波形图</figcaption></figure>
-<figure class="handout-diagram"><svg viewBox="0 0 680 235" role="img" aria-label="图8-9　微分运算电路的波形图"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M86,22v85M86,65h477m-7,-4l7,4l-7,4"/><path d="M105,62v6"/><path d="M124,62v6"/><path d="M143,62v6"/><path d="M162,62v6"/><path d="M181,62v6"/><path d="M200,62v6"/><path d="M219,62v6"/><path d="M238,62v6"/><path d="M257,62v6"/><path d="M276,62v6"/><path d="M295,62v6"/><path d="M314,62v6"/><path d="M333,62v6"/><path d="M352,62v6"/><path d="M371,62v6"/><path d="M390,62v6"/><path d="M409,62v6"/><path d="M428,62v6"/><path d="M447,62v6"/><path d="M466,62v6"/><path d="M485,62v6"/><path d="M504,62v6"/><path d="M523,62v6"/><path d="M542,62v6"/><path d="M561,62v6"/><path d="M82,35h8"/><path d="M82,45h8"/><path d="M82,55h8"/><path d="M82,75h8"/><path d="M82,85h8"/><path d="M82,95h8"/><path d="M86,141v85M86,184h477m-7,-4l7,4l-7,4"/><path d="M105,181v6"/><path d="M124,181v6"/><path d="M143,181v6"/><path d="M162,181v6"/><path d="M181,181v6"/><path d="M200,181v6"/><path d="M219,181v6"/><path d="M238,181v6"/><path d="M257,181v6"/><path d="M276,181v6"/><path d="M295,181v6"/><path d="M314,181v6"/><path d="M333,181v6"/><path d="M352,181v6"/><path d="M371,181v6"/><path d="M390,181v6"/><path d="M409,181v6"/><path d="M428,181v6"/><path d="M447,181v6"/><path d="M466,181v6"/><path d="M485,181v6"/><path d="M504,181v6"/><path d="M523,181v6"/><path d="M542,181v6"/><path d="M561,181v6"/><path d="M82,154h8"/><path d="M82,164h8"/><path d="M82,174h8"/><path d="M82,194h8"/><path d="M82,204h8"/><path d="M82,214h8"/></g><g fill="currentColor" font-size="15"><text x="57" y="29" text-anchor="start">ui</text><text x="65" y="79" text-anchor="start">O</text><text x="565" y="76" text-anchor="start">ωt</text><text x="57" y="148" text-anchor="start">uo</text><text x="65" y="198" text-anchor="start">O</text><text x="565" y="195" text-anchor="start">ωt</text></g></svg><figcaption>图8-9　微分运算电路的波形图</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 680 255" role="img" aria-label="图8-8　积分运算电路的波形图">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 115V21 M90 71H588"/>
+    <polygon points="90.00,21.00 93.36,28.00 86.64,28.00" fill="currentColor" stroke="none"/>
+    <polygon points="588.00,71.00 581.00,74.36 581.00,67.64" fill="currentColor" stroke="none"/>
+    <path d="M112 71v-5 M134 71v-5 M156 71v-5 M178 71v-5 M200 71v-5 M222 71v-5 M244 71v-5 M266 71v-5 M288 71v-5 M310 71v-5 M332 71v-5 M354 71v-5 M376 71v-5 M398 71v-5 M420 71v-5 M442 71v-5 M464 71v-5 M486 71v-5 M508 71v-5 M530 71v-5 M552 71v-5 M574 71v-5"/>
+    <path d="M90 35h6 M90 47h6 M90 59h6 M90 83h6 M90 95h6 M90 107h6"/>
+    <path d="M90 236V142 M90 192H588"/>
+    <polygon points="90.00,142.00 93.36,149.00 86.64,149.00" fill="currentColor" stroke="none"/>
+    <polygon points="588.00,192.00 581.00,195.36 581.00,188.64" fill="currentColor" stroke="none"/>
+    <path d="M112 192v-5 M134 192v-5 M156 192v-5 M178 192v-5 M200 192v-5 M222 192v-5 M244 192v-5 M266 192v-5 M288 192v-5 M310 192v-5 M332 192v-5 M354 192v-5 M376 192v-5 M398 192v-5 M420 192v-5 M442 192v-5 M464 192v-5 M486 192v-5 M508 192v-5 M530 192v-5 M552 192v-5 M574 192v-5"/>
+    <path d="M90 156h6 M90 168h6 M90 180h6 M90 204h6 M90 216h6 M90 228h6"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="105" y="30" text-anchor="start">uᵢ</text>
+    <text x="78" y="76" text-anchor="end">O</text>
+    <text x="602" y="76" text-anchor="start">ωt</text>
+    <text x="105" y="151" text-anchor="start">uₒ</text>
+    <text x="78" y="197" text-anchor="end">O</text>
+    <text x="602" y="197" text-anchor="start">ωt</text>
+  </g>
+</svg><figcaption>图8-8　积分运算电路的波形图</figcaption></figure>
+<figure class="handout-diagram"><svg viewBox="0 0 680 255" role="img" aria-label="图8-9　微分运算电路的波形图">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 115V21 M90 71H588"/>
+    <polygon points="90.00,21.00 93.36,28.00 86.64,28.00" fill="currentColor" stroke="none"/>
+    <polygon points="588.00,71.00 581.00,74.36 581.00,67.64" fill="currentColor" stroke="none"/>
+    <path d="M112 71v-5 M134 71v-5 M156 71v-5 M178 71v-5 M200 71v-5 M222 71v-5 M244 71v-5 M266 71v-5 M288 71v-5 M310 71v-5 M332 71v-5 M354 71v-5 M376 71v-5 M398 71v-5 M420 71v-5 M442 71v-5 M464 71v-5 M486 71v-5 M508 71v-5 M530 71v-5 M552 71v-5 M574 71v-5"/>
+    <path d="M90 35h6 M90 47h6 M90 59h6 M90 83h6 M90 95h6 M90 107h6"/>
+    <path d="M90 236V142 M90 192H588"/>
+    <polygon points="90.00,142.00 93.36,149.00 86.64,149.00" fill="currentColor" stroke="none"/>
+    <polygon points="588.00,192.00 581.00,195.36 581.00,188.64" fill="currentColor" stroke="none"/>
+    <path d="M112 192v-5 M134 192v-5 M156 192v-5 M178 192v-5 M200 192v-5 M222 192v-5 M244 192v-5 M266 192v-5 M288 192v-5 M310 192v-5 M332 192v-5 M354 192v-5 M376 192v-5 M398 192v-5 M420 192v-5 M442 192v-5 M464 192v-5 M486 192v-5 M508 192v-5 M530 192v-5 M552 192v-5 M574 192v-5"/>
+    <path d="M90 156h6 M90 168h6 M90 180h6 M90 204h6 M90 216h6 M90 228h6"/>
+  </g>
+  <g fill="currentColor" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16">
+    <text x="105" y="30" text-anchor="start">uᵢ</text>
+    <text x="78" y="76" text-anchor="end">O</text>
+    <text x="602" y="76" text-anchor="start">ωt</text>
+    <text x="105" y="151" text-anchor="start">uₒ</text>
+    <text x="78" y="197" text-anchor="end">O</text>
+    <text x="602" y="197" text-anchor="start">ωt</text>
+  </g>
+</svg><figcaption>图8-9　微分运算电路的波形图</figcaption></figure>
 <p>（3）调节函数信号发生器，使其输出f=100Hz、值幅U<sub>i</sub>=3V的方波信号，并将该方波信号加在积分运算电路的输入端，打开K<sub>2</sub>。用示波器观察u<sub>i</sub>和u<sub>o</sub>大小及相位关系，并记录波形于图8-8中。</p>
 <h5>6．微分运算电路。</h5>
 <p>按图8-7所示连接实验电路。接通±12V直流电压。调节函数信号发生器，使其输出f=1KHz、有效值U<sub>i</sub>=500mV的正弦波信号，并将该正弦信号加在微分运算电路的输入端。用示波器观察u<sub>i</sub>和u<sub>o</sub>大小及相位关系，并记录波形于图8-9中。</p>

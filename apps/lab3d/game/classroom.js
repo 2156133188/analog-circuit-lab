@@ -87,6 +87,15 @@ export async function loadRoom(loader) {
   const asset=(await loader.loadAsync('game/assets/classroom/ENV_Classroom.glb?v=classroom-4')).scene;
 
   const placed=place(asset,[0,0,0],0,0,'room');
+  // Keep the board on its clean runtime material when the low tier swaps the
+  // room to the baked atlas. The atlas contains the older dusty board pixels.
+  placed.traverse(node=>{
+    if (!node.isMesh) return;
+    const mats = Array.isArray(node.material) ? node.material : [node.material];
+    if (mats.some(mat => /磨砂黑板|半擦掉的粉笔痕/.test(mat?.name || ''))) {
+      delete node.userData.classroomBakeRole;
+    }
+  });
   applyLabMaterialStyle(placed,'room');
   batchRigid(placed);
   return placed;
@@ -100,6 +109,9 @@ async function attachDressing(loader, attach, recipes) {
     try{
       const {scene}=await loader.loadAsync('game/assets/classroom/'+file+'.glb');
       const prop=place(scene,position,heading,tilt,station);
+      if (station === 'chalk') {
+        applyLabMaterialStyle(prop,'chalk');
+      }
       batchRigid(prop);
       attach(prop);
     }catch(error){

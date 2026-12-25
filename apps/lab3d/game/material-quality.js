@@ -51,9 +51,7 @@ function styleMaterial(mat, scope) {
       styledByUuid.set(cacheKey, mat);
       return mat;
     }
-    if (/磨砂黑板/.test(name) && mat.map) {
-      mat.color.setHex(0x91aa9f);
-    } else if (/卷帘|blinds/i.test(name) && !mat.map) {
+    if (/卷帘|blinds/i.test(name) && !mat.map) {
       mat.color?.setHex(0xe5ecf2);
       mat.roughness = 0.85;
       mat.needsUpdate = true;
@@ -66,6 +64,26 @@ function styleMaterial(mat, scope) {
       mat.color?.setHex(0xf4f7fa);
       mat.needsUpdate = true;
     }
+    styledByUuid.set(cacheKey, mat);
+    return mat;
+  }
+
+  if (scope === 'chalk') {
+    if (!mat.isMeshStandardMaterial) {
+      styledByUuid.set(cacheKey, mat);
+      return mat;
+    }
+    mat.color.lerp(new THREE.Color(0xffffff), 0.28);
+    mat.metalness = 0;
+    mat.roughness = 0.88;
+    mat.emissive.copy(mat.color);
+    mat.emissiveIntensity = 0.24;
+    if (mat.map) {
+      mat.map.anisotropy = Math.max(mat.map.anisotropy || 1, 8);
+      mat.map.generateMipmaps = true;
+      mat.map.needsUpdate = true;
+    }
+    mat.needsUpdate = true;
     styledByUuid.set(cacheKey, mat);
     return mat;
   }
@@ -100,13 +118,35 @@ function styleMaterial(mat, scope) {
  */
 export function applyLabMaterialStyle(root, scope = 'instrument', keepRoots = null) {
   if (!root) return;
+  const toRemove = [];
   root.traverse(node => {
     if (!node.isMesh || isProtectedNode(node, keepRoots)) return;
     const mats = Array.isArray(node.material) ? node.material : [node.material];
     for (const mat of mats) {
-      if (mat) styleMaterial(mat, scope);
+      if (!mat) continue;
+      if (scope === 'room' && /半擦掉的粉笔痕/.test(mat.name || '')) {
+        toRemove.push(node);
+        continue;
+      }
+      if (scope === 'room' && /磨砂黑板/.test(mat.name || '')) {
+        mat.map = null;
+        mat.roughnessMap = null;
+        mat.bumpMap = null;
+        mat.normalMap = null;
+        mat.color?.setHex(0x163829);
+        mat.metalness = 0;
+        mat.roughness = 0.90;
+        mat.envMapIntensity = 0.04;
+        mat.needsUpdate = true;
+        continue;
+      }
+      styleMaterial(mat, scope);
     }
   });
+  for (const node of toRemove) {
+    node.removeFromParent();
+    node.geometry?.dispose?.();
+  }
 }
 
 function loadTexture(url, colorSpace, maxAniso) {
