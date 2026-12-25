@@ -47,6 +47,27 @@ const dmmById=Object.fromEntries(DMM_DIAL.map((entry,index)=>[entry.id,index]));
 const DMM_ANGLES=[150,137,123,107,95,80,73,66,60,51,37,23,11,0,-10,-25,-32,-43,-58,-74,-95,-105,-117,-125,-135,-144,-153,-163,-172,-180,-185,-197];
 const dmmAngle=index=>(DMM_ANGLES[index]??150)*Math.PI/180;
 
+const highlightStyles={
+  hover:{color:new THREE.Color(0x38bdf8),mix:.24,emissive:new THREE.Color(0x0ea5e9),intensity:.30},
+  active:{color:new THREE.Color(0x22d3ee),mix:.38,emissive:new THREE.Color(0x167f9f),intensity:.55}
+};
+
+export function controlPicker(width,height){
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  mesh.visible=false;
+  mesh.userData.pickOnly=true;
+  return mesh;
+}
+
+export function controlVisuals(roots){
+  const visuals=new Set();
+  for(const root of roots)root.traverse(part=>{
+    if(part.isMesh&&!part.userData.pickOnly)visuals.add(part);
+  });
+  return [...visuals];
+}
+
 export function createDevices({scene, state, course, extraControls, instruments, controlSource=scene, onChange, redraw}) {
   const pf=8.79;
   const targets=[], controls=new Map(), displays={};
@@ -116,12 +137,10 @@ export function createDevices({scene, state, course, extraControls, instruments,
     const flat=top&&station==='dmm';
     // A small invisible margin so the visible rim of a button or knob stays clickable.
     const pad=physical?(kind==='dial'?.12:.09):0;
-    const geometry=new THREE.PlaneGeometry(w+pad*2,h+pad*2);
-    const material=new THREE.MeshBasicMaterial({color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide});
-    const mesh=new THREE.Mesh(geometry,material);
+    const mesh=controlPicker(w+pad*2,h+pad*2);
     mesh.position.copy(physical?physical.position:new THREE.Vector3(...worldPoint(station,[x,y,z])));mesh.rotation.order='ZYX';if(!flat)mesh.rotation.x=Math.PI/2;mesh.rotation.z=stationAngle(station);
     mesh.userData.deviceKey=key;mesh.name='hit '+key;scene.add(mesh);targets.push(mesh);
-    const item={key,label:kind==='dial'||['ch1','ch2','genOn','psuOn','negOn'].includes(key)?()=>controlLabel(key,label,kind):label,mesh,kind,top,physical,flat};controls.set(key,item);return item;
+    const item={key,label:kind==='dial'||['ch1','ch2','genOn','psuOn','negOn'].includes(key)?()=>controlLabel(key,label,kind):label,mesh,kind,top,physical,flat,visuals:physical?.visuals??[]};controls.set(key,item);return item;
   }
   const instrumentControls={
     scale1:['CH1 垂直档位','dial'],scale2:['CH2 垂直档位','dial'],timebase:['时基','dial'],
@@ -153,6 +172,10 @@ export function createDevices({scene, state, course, extraControls, instruments,
     const key=o.userData.gameKey;
     if(controls.has(key)&&!controlModels.has(key))controlModels.set(key,o);
   });
+  for(const key of ['voltage','psuOn','negativeVoltage','negOn']){
+    const model=controlModels.get(key);
+    if(model)controls.get(key).visuals=controlVisuals([model]);
+  }
   const groupFor=key=>controlModels.get(key);
   const groupOrigins=new WeakMap();
   function rotate(){for(const [key,item] of controls){const g=groupFor(key);if(!g)continue;if(!item.top && !item.physical && g.rotation.order!=='ZYX')g.rotation.reorder('ZYX');if(!groupOrigins.has(g))groupOrigins.set(g,g.position.clone());const origin=groupOrigins.get(g);if(key==='rc'||key==='load'){const arr=choices[key],i=Math.max(0,arr.indexOf(state[key]));g.position.x=origin.x+(i===0?0:.71);g.position.y=origin.y+(key==='load'&&i===2?.85:0);continue;}if(key==='rsOpen'){g.position.y=origin.y+(state.rsOpen?.85:0);continue;}if(item.kind!=='dial')continue;if(key==='dmmMode'){const angle=dmmAngle(state.dmmIndex);const moving=g.children.filter(c=>!/底部垫圈/.test(c.name));if(moving.length){for(const part of moving)part.rotation.y=angle;}else g.rotation.y=angle;continue;}let v=state[key], a=0;if(key==='frequency'){const q=selected;const [lo,hi]=limits[q];a=-2.2+4.4*(Number(state[q])-lo)/(hi-lo);}else if(choices[key]){const arr=choices[key];a=-2.2+4.4*Math.max(0,arr.indexOf(v))/Math.max(1,arr.length-1);}else if(limits[key]){const [lo,hi]=limits[key];a=-2.2+4.4*(Number(v)-lo)/(hi-lo);}else if(key==='pos1'||key==='pos2')a=(state[key]||0)*.3;g.rotation[key==='dmmMode'?'y':item.top||item.physical?'z':'y']=a;}}
@@ -237,20 +260,84 @@ export function createDevices({scene, state, course, extraControls, instruments,
     notify(key);
   }
   function keyOf(target){if(target?.key && controls.has(target.key))return target.key;let o=target;while(o){if(o.userData?.deviceKey)return o.userData.deviceKey;o=o.parent;}return null;}
-  function highlight(key,opacity){
-    const material=controls.get(key)?.mesh.material;
-    if(material){material.opacity=opacity;material.visible=opacity>0;}
+  const highlightedMaterials=new Map();
+  function highlight(key,level){
+    const item=controls.get(key);
+    if(!item)return;
+    const style=highlightStyles[level];
+    let entries=highlightedMaterials.get(item);
+    if(!entries){
+      if(!style)return;
+      entries=item.visuals.map(mesh=>{
+        const source=mesh.material;
+        const originals=Array.isArray(source)?source:[source];
+        const materials=originals.map(original=>({
+          clone:original.clone(),color:original.color?.clone(),
+          emissive:original.emissive?.clone(),intensity:original.emissiveIntensity
+        }));
+        const replacement=Array.isArray(source)?materials.map(entry=>entry.clone):materials[0].clone;
+        return {mesh,source,replacement,materials};
+      });
+      highlightedMaterials.set(item,entries);
+    }
+    for(const {mesh,source,replacement,materials} of entries){
+      for(const {clone,color,emissive,intensity} of materials){
+        if(color){
+          clone.color.copy(color);
+          if(style)clone.color.lerp(style.color,style.mix);
+        }
+        if(emissive){
+          clone.emissive.copy(style?.emissive??emissive);
+          clone.emissiveIntensity=style?.intensity??intensity;
+        }
+      }
+      mesh.material=style?replacement:source;
+    }
+    redraw?.();
+  }
+  function disposeHighlights(){
+    for(const [item,entries] of highlightedMaterials){
+      highlight(item.key,0);
+      for(const {materials} of entries)for(const {clone} of materials)clone.dispose();
+    }
+    highlightedMaterials.clear();
   }
   function hover(target){
     const key=typeof target==='string'?target:keyOf(target);
-    if(key!==hoverKey){highlight(hoverKey,0);hoverKey=key;highlight(key,.15);}
+    if(key!==hoverKey){
+      if(!pressed){highlight(hoverKey,0);highlight(key,'hover');}
+      hoverKey=key;
+    }
     return controls.get(key)||null;
   }
-  function press(target){const k=typeof target==='string'?target:keyOf(target);if(!controls.has(k))return false;pressed=k;dragPixels=0;dragged=false;highlight(k,.35);return true;}
+  function press(target){
+    const key=typeof target==='string'?target:keyOf(target);
+    if(!controls.has(key))return false;
+    if(hoverKey!==key)highlight(hoverKey,0);
+    pressed=key;dragPixels=0;dragged=false;
+    highlight(key,'active');
+    return true;
+  }
   function drag(target,dx,dy){let k=pressed||(typeof target==='string'?target:keyOf(target));let item=controls.get(k);if(!item||item.kind!=='dial')return false;dragPixels+=(Number(dx)||0)-(Number(dy)||0);while(Math.abs(dragPixels)>=12){dragged=true;let d=Math.sign(dragPixels);change(k,d);dragPixels-=d*12;}return true;}
-  function release(target){const k=pressed||(typeof target==='string'?target:keyOf(target));const item=controls.get(k);if(!item)return false;highlight(k,k===hoverKey?.15:0);if(item.kind==='button')action(k);else if(!dragged&&['rc','load'].includes(k)){const values=choices[k];state[k]=values[(values.indexOf(state[k])+1)%values.length];notify(k);}else if(!dragged)change(k,1);pressed=null;return true;}
+  function release(target){
+    const key=pressed||(typeof target==='string'?target:keyOf(target));
+    const item=controls.get(key);
+    if(!item)return false;
+    if(item.kind==='button')action(key);
+    else if(!dragged&&['rc','load'].includes(key)){
+      const values=choices[key];state[key]=values[(values.indexOf(state[key])+1)%values.length];notify(key);
+    }else if(!dragged)change(key,1);
+    cancel();
+    return true;
+  }
   function step(target,direction){let k=typeof target==='string'?target:keyOf(target);if(!controls.has(k))return false;if(controls.get(k).kind==='dial')change(k,Math.sign(direction)||1);else action(k);return true;}
-  function cancel(){if(pressed&&controls.has(pressed))highlight(pressed,pressed===hoverKey?.15:0);pressed=null;dragPixels=0;dragged=false;}
+  function cancel(){
+    if(pressed){
+      if(pressed!==hoverKey)highlight(pressed,0);
+      highlight(hoverKey,'hover');
+    }
+    pressed=null;dragPixels=0;dragged=false;
+  }
   function update(r){result=r||result||{};if(state.scopeRunning&&result.scope)heldScope=result.scope;draw();rotate();}
   function setForGuide(key,value){
     if(limits[key])setParameter(key,value);
@@ -377,7 +464,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   }
   function update(r){result=r||result||{};if(state.scopeRunning&&result.scope)heldScope=result.scope;rotate();markDisplays();}
   update();
-  return {targets,hit:target=>{const k=keyOf(target);return controls.get(k)||null;},hover,press,drag,release,step,cancel,update,flush,focus:positions,controls,
+  return {targets,hit:target=>{const k=keyOf(target);return controls.get(k)||null;},hover,press,drag,release,step,cancel,update,flush,focus:positions,controls,disposeHighlights,
     setForGuide,restoreGuide,snapshotGuide:()=>({selected,entry,digit,heldDmm,relative,relativeOn,dmmHold,heldScope}),
-    dispose(){for(const d of Object.values(displays)){scene.remove(d.mesh);d.texture.dispose();d.mesh.geometry.dispose();d.mesh.material.dispose();}for(const t of targets){scene.remove(t);t.geometry.dispose();t.material.dispose();}}};
+    dispose(){disposeHighlights();for(const d of Object.values(displays)){scene.remove(d.mesh);d.texture.dispose();d.mesh.geometry.dispose();d.mesh.material.dispose();}for(const t of targets){scene.remove(t);t.geometry.dispose();t.material.dispose();}}};
 }

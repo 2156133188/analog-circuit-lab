@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {controlPicker,controlVisuals} from './devices.js';
 import {analogCaseData} from './analog-case-data.js';
 import {analogNetwork} from './analog-network.js';
 import {emptyReading} from './real-case-circuit.js';
@@ -260,8 +261,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     }
     const targets=movable.length?movable:(obj?[obj]:[]);
     const origins=targets.map(part=>({part,position:part.position.clone(),rotation:part.rotation.clone()}));
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(spec.width*100,spec.height*100),
-      new THREE.MeshBasicMaterial({color:0xffe5a4,transparent:true,opacity:0,visible:false,side:THREE.DoubleSide,depthWrite:false}));
+    const mesh=controlPicker(spec.width*100,spec.height*100);
     mesh.position.copy(world(spec));mesh.position.z+=.055;
     mesh.userData.deviceKey='case:'+id;
     board.add(mesh);
@@ -290,7 +290,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       if(!isDial)return spec.label+' · '+(v?'通':'断');
       return spec.label+' · '+Math.round((key==='balance'?(v+1)/2:v)*100)+'%';
     };
-    controls.push({key:'case:'+id,mesh,top:true,label,kind:isDial?'dial':'button',
+    controls.push({key:'case:'+id,mesh,visuals:controlVisuals(targets),top:true,label,kind:isDial?'dial':'button',
       execute(dir){
         const prev=read();
         if(id==='DIFF.TAIL')settings.tail=prev==='current'?'resistor':'current';

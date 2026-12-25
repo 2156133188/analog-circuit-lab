@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {controlPicker,controlVisuals} from './devices.js';
 import {caseNetwork,emptyReading} from './real-case-circuit.js';
 
 import {caseCourseLayout} from './case-course-layout.js';
@@ -143,17 +144,15 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
     const added=toggleWire(first.id,target.id);changed((added?'已接通 ':'已拔出 ')+first.label+' → '+target.label);return true;
   }
   function nodeFor(spec,table){return spec.node?table.get(spec.node):null;}
-  function control(spec,item,table,callback,kind=spec.kind,label=()=>spec.label||spec.id){
+  function control(spec,item,table,callback,kind=spec.kind,label=()=>spec.label||spec.id,materials){
     const obj=nodeFor(spec,table),point=spec.point??world(item,spec);
     const w=(spec.width??spec.w??.009)*100,h=(spec.height??spec.depth??spec.h??.009)*100;
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({
-      color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide
-    }));
+    const mesh=controlPicker(w,h);
     mesh.position.copy(point);mesh.position.z+=.09;
     const key='case:'+spec.id;
     mesh.userData.deviceKey=key;board.add(mesh);
     const origin=obj?{rotation:obj.rotation.clone(),position:obj.position.clone()}:null;
-    controls.push({key,label,mesh,kind:['dial','knob','rotary','pot'].includes(kind)?'dial':'button',top:true,
+    controls.push({key,label,mesh,visuals:controlVisuals(movableOf(obj,materials)),kind:['dial','knob','rotary','pot'].includes(kind)?'dial':'button',top:true,
       execute:dir=>{callback(dir,obj,origin);changed(label());}});
   }
   function oscillatorFrequency(){
@@ -183,15 +182,15 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   for(const spec of panel.controls){
     const k=spec.id;
     if(k==='POWER')control(spec,box,boxNodes,(d,o,b)=>{settings.power=!settings.power;setRot(o,b,'x',settings.power?.28:0,POM_TIP);},
-      'button',()=>settings.power?'实验箱电源 已开启':'实验箱电源 已关闭');
+      'button',()=>settings.power?'实验箱电源 已开启':'实验箱电源 已关闭',POM_TIP);
     else if(/^SW\d+$/.test(k)){
       const i=Number(k.slice(2))-1;
       control(spec,box,boxNodes,(d,o,b)=>{settings.switches[i]=!settings.switches[i];setRot(o,b,'x',settings.switches[i]?-.52:0,SW_LEVER);},
-        'button',()=>k+' · '+(settings.switches[i]?'高电平':'低电平'));
+        'button',()=>k+' · '+(settings.switches[i]?'高电平':'低电平'),SW_LEVER);
     }else if(/^PULSE[12]$/.test(k)){
       const i=Number(k.slice(5))-1;
       control(spec,box,boxNodes,(d,o,b)=>{settings.pulse[i]=true;pulsing[i]=.24;setPos(o,b,'y',-.0014,POM_TIP);
-        resetPulse[i]=()=>setPos(o,b,'y',0,POM_TIP);},'button',()=>k+' · 单次脉冲');
+        resetPulse[i]=()=>setPos(o,b,'y',0,POM_TIP);},'button',()=>k+' · 单次脉冲',POM_TIP);
     }else if(k==='CLK.FREQ')control(spec,box,boxNodes,(d,o,b)=>{settings.clockDial=clamp(settings.clockDial+.025*d,0,1);
       oscillatorFrequency();setRot(o,b,'y',-4.5*(settings.clockDial-.25));},'dial',clockLabel);
     else if(/^CLK\.K[1-4]$/.test(k)){

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {batchRigid,place} from './classroom.js';
+import {controlPicker,controlVisuals} from './devices.js';
 
 const ports={
   '01':{SIG:'in',COM:'gnd',A:'A',B:'B','1':'1','2':'2','3':'3'},
@@ -57,25 +58,26 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
   });
   if(!targets.length)throw new Error('实验板接点缺失');
 
-  function control(ref,key,label,fn,kind='button'){
+  function control(ref,key,label,fn,kind='button',materials){
     const item=adjustable.get(ref);
     if(!item)return;
-    const center=new THREE.Box3().setFromObject(item).getCenter(new THREE.Vector3());
     const bounds=new THREE.Box3().setFromObject(item);
+    const center=bounds.getCenter(new THREE.Vector3());
     const size=bounds.getSize(new THREE.Vector3());
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(.7,size.x+.35),Math.max(.7,size.y+.35)),
-      new THREE.MeshBasicMaterial({color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide}));
+    const mesh=controlPicker(Math.max(.7,size.x+.35),Math.max(.7,size.y+.35));
     mesh.position.set(center.x,center.y,bounds.max.z+.08);
     mesh.userData.deviceKey=key;
     root.add(mesh);
-    controls.push({key,label,kind,mesh,execute:(direction)=>{fn(item,direction);notify(label());}});
+    const visuals=controlVisuals(materials?movableParts(item,materials):[item]);
+    controls.push({key,label,kind,mesh,visuals,execute:(direction)=>{fn(item,direction);notify(label());}});
   }
-  function rotateParts(rootObj,angle,materialNames){
-    if(!rootObj)return;
+  function movableParts(rootObj,materialNames){
     const wanted=new Set(materialNames),parts=[];
     rootObj.traverse(n=>{if(n.isMesh&&wanted.has(n.material?.name))parts.push(n);});
-    if(parts.length){for(const part of parts)part.rotation.y=angle;}
-    else rootObj.rotation.y=angle;
+    return parts.length?parts:[rootObj];
+  }
+  function rotateParts(rootObj,angle,materialNames){
+    for(const part of movableParts(rootObj,materialNames))part.rotation.y=angle;
   }
   const RP_MOVABLE=['ABS','housing','ivory'];
   const K_MOVABLE=['ABS'];
@@ -84,7 +86,7 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     control('RP1','bias',()=> 'RP1  '+Math.round(state.bias/1000)+' kΩ',(knob,dir)=>{
       state.bias=THREE.MathUtils.clamp(state.bias+dir*2500,0,100000);
       rotateParts(knob,state.bias/100000*4.7-2.35,RP_MOVABLE);
-    },'dial');
+    },'dial',RP_MOVABLE);
     control('RL','loadResistor',()=>state.load===1e9?'RL 已拔出（空载）':'RL '+state.load/1000+' kΩ',(part)=>{
       state.load=state.load===2400?5100:state.load===5100?1e9:2400;
       part.visible=state.load===2400;
@@ -103,17 +105,18 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
       alternate.visible=false;
       load.parent.add(alternate);
       adjustable.set('alternate',alternate);
+      controls.find(item=>item.key==='loadResistor').visuals.push(...controlVisuals([alternate]));
     }
   }
   if(course.id==='05'){
     control('K','tail',()=>state.tail==='current'?'K · 恒流支路':'K · 尾电阻支路',(lever)=>{
       state.tail=state.tail==='current'?'resistor':'current';
       rotateParts(lever,state.tail==='current'?-.45:0,K_MOVABLE);
-    });
+    },'button',K_MOVABLE);
     control('RP','zero',()=> 'RP 调零 '+Math.round(state.balance*100)+'%',(knob,dir)=>{
       state.balance=THREE.MathUtils.clamp(state.balance+dir*.05,-1,1);
       rotateParts(knob,state.balance*2.3,RP_MOVABLE);
-    },'dial');
+    },'dial',RP_MOVABLE);
   }
   if(course.id==='09'){
     control('LK1','loop',()=>state.loop?'A–B 已短接':'A–B 已断开',(bridge)=>{
@@ -123,14 +126,14 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     control('RP','feedback',()=> 'RP 反馈 '+Math.round(state.feedback*100)+'%',(knob,dir)=>{
       state.feedback=THREE.MathUtils.clamp(state.feedback+dir*.05,0,1);
       rotateParts(knob,4.6*state.feedback-2.3,RP_MOVABLE);
-    },'dial');
+    },'dial',RP_MOVABLE);
   }
   if(course.id==='08'){
     for(const key of ['K1','K2']){
       control(key,key,()=>key+(state[key]?' 闭合':' 断开'),(part)=>{
         state[key]=!state[key];
         rotateParts(part,state[key]?.04:0,K8_MOVABLE);
-      });
+      },'button',K8_MOVABLE);
     }
   }
   // Batch only the fixed board. Interaction targets retain their measured coordinates.
@@ -201,13 +204,13 @@ export async function loadAcMeter({loader,root,state,course,notify,controls,sock
       width:23.4,height:15.8,heading:instrument.rotation.z,rise:1.3
     };
     const ranges=[.001,.003,.01,.03,.1,.3,1,3,10];
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(3.2,3.2),new THREE.MeshBasicMaterial({color:0x9cf4e0,transparent:true,opacity:0,visible:false,depthWrite:false,side:THREE.DoubleSide}));
+    const mesh=controlPicker(3.2,3.2);
     mesh.position.copy(knob.getWorldPosition(new THREE.Vector3())).addScaledVector(direction,1.3);
     mesh.rotation.set(Math.PI/2,0,instrument.rotation.z,'ZYX');
     mesh.userData.deviceKey='meterRange';
     root.add(mesh);
     const label=()=> '交流毫伏表 · '+ranges[state.meterRange]+' V 档';
-    controls.push({key:'meterRange',label,kind:'dial',mesh,execute:dir=>{
+    controls.push({key:'meterRange',label,kind:'dial',mesh,visuals:controlVisuals([knob]),execute:dir=>{
       state.meterRange=THREE.MathUtils.clamp(state.meterRange+dir,0,8);notify(label());
     }});
     const face=update.face;

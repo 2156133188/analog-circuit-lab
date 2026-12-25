@@ -68,10 +68,14 @@ export async function loadInstruments(loader){
         kind:o.userData.socketKind==='banana'?'banana':'bnc'
       };
       if(o.userData.instrumentControl){
+        const visuals=[];
+        o.traverse(part=>{
+          if(part.isMesh&&!/底部垫圈|密封圈/.test(part.name))visuals.push(part);
+        });
         if(o.userData.widthCm&&o.userData.heightCm){
           controls.set(o.userData.gameKey,{
             position:o.getWorldPosition(new THREE.Vector3()),
-            width:o.userData.widthCm,height:o.userData.heightCm,object:o
+            width:o.userData.widthCm,height:o.userData.heightCm,visuals
           });
           return;
         }
@@ -86,7 +90,7 @@ export async function loadInstruments(loader){
         // Put the pick plane just above the face so a lying meter stays easy to press.
         position.y=station==='dmm'?geometryBounds.max.y+.02:geometryBounds.min.y-.035;
         group.localToWorld(position);
-        controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1});
+        controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1,visuals});
       }
     });
     if(station==='dmm'){

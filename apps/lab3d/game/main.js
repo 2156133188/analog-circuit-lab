@@ -181,7 +181,7 @@ function baseFov(){return THREE.MathUtils.clamp(38 + Math.max(0,1.35-innerWidth/
 const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,2400);camera.up.set(0,0,1);
 const homePos=new THREE.Vector3(1,-98,57.5),homeTarget=new THREE.Vector3(-2.5,-2,6);camera.position.copy(homePos);camera.lookAt(homeTarget);
 const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
-let focused=null,focusAnchor=null,goalFov=camera.fov,travel=null;
+let focused=null,goalFov=camera.fov,travel=null;
 const demoCursor=createDemoCursor({camera,canvas,getRect:()=>canvasRect,onActivity:requestFrame});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function placeCamera(){
@@ -192,7 +192,6 @@ function placeCamera(){
 const manualGoalTarget=new THREE.Vector3();
 let dampActive=false;
 function beginCloseView(){
-  focusAnchor={pos:goalPos.clone(),target:goalTarget.clone(),fov:goalFov,station:focused};
   dampActive=false;manualGoalTarget.copy(target);
   const current={pos:camera.position.clone(),target:target.clone(),fov:camera.fov};
   travel=createViewTravel(current,{pos:goalPos.clone(),target:goalTarget.clone(),fov:goalFov},hardware?.supports?.[0]);
@@ -219,7 +218,6 @@ function beginTravel(){
 function stopTravel(){
   if(!travel)return;
   travel=null;
-  setFocused(null);
   goalPos.copy(camera.position);
   goalTarget.copy(target);
   goalFov=camera.fov;
@@ -297,14 +295,9 @@ window.addEventListener('lab:reader-toggle',event=>{
 const focusPill=document.getElementById('focus-pill');
 const focusLabel=focusPill.querySelector('[role="status"]');
 function setFocused(station){
-  if(station!==focused||!station)focusAnchor=null;
   focused=station;
   focusLabel.textContent=station?'正在聚焦 · '+names[station]:'';
   focusPill.hidden=!playing||!station;
-}
-function detachFocus(){
-  setFocused(null);
-  updateBackgroundVisibility(true);
 }
 focusPill.querySelector('button').addEventListener('click',event=>{
   event.stopPropagation();
@@ -648,7 +641,14 @@ canvas.addEventListener('pointerup',event=>{
  const pressed=down, wasMoving=moving;
  down=null;moving=false;redraw();setRay(event);
  if(pressed.button!==event.button)return;
- if(pressed.device && wasMoving){if(pressed.device.kind==='dial'){devices.release(pressed.device);showControlTip(pressed.device);}else devices.cancel();return;}
+ if(pressed.device && wasMoving){
+   const hit=hitScene();
+   devices.hover(hit.type==='device'?hit.target:null);
+   if(pressed.device.kind==='dial')devices.release(pressed.device);
+   else devices.cancel();
+   pendingHover=event;
+   return;
+ }
  if(wasMoving){pendingHover=event;requestFrame();return;}
  if(pressed.panelLock)return;
  if(hardware?.patchHeld||pressed.hit?.type==='patch'){
@@ -669,6 +669,7 @@ canvas.addEventListener('pointerup',event=>{
  }
  const hit=hitScene();
  if(pressed.device){
+   devices.hover(hit.type==='device'?hit.target:null);
    if(hit.type==='device'&&hit.target.key===pressed.device.key){
      if(devices.release(pressed.device))tutorialEvent('control');
      showControlTip(pressed.device);
@@ -710,14 +711,6 @@ canvas.addEventListener('wheel',event=>{
   const next=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(halfAngle)*2,10,65);
   if(Math.abs(next-goalFov)<.001)return;
   goalFov=next;
-  const focusFov=focusAnchor?.fov??baseFov();
-  if(focused&&!travel&&wheel>0&&(
-    next>Math.min(60,Math.max(baseFov(),focusFov)+12) ||
-    wheel>=120
-  )){
-    detachFocus();
-    goalFov=Math.max(next,51);
-  }
   redraw();
   tutorialEvent('camera');
 },{passive:false});
@@ -726,7 +719,7 @@ window.addEventListener('keydown',event=>{
       document.querySelector('dialog[open]')||event.target.closest?.('input,textarea,select,[contenteditable]'))return;
   const key=event.key.toLowerCase();
   if(guide?.demoLocked){
-    if(key==='escape'){event.preventDefault();guide.stopDemo();goHome();}
+    if(key==='escape'||key==='home'){event.preventDefault();guide.stopDemo();goHome();}
     return;
   }
   redraw();
@@ -1072,6 +1065,7 @@ export async function enter(nextCourse){
         if(moving&&down?.device?.key===key)tutorialEvent('control');
         feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();
       }});
+    nextDisposers.push(nextDevices.disposeHighlights);
     const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,lowPower:()=>resolvedQuality==='low',extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets,...instruments.dmm.sockets},
 
       onInteraction:()=>guide?.refresh?.(),
@@ -1262,11 +1256,6 @@ function moveWithKeys(dt){
   }else{
     goalTarget.copy(target);
     manualGoalTarget.copy(target);
-  }
-  if(focused&&focusAnchor&&!travel&&!guide?.demoLocked&&instrumentStations.has(focusAnchor.station)){
-    // Compare the translated target, which stays fixed when orbiting the instrument.
-    const dx=goalTarget.x-focusAnchor.target.x,dy=goalTarget.y-focusAnchor.target.y;
-    if(dx*dx+dy*dy>22*22)detachFocus();
   }
   const moved=dxMove!==0||dyMove!==0;
   if(moved&&(keys.has('w')||keys.has('a')||keys.has('s')||keys.has('d')))tutorialEvent('move');
