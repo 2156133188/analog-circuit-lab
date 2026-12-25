@@ -11,16 +11,18 @@ import { loadAnalogCase } from './analog-case.js';
 import { loadBoard, loadAcMeter } from './board-assets.js';
 import {createOriginalReport,createOriginalHandout,createHandoutOnStand,loadCourseDocuments} from './original-documents.js';
 import { loadRoom,loadDressing,loadLessonDressing } from './classroom.js';
+import { applyMaterialQuality,registerBakedAsset,isSharedBakedMaterial } from './material-quality.js';
 import { worldPoint,stationAngle,modelPlacement } from './layout.js';
 import { instrumentFace,loadInstruments } from './instruments.js';
 import {createCourseGuide} from './guide-course.js';
 import {createGuide} from './guide.js';
 import {createViewTravel} from './bench-camera.js';
 import {createDemoCursor} from './demo-cursor.js';
+import { icon } from './ui/icons.js';
 
 const host=document.getElementById('view'), hint=document.getElementById('hint'), error=document.getElementById('error');
 const feedback=createFeedback();
-const tip=document.createElement('div');tip.id='pointer-tip';document.body.appendChild(tip);
+const tip=document.createElement('div');tip.id='pointer-tip';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
 const canvas=document.createElement('canvas');
 let gl=null, contextFallback=false;
 try{gl=canvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});}catch{}
@@ -58,10 +60,9 @@ const SOFTWARE_GPU=/swiftshader|llvmpipe|softpipe|software rasterizer|basic rend
 const DISCRETE_GPU=/(?:nvidia|geforce|quadro|tesla|\brtx\b|\bgtx\b)|radeon\s*(?:rx|pro|vii)\b|firepro|intel\s*(?:\(r\)\s*)?arc\b|apple\s*m\d+\s*(?:pro|max|ultra)\b/;
 const INTEGRATED_GPU=/intel|uhd|iris|\bhd\s*graphics\b|radeon\s*(?:\(tm\)\s*)?(?:vega\s*\d*\s*)?graphics|apple\s*(?:m\d|gpu)|mali|adreno|powervr|vivante/;
 function detectAutoQuality(){
-  const dpr=devicePixelRatio||1;
   const cores=navigator.hardwareConcurrency||0;
   const name=(adapter||'').toLowerCase();
-  const lowSpec=dpr>1.25||(cores>0&&cores<=4);
+  const lowSpec=cores>0&&cores<=4;
   if(SOFTWARE_GPU.test(name)){qualityReason='software';return 'low';}
   if(!contextFallback&&DISCRETE_GPU.test(name)){qualityReason='discrete';return 'high';}
   if(contextFallback){qualityReason='fallback';return lowSpec?'low':'medium';}
@@ -70,25 +71,67 @@ function detectAutoQuality(){
   qualityReason='default';return 'high';
 }
 resolvedQuality=qualityTier==='auto'?detectAutoQuality():qualityTier;
-function qualityCap(){return resolvedQuality==='high'?2:resolvedQuality==='medium'?1.25:1;}
+function qualityCap(){return resolvedQuality==='high'?2:resolvedQuality==='medium'?1.5:1;}
 function qualityPixelRatio(){return Math.min(devicePixelRatio||1,qualityCap());}
+const maxAnisotropy=renderer.capabilities.getMaxAnisotropy()||1;
+function applyTextureQuality(root){
+  const anisotropy=Math.min(maxAnisotropy,resolvedQuality==='high'?16:resolvedQuality==='medium'?8:4);
+  root.traverse(node=>{
+    if(!node.isMesh)return;
+    for(const material of (Array.isArray(node.material)?node.material:[node.material])){
+      for(const texture of [material?.map,material?.normalMap,material?.roughnessMap,material?.aoMap]){
+        if(!texture)continue;
+        if(texture.isCanvasTexture){
+          texture.generateMipmaps=true;
+          texture.minFilter=THREE.LinearMipmapLinearFilter;
+        }
+        if(texture.anisotropy===anisotropy)continue;
+        texture.anisotropy=anisotropy;
+        texture.needsUpdate=true;
+      }
+    }
+  });
+}
 renderer.setSize(innerWidth,innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=.95;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping; renderer.toneMappingExposure=.94;
+// r187's PCFShadowMap uses soft, filtered Vogel disk samples.
 renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=THREE.PCFShadowMap; host.appendChild(renderer.domElement);
 window.addEventListener('resize',measureCanvas);
 measureCanvas();
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0x343c3a);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xeaf0f6);
 const pmrem=new THREE.PMREMGenerator(renderer);
 const studio=new RoomEnvironment();
-const envMap=pmrem.fromScene(studio,.05).texture;
-scene.environment=envMap;scene.environmentIntensity=.45;
+const envMap=pmrem.fromScene(studio,.04).texture;
+scene.environment=envMap;scene.environmentIntensity=.28;
+if(scene.environmentRotation)scene.environmentRotation.x=Math.PI/2;
 studio.dispose();
 pmrem.dispose();
-const hemi=new THREE.HemisphereLight(0xf4f5ee,0x595951,.6);hemi.position.set(0,0,1);scene.add(hemi);
-const key=new THREE.DirectionalLight(0xfff6df,1.8);key.position.set(-35,-42,95);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-100,right:100,top:100,bottom:-100,near:1,far:250});key.shadow.bias=-.00015;key.shadow.normalBias=.035;scene.add(key);
+const hemi=new THREE.HemisphereLight(0xf5f8fc,0x4a565e,.20);hemi.position.set(0,0,1);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xfffdf8,1.92);
+key.target.position.set(0,-15,0);
+key.position.copy(key.target.position).add(new THREE.Vector3(-37,-54,140));
+key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.bias=-.00010;
+key.shadow.normalBias=.06;
+key.shadow.radius=1.6;
+scene.add(key,key.target);
+// Fit the main bench and its instruments in light space (world units are cm).
+scene.updateMatrixWorld(true);
+key.shadow.updateMatrices(key);
+const shadowBounds=new THREE.Box3();
+for(const x of [-97,97])for(const y of [-79,48])for(const z of [-1,32]){
+  shadowBounds.expandByPoint(new THREE.Vector3(x,y,z).applyMatrix4(key.shadow.camera.matrixWorldInverse));
+}
+Object.assign(key.shadow.camera,{
+  left:shadowBounds.min.x,right:shadowBounds.max.x,
+  bottom:shadowBounds.min.y,top:shadowBounds.max.y,
+  near:Math.max(.5,-shadowBounds.max.z),far:-shadowBounds.min.z
+});
+key.shadow.camera.updateProjectionMatrix();
 const lampLight=new THREE.SpotLight(0xffd39b,0,105,Math.PI/5,.6,1.3);lampLight.position.set(-82,8,46);lampLight.target.position.set(-50,-7,0);scene.add(lampLight,lampLight.target);let lampOn=false;
 function toggleLamp(){lampOn=!lampOn;redraw();lampLight.intensity=lampOn?1200:0;model?.traverse(o=>{if(o.isMesh&&stationOf(o)==='lamp'){for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m.emissive&&/opal|lens|diffuser/i.test(m.name)){m.emissive.set(lampOn?0xffbb66:0x000000);m.emissiveIntensity=lampOn?1.5:0}}});feedback.play('button');show(lampOn?'台灯已开启':'台灯已关闭',1800)}
-const fill=new THREE.DirectionalLight(0xd8e8ff,.4);fill.position.set(55,25,55);scene.add(fill);
+const fill=new THREE.DirectionalLight(0xe4eefc,.22);fill.position.set(55,25,55);scene.add(fill);
 function disposeShadowMap(){
   const map=key.shadow.map;
   if(!map)return;
@@ -117,10 +160,9 @@ function applyQualityConfig(){
       for(const material of (Array.isArray(node.material)?node.material:[node.material]))if(material)material.needsUpdate=true;
     });
   }
-  scene.environmentIntensity=resolvedQuality==='low'?0.08:resolvedQuality==='medium'?0.4:0.45;
-  hemi.intensity=resolvedQuality==='low'?0.88:0.6;
-  fill.intensity=resolvedQuality==='low'?0.55:0.4;
-  key.intensity=resolvedQuality==='low'?2.0:1.8;
+  // Keep the same light balance on surfaces that retain PBR across tiers.
+  applyMaterialQuality(resolvedQuality,()=>{applyTextureQuality(scene);redraw();},maxAnisotropy);
+  applyTextureQuality(scene);
 }
 let syncQualityUI=null;
 function setQuality(tier){
@@ -139,7 +181,7 @@ function baseFov(){return THREE.MathUtils.clamp(38 + Math.max(0,1.35-innerWidth/
 const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,2400);camera.up.set(0,0,1);
 const homePos=new THREE.Vector3(1,-98,57.5),homeTarget=new THREE.Vector3(-2.5,-2,6);camera.position.copy(homePos);camera.lookAt(homeTarget);
 const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
-let focused=null,goalFov=camera.fov,travel=null;
+let focused=null,focusAnchor=null,goalFov=camera.fov,travel=null;
 const demoCursor=createDemoCursor({camera,canvas,getRect:()=>canvasRect,onActivity:requestFrame});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function placeCamera(){
@@ -150,6 +192,7 @@ function placeCamera(){
 const manualGoalTarget=new THREE.Vector3();
 let dampActive=false;
 function beginCloseView(){
+  focusAnchor={pos:goalPos.clone(),target:goalTarget.clone(),fov:goalFov,station:focused};
   dampActive=false;manualGoalTarget.copy(target);
   const current={pos:camera.position.clone(),target:target.clone(),fov:camera.fov};
   travel=createViewTravel(current,{pos:goalPos.clone(),target:goalTarget.clone(),fov:goalFov},hardware?.supports?.[0]);
@@ -176,7 +219,7 @@ function beginTravel(){
 function stopTravel(){
   if(!travel)return;
   travel=null;
-  focused=null;
+  setFocused(null);
   goalPos.copy(camera.position);
   goalTarget.copy(target);
   goalFov=camera.fov;
@@ -241,9 +284,30 @@ try{
 function saveViewSettings(){try{localStorage.setItem(viewSettingsKey,JSON.stringify(viewSettings));}catch{}}
 let course, state, lessonRoot, lessonDisposers=[], guide, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
-const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
+const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',research:'实验研究手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
+const instrumentStations=new Set(['scope','gen','psu','negPsu','dmm','millivolt']);
+const focusPill=document.getElementById('focus-pill');
+const focusLabel=focusPill.querySelector('[role="status"]');
+function setFocused(station){
+  if(station!==focused||!station)focusAnchor=null;
+  focused=station;
+  focusLabel.textContent=station?'正在聚焦 · '+names[station]:'';
+  focusPill.hidden=!playing||!station;
+}
+function detachFocus(){
+  setFocused(null);
+  updateBackgroundVisibility(true);
+}
+focusPill.querySelector('button').addEventListener('click',event=>{
+  event.stopPropagation();
+  if(guide?.demoLocked)guide.stopDemo();
+  goHome();
+});
 const pointNames={vcc:'VCC',gnd:'GND',in:'IN',b:'B',c:'C',e:'E',out:'OUT'};
-function show(text,ms=3000){hint.textContent=text;hint.classList.remove('hidden');clearTimeout(show.timer);if(ms)show.timer=setTimeout(()=>hint.classList.add('hidden'),ms)}
+function show(text,ms=3000){
+  if(down?.device?.kind==='dial'&&tip.style.display==='block')return;
+  hint.textContent=text;hint.classList.remove('hidden');clearTimeout(show.timer);if(ms)show.timer=setTimeout(()=>hint.classList.add('hidden'),ms);
+}
 let tipText='',tipW=0,tipH=0;
 function showTip(text){
   text=text||'';
@@ -257,6 +321,11 @@ function showTip(text){
     tip.style.left=Math.min(mouseX+16,innerWidth-tipW-8)+'px';
     tip.style.top=Math.min(mouseY+19,innerHeight-tipH-8)+'px';
   }
+}
+function showControlTip(device){
+  if(!device)return;
+  const label=typeof device.label==='function'?device.label():device.label;
+  showTip(device.kind==='dial'?label:`${label} · 点击操作`);
 }
 let circuitKey;
 const stationMeshes=new Map();
@@ -289,28 +358,9 @@ function stationOf(obj){
 }
 function registerVisual(root,castsShadow){
   root.updateWorldMatrix(true,true);
-  const maxAniso=Math.min(16,renderer.capabilities.getMaxAnisotropy?.()||1);
+  applyTextureQuality(root);
   root.traverse(node=>{
     if(!node.isMesh)return;
-    const mats=Array.isArray(node.material)?node.material:[node.material];
-    for(const mat of mats){
-      if(!mat?.map)continue;
-      if(mat.map.anisotropy<maxAniso){mat.map.anisotropy=maxAniso;mat.map.needsUpdate=true;}
-      if(!mat.userData._crispLod){
-        mat.userData._crispLod=true;
-        const prevCompile=mat.onBeforeCompile;
-        const prevKey=mat.customProgramCacheKey?.bind(mat);
-        mat.customProgramCacheKey=()=>`${prevKey?prevKey():''}|crisp-lod-075`;
-        mat.onBeforeCompile=(shader,r)=>{
-          prevCompile?.call(mat,shader,r);
-          shader.fragmentShader=shader.fragmentShader.replace(
-            'vec4 sampledDiffuseColor = texture2D( map, vMapUv );',
-            'vec4 sampledDiffuseColor = texture2D( map, vMapUv, -0.75 );'
-          );
-        };
-        mat.needsUpdate=true;
-      }
-    }
     node.receiveShadow=!node.userData.pickOnly;
     node.castShadow=castsShadow&&!node.userData.pickOnly&&!node.userData.noShadow;
     if(node.userData.instrumentVisual||node.userData.skipStationRaycast)return;
@@ -341,7 +391,6 @@ function focusStation(station){
   const face=station==='board'?null:station==='millivolt'?hardware?.meterFace:faces[station];
   if(!face && !stationMeshes.has(station))return;
   
-  focused=station;
   goalFov=baseFov();
   const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
   const horizontal=vertical*camera.aspect;
@@ -381,6 +430,7 @@ function focusStation(station){
       : new THREE.Vector3(0,-distance*.42,distance));
   }
   shiftForGuidePanel(goalFov);
+  setFocused(station);
   beginCloseView();
   show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
 }
@@ -392,31 +442,42 @@ function focusWiring(points){
   for(const p of points??[])if(p)box.expandByPoint(p);
   const center=box.getCenter(new THREE.Vector3());
   const size=box.getSize(new THREE.Vector3());
-  focused='board';goalFov=baseFov();
+  goalFov=baseFov();
   goalTarget.copy(center);
   const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2)),horizontal=vertical*camera.aspect;
   const distance=Math.max(size.x/(2*horizontal),size.y/(2*vertical))*1.38;
   goalPos.copy(center).add(new THREE.Vector3(0,-distance*.42,distance));
   shiftForGuidePanel(goalFov);
+  setFocused('board');
   beginCloseView();
   show('演示接线 · Esc 可停止演示',2600);
 }
 function focusReport(){
  if(!report)return;
  
- focused='record';goalFov=baseFov();
+ goalFov=baseFov();
  goalTarget.copy(report.surface.position);
  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
  const distance=Math.max(report.height/(2*vertical),report.width/(2*vertical*camera.aspect))*1.12;
  goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.16,distance));
  shiftForGuidePanel(goalFov);
+ setFocused('record');
  beginCloseView();
  show('点击打开记录表 · J 直接打开 · Esc 总览',4500);
 }
-function focusBook(){focused='research';goalFov=baseFov();goalTarget.copy(research.targets[0].position);const dist=Math.max(16/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))),12.6/(2*Math.tan(THREE.MathUtils.degToRad(goalFov/2))*camera.aspect))*1.18;goalPos.copy(goalTarget).add(new THREE.Vector3(0,-dist*.12,dist));beginCloseView();show('点击纸面记录或翻页 · Esc 总览',3000)}
+function focusBook(){
+  goalFov=baseFov();
+  goalTarget.copy(research.targets[0].position);
+  const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2));
+  const distance=Math.max(16/(2*vertical),12.6/(2*vertical*camera.aspect))*1.18;
+  goalPos.copy(goalTarget).add(new THREE.Vector3(0,-distance*.12,distance));
+  setFocused('research');
+  beginCloseView();
+  show('点击纸面记录或翻页 · Esc 总览',3000);
+}
 function goHome(instant=false){
   hardware?.cancelPatch?.();
-  focused=null;
+  setFocused(null);
   dampActive=false;manualGoalTarget.copy(homeTarget);
   goalPos.copy(homePos);goalTarget.copy(homeTarget);goalFov=baseFov();
   updateBackgroundVisibility(true);
@@ -558,7 +619,11 @@ canvas.addEventListener('pointermove',event=>{
   if(down){
     if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
     if(moving){
-      if(down.device){if(down.device.kind==='dial'){devices.drag(down.device,dx,dy);redraw();}return;}
+      if(down.device){if(down.device.kind==='dial'){
+        setRay(event);
+        clearTimeout(show.timer);hint.classList.add('hidden');
+        devices.drag(down.device,dx,dy);showControlTip(down.device);redraw();
+      }return;}
       if(down.panelLock)return;
       if(down.hit?.type!=='lead'){rotate(dx,dy);showTip('');return;}
     }
@@ -571,7 +636,7 @@ canvas.addEventListener('pointerup',event=>{
  const pressed=down, wasMoving=moving;
  down=null;moving=false;redraw();setRay(event);
  if(pressed.button!==event.button)return;
- if(pressed.device && wasMoving){if(pressed.device.kind==='dial')devices.release(pressed.device);else devices.cancel();return;}
+ if(pressed.device && wasMoving){if(pressed.device.kind==='dial'){devices.release(pressed.device);showControlTip(pressed.device);}else devices.cancel();return;}
  if(wasMoving){pendingHover=event;requestFrame();return;}
  if(pressed.panelLock)return;
  if(hardware?.patchHeld||pressed.hit?.type==='patch'){
@@ -592,7 +657,7 @@ canvas.addEventListener('pointerup',event=>{
  }
  const hit=hitScene();
  if(pressed.device){
-   if(hit.type==='device'&&hit.target.key===pressed.device.key)devices.release(pressed.device);
+   if(hit.type==='device'&&hit.target.key===pressed.device.key){devices.release(pressed.device);showControlTip(pressed.device);}
    else devices.cancel();
  } else if(pressed.hit?.type==='report'&&hit.type==='report'){
    report.open();
@@ -601,7 +666,9 @@ canvas.addEventListener('pointerup',event=>{
    leads.press(raycaster);
    show('移动导线到测点，点击连接',2200);
  }else if(pressed.hit?.type==='scene'&&hit.type==='scene'&&pressed.hit.station===hit.station){
-   if(hit.station==='lamp')toggleLamp();else focusStation(hit.station);
+   if(hit.station==='lamp')toggleLamp();
+   else if(focused&&(!hit.station||!names[hit.station]))goHome();
+   else focusStation(hit.station);
  }
  pendingHover=event;
 });
@@ -617,7 +684,7 @@ canvas.addEventListener('webglcontextlost',event=>{
 canvas.addEventListener('webglcontextrestored',()=>{error.textContent='';renderer.shadowMap.needsUpdate=true;redraw();});
 canvas.addEventListener('wheel',event=>{
   event.preventDefault();
-  if(!playing||document.querySelector('dialog[open]'))return;
+  if(!playing||guide?.demoLocked||document.querySelector('dialog[open]'))return;
   stopTravel();
   if(dampActive){dampActive=false;target.copy(manualGoalTarget);goalTarget.copy(target);placeCamera();}
   setRay(event);
@@ -628,6 +695,14 @@ canvas.addEventListener('wheel',event=>{
   const next=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(halfAngle)*2,10,65);
   if(Math.abs(next-goalFov)<.001)return;
   goalFov=next;
+  const focusFov=focusAnchor?.fov??baseFov();
+  if(focused&&!travel&&wheel>0&&(
+    next>Math.min(60,Math.max(baseFov(),focusFov)+12) ||
+    wheel>=120
+  )){
+    detachFocus();
+    goalFov=Math.max(next,51);
+  }
   redraw();
 },{passive:false});
 window.addEventListener('keydown',event=>{
@@ -650,6 +725,7 @@ window.addEventListener('keydown',event=>{
   const isArrow=['arrowup','arrowright','arrowdown','arrowleft'].includes(key);
   if(isArrow&&hoverControl){
     event.preventDefault();devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1);
+    showControlTip(hoverControl);
     return;
   }
   if(isArrow)event.preventDefault();
@@ -678,30 +754,45 @@ document.addEventListener('visibilitychange',()=>{
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 let workbenchPromise, roomPromise, caseModel, positive, negative;
 const courseNavigation=document.getElementById('course-nav');
+courseNavigation.querySelector('#nav-handout').addEventListener('click',()=>{
+  if(!guide?.demoLocked&&!document.querySelector('dialog[open]'))openTask?.();
+});
+courseNavigation.querySelector('#nav-report').addEventListener('click',()=>{
+  if(!guide?.demoLocked&&!document.querySelector('dialog[open]'))report?.open();
+});
 function initViewSettings(){
   const button=document.getElementById('lab-settings');
   if(!button||document.getElementById('lab-settings-dialog'))return;
   const dialog=document.createElement('dialog');
-  dialog.id='lab-settings-dialog';dialog.className='lab-settings';
+  dialog.id='lab-settings-dialog';dialog.className='lab-settings lab-dialog';
   dialog.setAttribute('aria-label','视角与画质设置');
   dialog.innerHTML=`<section class="lab-settings-card">
-    <header class="lab-settings-head"><div><small>视角控制</small><h2>视角与画质</h2></div><button type="button" class="lab-settings-close" aria-label="关闭设置">×</button></header>
-    <p class="lab-settings-lead">调整环视灵敏度、画质档位与跟手阻尼；修改后立即生效，并会记住你的设置。</p>
-    <label class="lab-settings-row"><span><strong>画质档位</strong><small>自动会按显卡与屏幕选择；高=原版观感，中/低=特写隐藏背景并降低负载</small></span><output data-quality-out>自动 · 高画质</output></label>
-    <div class="lab-settings-seg" role="group" aria-label="画质档位" data-quality-group>
-      <button type="button" data-quality-tier="auto">自动</button>
-      <button type="button" data-quality-tier="high">高</button>
-      <button type="button" data-quality-tier="medium">中</button>
-      <button type="button" data-quality-tier="low">低</button>
+    <header class="lab-settings-head"><h2>${icon('settings',{size:20})} 视角与画质</h2><button type="button" class="lab-btn lab-btn--ghost lab-btn--sm lab-btn--icon lab-settings-close" aria-label="关闭设置">${icon('x')}</button></header>
+    <div class="lab-dialog__group">
+      <div class="lab-dialog__row">
+        <div class="lab-settings-row"><span><strong>画质档位</strong><small>自动匹配硬件。中、低档在特写时隐藏背景。</small></span><output data-quality-out>自动 · 高画质</output></div>
+        <div class="lab-settings-seg lab-segmented" role="group" aria-label="画质档位" data-quality-group>
+          <button type="button" class="lab-segmented__item" data-quality-tier="auto">自动</button>
+          <button type="button" class="lab-segmented__item" data-quality-tier="high">高</button>
+          <button type="button" class="lab-segmented__item" data-quality-tier="medium">中</button>
+          <button type="button" class="lab-segmented__item" data-quality-tier="low">低</button>
+        </div>
+      </div>
+      <label class="lab-settings-row lab-dialog__row"><span><strong>视角微阻尼</strong><small>为拖动环视加入缓冲</small></span><input class="lab-settings-toggle lab-switch" type="checkbox" data-damping aria-label="视角微阻尼"></label>
     </div>
-    <label class="lab-settings-row"><span><strong>视角微阻尼</strong><small>拖动环视时带一点柔和跟手缓冲，关闭后立即跟手</small></span><input class="lab-settings-toggle" type="checkbox" data-damping aria-label="视角微阻尼"></label>
-    <label class="lab-settings-row"><span><strong>拖动环视灵敏度</strong><small>按住左键拖动观察四周时的转动速度</small></span><output data-orbit-out>1.00×</output></label>
-    <input class="lab-settings-range" type="range" data-orbit min="40" max="250" step="5" value="${Math.round(viewSettings.orbit*100)}" aria-label="拖动环视灵敏度">
-    <div class="lab-settings-scale"><span>慢 0.40×</span><span>标准 1.00×</span><span>快 2.50×</span></div>
-    <label class="lab-settings-row"><span><strong>滚轮缩放灵敏度</strong><small>滚动滚轮拉近、推远或调节视野的快慢</small></span><output data-zoom-out>1.00×</output></label>
-    <input class="lab-settings-range" type="range" data-zoom min="50" max="200" step="5" value="${Math.round(viewSettings.zoom*100)}" aria-label="滚轮缩放灵敏度">
-    <div class="lab-settings-scale"><span>慢 0.50×</span><span>标准 1.00×</span><span>快 2.00×</span></div>
-    <footer class="lab-settings-foot"><button type="button" class="lab-settings-reset">恢复默认</button><button type="button" class="lab-settings-done">完成</button></footer>
+    <div class="lab-dialog__group">
+      <div class="lab-dialog__row">
+        <label class="lab-settings-row" for="lab-orbit-range"><strong>拖动环视灵敏度</strong><output data-orbit-out>1.00×</output></label>
+        <input id="lab-orbit-range" class="lab-settings-range lab-range" type="range" data-orbit min="40" max="250" step="5" value="${Math.round(viewSettings.orbit*100)}">
+        <div class="lab-settings-scale"><span>慢 0.40×</span><span>标准 1.00×</span><span>快 2.50×</span></div>
+      </div>
+      <div class="lab-dialog__row">
+        <label class="lab-settings-row" for="lab-zoom-range"><strong>滚轮缩放灵敏度</strong><output data-zoom-out>1.00×</output></label>
+        <input id="lab-zoom-range" class="lab-settings-range lab-range" type="range" data-zoom min="50" max="200" step="5" value="${Math.round(viewSettings.zoom*100)}">
+        <div class="lab-settings-scale"><span>慢 0.50×</span><span>标准 1.00×</span><span>快 2.00×</span></div>
+      </div>
+    </div>
+    <footer class="lab-settings-foot lab-dialog__footer"><button type="button" class="lab-settings-reset lab-btn lab-btn--ghost lab-btn--md">${icon('rotate-ccw')} 恢复默认</button><button type="button" class="lab-settings-done lab-btn lab-btn--primary lab-btn--md">完成</button></footer>
   </section>`;
   document.body.append(dialog);
   const orbit=dialog.querySelector('[data-orbit]'),zoom=dialog.querySelector('[data-zoom]');
@@ -710,20 +801,30 @@ function initViewSettings(){
   const qualityButtons=[...dialog.querySelectorAll('[data-quality-tier]')];
   const qualityLabels={high:'高画质',medium:'中画质',low:'低画质'};
   const syncQuality=()=>{
-    for(const option of qualityButtons)option.classList.toggle('is-active',option.dataset.qualityTier===qualityTier);
+    for(const option of qualityButtons){
+      const selected=option.dataset.qualityTier===qualityTier;
+      option.classList.toggle('is-active',selected);
+      option.setAttribute('aria-pressed',String(selected));
+    }
     qualityOut.textContent=(qualityTier==='auto'?'自动 · ':'')+(qualityLabels[resolvedQuality]??resolvedQuality);
   };
   syncQualityUI=syncQuality;
+  const syncRange=range=>{
+    const fraction=(range.valueAsNumber-Number(range.min))/(Number(range.max)-Number(range.min));
+    range.style.setProperty('--range-fill',fraction*100+'%');
+  };
   const sync=()=>{
     orbitOut.textContent=viewSettings.orbit.toFixed(2)+'×';
     zoomOut.textContent=viewSettings.zoom.toFixed(2)+'×';
     orbit.value=String(Math.round(viewSettings.orbit*100));
     zoom.value=String(Math.round(viewSettings.zoom*100));
+    syncRange(orbit);
+    syncRange(zoom);
     damping.checked=viewSettings.damping;
     syncQuality();
   };
-  orbit.addEventListener('input',()=>{viewSettings.orbit=THREE.MathUtils.clamp(Number(orbit.value)/100,.4,2.5);orbitOut.textContent=viewSettings.orbit.toFixed(2)+'×';saveViewSettings();});
-  zoom.addEventListener('input',()=>{viewSettings.zoom=THREE.MathUtils.clamp(Number(zoom.value)/100,.5,2);zoomOut.textContent=viewSettings.zoom.toFixed(2)+'×';saveViewSettings();});
+  orbit.addEventListener('input',()=>{syncRange(orbit);viewSettings.orbit=THREE.MathUtils.clamp(Number(orbit.value)/100,.4,2.5);orbitOut.textContent=viewSettings.orbit.toFixed(2)+'×';saveViewSettings();});
+  zoom.addEventListener('input',()=>{syncRange(zoom);viewSettings.zoom=THREE.MathUtils.clamp(Number(zoom.value)/100,.5,2);zoomOut.textContent=viewSettings.zoom.toFixed(2)+'×';saveViewSettings();});
   for(const option of qualityButtons)option.addEventListener('click',()=>{setQuality(option.dataset.qualityTier);sync();});
   damping.addEventListener('change',()=>{
     viewSettings.damping=damping.checked;saveViewSettings();
@@ -749,7 +850,7 @@ function releaseLesson(root,disposers,asset){
   });
   for(const geometry of geometries)if(!asset?.sharedGeometries.has(geometry))geometry.dispose();
   for(const material of materials){
-    if(asset?.sharedMaterials.has(material))continue;
+    if(asset?.sharedMaterials.has(material)||isSharedBakedMaterial(material))continue;
     for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
     material.dispose();
   }
@@ -781,7 +882,8 @@ async function prepareWorkbench(){
   model=bench;
   for(const part of [...bench.children]){
     const name=stationOf(part);
-    if(instruments[name]){part.removeFromParent();continue;}
+    // Strip legacy procedural room parts from bench.glb immediately so old walls/props never flash on first entry.
+    if(roomParts.has(name)||instruments[name]){part.removeFromParent();continue;}
     if(name==='board'){
       if(part.name==='board_body'){
         caseModel=new THREE.Group();
@@ -824,25 +926,63 @@ async function prepareWorkbench(){
   scene.add(bench);
 }
 
+let fallbackDesk=null, roomCorePromise=null, dressingPromise=null;
+function ensureFallbackDesk(){
+  if(roomReady||fallbackDesk)return;
+  const geo=new THREE.PlaneGeometry(240,140);
+  const mat=new THREE.MeshStandardMaterial({color:0xdce5ec,roughness:0.72,metalness:0});
+  fallbackDesk=new THREE.Mesh(geo,mat);
+  fallbackDesk.position.set(0,0,-0.05);
+  fallbackDesk.receiveShadow=true;
+  fallbackDesk.name='temporary bright desk';
+  scene.add(fallbackDesk);
+}
+function clearFallbackDesk(){
+  if(!fallbackDesk)return;
+  fallbackDesk.removeFromParent();
+  fallbackDesk.geometry.dispose();
+  fallbackDesk.material.dispose();
+  fallbackDesk=null;
+}
+function ensureRoomCore(){
+  if(roomCorePromise)return roomCorePromise;
+  roomCorePromise=loadRoom(loader).then(room=>{
+    clearFallbackDesk();
+    scene.add(room);
+    registerVisual(room,false);
+    registerBackground(room);
+    registerBakedAsset(room,'ENV_Classroom');
+    applyMaterialQuality(resolvedQuality,()=>redraw(),Math.min(4,renderer.capabilities.getMaxAnisotropy?.()||4));
+    roomReady=true;
+    renderer.shadowMap.needsUpdate=true;
+    redraw();
+    return room;
+  }).catch(error=>{
+    console.warn('主教室加载失败，使用明亮桌面兜底',error);
+    ensureFallbackDesk();
+    roomCorePromise=null;
+    return null;
+  });
+  return roomCorePromise;
+}
 async function prepareRoom(){
-  const stale=[...model.children].filter(part=>roomParts.has(stationOf(part)));
   const attachDressing=prop=>{
     model.add(prop);registerVisual(prop,prop.userData.station==='lamp');registerBackground(prop);
     if(prop.userData.station==='lamp')renderer.shadowMap.needsUpdate=true;
     redraw();
   };
   try{
-    const dressingTask=loadDressing(loader,attachDressing).then(()=>{dressingDone=true;redraw();});
-    const roomTask=loadRoom(loader).then(room=>{
-      for(const part of stale)part.removeFromParent();
-      scene.add(room);registerVisual(room,false);registerBackground(room);roomReady=true;redraw();
-    });
-    await Promise.all([roomTask,dressingTask]);
+    await ensureRoomCore();
+    if(!dressingPromise){
+      dressingPromise=loadDressing(loader,attachDressing).then(()=>{dressingDone=true;redraw();});
+    }
+    await dressingPromise;
   }catch(error){console.warn('教室陈设加载失败',error);dressingDone=true;}
 }
 
 export function pause(){
   playing=false;
+  setFocused(focused);
   if(rafId){cancelAnimationFrame(rafId);rafId=0;}
   guide?.stopDemo?.();
   demoCursor.hide();
@@ -857,7 +997,7 @@ export async function enter(nextCourse){
   if(transitioning)throw new Error('上一课正在加载');
   if(gl.isContextLost())throw new Error('显卡连接尚未恢复，请稍候重试。');
   if(lessonRoot&&nextCourse.id===course.id&&nextCourse.mode===course.mode&&nextCourse.guided===course.guided){
-    benchPainted=false;playing=true;guide?.setActive(true);redraw();return;
+    benchPainted=false;playing=true;setFocused(focused);guide?.setActive(true);redraw();return;
   }
   transitioning=true;
   const nextRoot=new THREE.Group();
@@ -875,7 +1015,13 @@ export async function enter(nextCourse){
   let nextHardware;
   try {
     if(!workbenchPromise)workbenchPromise=prepareWorkbench().catch(error=>{workbenchPromise=null;throw error;});
+    // Start loading the modern ENV_Classroom immediately in parallel with workbench & documents.
+    const roomTask=ensureRoomCore();
     const [,documents]=await Promise.all([workbenchPromise,loadCourseDocuments(nextCourse.id)]);
+    if(!roomReady){
+      await Promise.race([roomTask,new Promise(resolve=>setTimeout(resolve,650))]);
+      if(!roomReady)ensureFallbackDesk();
+    }
     const notify=message=>{feedback.play('button');show(message,2800);if(hardware===nextHardware&&hardware)refresh();};
     const args={loader,root:nextRoot,course:nextCourse,caseModel,state:nextState,notify,redraw,
       sound:kind=>feedback.play(kind),
@@ -935,15 +1081,18 @@ export async function enter(nextCourse){
     playing=true;
     measureCanvas();
     requestFrame();
-    const navMode=course.guided?'引导模式':course.mode==='case'?'自由模式':'教学实训板';
     const navBadge=courseNavigation.querySelector('#nav-course-badge');
     const navTitle=courseNavigation.querySelector('#nav-course-title');
-    const navMeta=courseNavigation.querySelector('#nav-course-meta');
-    if(navBadge)navBadge.textContent='实验 '+course.id;
-    if(navTitle)navTitle.textContent=course.title;
-    if(navMeta)navMeta.textContent=(course.mode==='case'?'模电箱 V2.0':'教学实训板')+' · '+navMode;
-    show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
-    if(!roomPromise)roomPromise=new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,200))).then(prepareRoom);
+    const navMode=courseNavigation.querySelector('#nav-mode-badge');
+    navBadge.textContent='LAB '+course.id;
+    navTitle.textContent=course.title;
+    navMode.textContent=course.guided?'引导模式':'自由模式';
+    navMode.classList.toggle('lab-badge--accent',Boolean(course.guided));
+    navMode.classList.toggle('lab-badge--neutral',!course.guided);
+    courseNavigation.querySelector('#nav-timeline-toggle').hidden=!course.guided;
+    if(course.guided)show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
+    else hint.classList.add('hidden');
+    if(!roomPromise)roomPromise=prepareRoom();
     const activeRoot=lessonRoot, activeHardware=hardware;
     void roomPromise.then(()=>{
       if(activeRoot!==lessonRoot)return;
@@ -1020,6 +1169,7 @@ function prepareGuide(handout){
       controlLabel:id=>{const control=devices.controls.get(id);const label=control?.label;return typeof label==='function'?label():label??id;}}),
     anchor:ref=>{
       switch(ref.type){
+        case 'chip':return hardware.chipAnchor?.()??stationPoint('board');
         case 'port':return ref.patch?hardware.patchAnchor?.(ref.id)??ports.get(ref.id)?.pos:ports.get(ref.id)?.pos;
         case 'lead':return leads.leadPosition(ref.id);
         case 'control':return devices.controls.get(ref.id)?.mesh.getWorldPosition(new THREE.Vector3());
@@ -1084,6 +1234,11 @@ function moveWithKeys(dt){
   }else{
     goalTarget.copy(target);
     manualGoalTarget.copy(target);
+  }
+  if(focused&&focusAnchor&&!travel&&!guide?.demoLocked&&instrumentStations.has(focusAnchor.station)){
+    // Compare the translated target, which stays fixed when orbiting the instrument.
+    const dx=goalTarget.x-focusAnchor.target.x,dy=goalTarget.y-focusAnchor.target.y;
+    if(dx*dx+dy*dy>22*22)detachFocus();
   }
   return dxMove!==0||dyMove!==0;
 }
@@ -1175,6 +1330,12 @@ window.BenchGame={adapter,
   get focused(){return focused},get settled(){return !travel&&!dampActive&&Math.abs(camera.fov-goalFov)<.02},
   get quality(){return resolvedQuality},get qualitySetting(){return qualityTier},
   get contextFallback(){return contextFallback},setQuality,
+  setToneMapping(mode){
+    if(mode==='neutral')renderer.toneMapping=THREE.NeutralToneMapping;
+    else if(mode==='agx')renderer.toneMapping=THREE.AgXToneMapping;
+    else return;
+    redraw();
+  },
   get qualityInfo(){return {tier:qualityTier,resolved:resolvedQuality,reason:qualityTier==='auto'?qualityReason:'manual',contextFallback,dpr:devicePixelRatio,cores:navigator.hardwareConcurrency||0,adapter};},
   refresh,get result(){return result},get report(){return report},focusReport,focus:focusStation,home:goHome,camera,scene,raycaster,viewSettings,
   get model(){return model},get leads(){return leads},get devices(){return devices},get guide(){return guide},get hardware(){return hardware},demoCursor,

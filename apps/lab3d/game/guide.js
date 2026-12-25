@@ -2,9 +2,22 @@ import * as THREE from 'three';
 import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
 import {createTimeline,createTimelineTools,timelineIndex,timelineEntries} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
+import { icon } from './ui/icons.js';
 
 const storageKey='modian-guided-01-original-report-v1';
 const lab01Phases=['领任务','并联接线','测量并记录','器件测试','提交报告'];
+const stationNames={board:'实验箱',scope:'GDS-1102A-U 示波器',gen:'AFG-2005 函数发生器',
+  dmm:'万用表',millivolt:'交流毫伏表',psu:'直流电源',negPsu:'负电源'};
+const actionLabels={task:'打开讲义',capture:'确认读数',report:'在记录表填写',submit:'提交报告',
+  result:'查看结果',advance:'完成这一步',openReport:'打开记录表'};
+const completionLabels={task:'查阅并关闭讲义',capture:'读数稳定后，点击「确认读数」',
+  report:'填写并保存记录表中的对应数据',openReport:'打开记录表，填写并保存所需数据',
+  submit:'核对数据后，点击「提交报告」',result:'报告已提交，可查看核对结果',advance:'操作完成后，点击「完成这一步」'};
+
+function overlapArea(a,b){
+  return Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*
+    Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+}
 
 export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor,onFrame}){
   const phases=lesson?.phases??lab01Phases;
@@ -12,81 +25,191 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const root=document.createElement('aside');
   root.className='lab-guide';root.hidden=true;
   root.innerHTML=`
-    <section class="guide-card" aria-label="实验引导">
-      <div class="guide-kicker"><span>实验一 · 操作时间线</span><span class="guide-count"></span><button type="button" class="guide-collapse" data-collapse aria-label="收起引导面板" title="收起/展开引导面板">‹</button></div>
-      <div class="guide-progress" aria-hidden="true">${'<i></i>'.repeat(phases.length)}</div>
-      <div class="guide-timeline-frame">
-        <ol class="guide-timeline" aria-label="实验操作，滚动查看前后步骤" tabindex="0"></ol>
-      </div>
-      <div class="guide-timeline-controls">
-        <button type="button" data-step-back aria-label="回到上一步">上一步</button>
-        <button type="button" data-current>回到当前操作</button>
-        <button type="button" data-step-forward aria-label="跳到下一步">下一步</button>
-      </div>
-      <div class="guide-preview" hidden><strong></strong><p></p><div><button type="button">查看位置</button><button type="button" data-jump>跳到此步</button></div></div>
-      <p class="guide-browse-note" hidden></p>
-      <div class="guide-live">
-      <h2 aria-live="polite"></h2><p class="guide-summary"></p>
-      <p class="guide-details" hidden></p>
-      <div class="guide-actions">
-        <button class="guide-primary" hidden></button><button data-locate>找位置</button>
-        <button data-more hidden>看做法</button><button data-peek hidden></button><button data-trace hidden>追踪这根线</button>
-      </div>
-      <div class="guide-scratch" hidden></div>
-      </div>
-    </section>
-    <svg class="guide-link" width="100%" height="100%" aria-hidden="true"><path/><path/></svg>
-    <div class="guide-target" hidden aria-hidden="true"><i></i><b></b><span></span></div>
+    <div class="guide-shade" hidden aria-hidden="true"></div>
+    <div class="guide-stack">
+      <section class="guide-card lab-glass-regular" aria-label="实验引导">
+        <div class="guide-kicker">
+          <span class="guide-count"></span>
+          <strong class="guide-phase-name"></strong>
+          <div class="guide-progress" aria-hidden="true">${'<i></i>'.repeat(phases.length)}</div>
+        </div>
+        <strong class="guide-compact-title"></strong>
+        <div class="guide-live" id="guide-task">
+          <h2 aria-live="polite"></h2>
+          <p class="guide-summary" tabindex="0"></p>
+          <dl class="guide-spec-list" tabindex="0">
+            <div><dt>对象</dt><dd data-object></dd></div>
+            <div><dt>判据</dt><dd data-criterion></dd></div>
+          </dl>
+        </div>
+        <div class="guide-actions">
+          <button type="button" class="guide-primary lab-btn lab-btn--primary lab-btn--sm" hidden></button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-locate>${icon('crosshair',{size:13})} 定位</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-trace title="追踪导线" hidden>追踪</button>
+          <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-peek hidden><span></span></button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-auto hidden>帮我做</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-record hidden>记录到报告</button>
+          <section class="guide-principle" hidden>
+            <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-more aria-controls="guide-principle-copy" aria-expanded="false">为什么这样做</button>
+            <p class="guide-details" id="guide-principle-copy" hidden></p>
+          </section>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-drawer-toggle aria-controls="guide-drawer" aria-expanded="false" aria-label="任务拓扑">${icon('git-branch',{size:14})} 拓扑</button>
+        </div>
+        <button type="button" class="guide-collapse lab-btn lab-btn--ghost lab-btn--sm" data-collapse aria-controls="guide-task" aria-expanded="true">收起</button>
+        <p class="guide-nav-status" role="status" hidden></p>
+      </section>
+      <section class="guide-drawer" id="guide-drawer" hidden inert role="dialog" aria-modal="true" aria-labelledby="guide-drawer-title">
+        <header class="quest-book-head">
+          <div class="quest-book-title"><h2 id="guide-drawer-title">任务拓扑</h2><p>PCB Blueprint · 实验步骤结构</p></div>
+          <label class="guide-search">${icon('search',{size:15})}<input type="search" aria-label="搜索全部实验步骤" placeholder="搜索 10 kHz、反相、CH2、调零"><button type="button" class="quest-search-clear" data-search-clear hidden aria-label="清空搜索">${icon('x',{size:13})}</button></label>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-drawer-close aria-label="关闭任务拓扑" title="关闭 (Esc)">${icon('x',{size:15})}</button>
+        </header>
+        <section class="quest-canvas-stage" aria-label="任务拓扑画布">
+          <div class="quest-canvas-viewport"><div class="quest-node-layer"></div></div>
+          <div class="quest-canvas-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-out aria-label="缩小">${icon('zoom-out',{size:14})}</button><span data-zoom-reset>100%</span><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-in aria-label="放大">${icon('zoom-in',{size:14})}</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-center-current>${icon('target',{size:14})} 定位当前</button></div>
+          <span class="quest-canvas-progress" aria-live="polite"></span>
+        </section>
+        <aside class="quest-inspector">
+          <header class="quest-inspector-head"><span class="quest-inspector-code"></span><span class="quest-inspector-phase"></span><h3 class="quest-inspector-title"></h3><p class="quest-inspector-count"></p><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-node-jump hidden>跳到此节点</button></header>
+          <div class="guide-timeline-frame"><p class="guide-search-results" role="status" hidden></p><ol class="guide-timeline" aria-label="实验步骤" tabindex="0"></ol><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-search-more hidden>显示更多结果</button></div>
+          <div class="guide-drawer-tools"><div class="guide-timeline-controls"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-back>${icon('chevron-left',{size:13})} 上一步</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-current>回到当前</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-forward>下一步 ${icon('chevron-right',{size:13})}</button></div></div>
+          <div class="guide-scratch" hidden></div>
+        </aside>
+      </section>
+    </div>
+    <svg class="guide-link" width="100%" height="100%" aria-hidden="true"><path/><circle r="2.5"/></svg>
+    <div class="guide-target" hidden aria-hidden="true"></div>
     <div class="guide-secondary" hidden aria-hidden="true"></div>
     <div class="guide-cues" hidden></div>
-    <div class="guide-bubble" hidden aria-hidden="true"><p><span class="guide-copy-size"></span><span class="guide-copy"></span></p></div>
-    <dialog class="paper-editor guide-result"><header><h2>实验报告核对</h2></header><p></p><ul></ul><footer><button type="button">返回实验台</button></footer></dialog>`;
+    <div class="guide-bubble" hidden aria-hidden="true"></div>
+    <dialog class="paper-editor guide-result" aria-labelledby="guide-result-title">
+      <header class="guide-result-overview">
+        <div class="guide-score">
+          <div class="guide-score-dial">
+            <svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle class="guide-score-arc" cx="38" cy="38" r="33" pathLength="100" transform="rotate(-90 38 38)"/></svg>
+            <div><strong data-score></strong><small>/100</small></div>
+          </div>
+          <span class="guide-score-rating"></span>
+        </div>
+        <div class="guide-result-summary">
+          <h2 id="guide-result-title">实验报告核对诊断</h2>
+          <dl class="guide-result-kpis">
+            <div><dt>实测相符</dt><dd data-result-correct></dd></div>
+            <div><dt>待复核项</dt><dd data-result-errors></dd></div>
+            <div><dt>涉及项目组</dt><dd data-result-groups></dd></div>
+          </dl>
+          <p class="guide-result-note"></p>
+        </div>
+      </header>
+      <div class="guide-diagnostics"></div>
+      <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--primary lab-btn--md">返回实验台</button></footer>
+    </dialog>`;
   document.body.append(root);
   const card=root.querySelector('.guide-card'),heading=card.querySelector('h2');
-  const live=card.querySelector('.guide-live'),actions=card.querySelector('.guide-actions');
-  const browseNote=card.querySelector('.guide-browse-note');
+  const drawer=root.querySelector('.guide-drawer'),drawerToggle=card.querySelector('[data-drawer-toggle]');
+  const shade=root.querySelector('.guide-shade'),closeDrawer=drawer.querySelector('[data-drawer-close]');
+  const search=drawer.querySelector('.guide-search input');
+  const navigation=document.getElementById('course-nav');
+  const navToggle=navigation?.querySelector('#nav-timeline-toggle');
+  const navProgress=navToggle?.querySelector('.nav-progress');
+  const stepBadge=card.querySelector('.guide-count'),phaseName=card.querySelector('.guide-phase-name');
+  const compactTitle=card.querySelector('.guide-compact-title'),progressSegments=card.querySelectorAll('.guide-progress i');
+  const objectLabel=card.querySelector('[data-object]'),criterion=card.querySelector('[data-criterion]');
+  const navStatusLine=card.querySelector('.guide-nav-status');
   const summary=card.querySelector('.guide-summary');
-  if(lesson)card.querySelector('.guide-kicker span').textContent=lesson.title;
-  let browsedIndex=null,activeStep=null,connectionBusy=false;
+  let activeStep=null,connectionBusy=false;
   const orderOf=current=>lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
   const timelineCount=(lesson?.timeline??timelineEntries).length;
-  const updateTimeline=createTimeline(card,focus,lesson?.timeline,{
+  const updateTimeline=createTimeline(drawer,lesson?.timeline,{
     phases,
-    onJump(index,entry){if(helper?.locked||navigating)return;jumpToTimeline(index,entry?.[0]);},
+    onJump(index,entry){
+      if(!helper||helper.locked||navigating)return;
+      setDrawer(false);
+      void jumpToTimeline(index,entry?.[0]);
+    },
     onCurrent:()=>{navStatus='';exitBrowse();}
   });
   let helper=null,timelineTools=null;
-  const bubble=root.querySelector('.guide-bubble');
-  const speech=bubble.querySelector('.guide-copy'),speechSize=bubble.querySelector('.guide-copy-size');
-  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
-  let typing=null;
-  const target=root.querySelector('.guide-target'),tag=target.querySelector('span');
+  const bubble=root.querySelector('.guide-bubble'),target=root.querySelector('.guide-target');
   const secondary=root.querySelector('.guide-secondary');
-  const line=root.querySelector('.guide-link');
-  const paths=line.querySelectorAll('path');
+  const line=root.querySelector('.guide-link'),path=line.querySelector('path');
+  const linkAnchor=line.querySelector('circle');
   const details=card.querySelector('.guide-details'),more=card.querySelector('[data-more]');
+  const principle=card.querySelector('.guide-principle');
   const locate=card.querySelector('[data-locate]'),trace=card.querySelector('[data-trace]');
   const primary=card.querySelector('.guide-primary'),peek=card.querySelector('[data-peek]');
-  const scratch=card.querySelector('.guide-scratch'),collapseButton=card.querySelector('[data-collapse]'),cues=root.querySelector('.guide-cues');
+  const scratch=drawer.querySelector('.guide-scratch'),collapseButton=card.querySelector('[data-collapse]'),cues=root.querySelector('.guide-cues');
+  const panelAuto=card.querySelector('[data-help-auto]'),panelRecord=card.querySelector('[data-panel-record]');
+  let drawerTrigger=null;
+  function syncBook(){
+    shade.hidden=drawer.hidden;
+    updateTimeline.setView('topology',!drawer.hidden);
+    layoutDirty=true;wake();
+  }
+  function setDrawer(open,trigger){
+    if(open===!drawer.hidden)return;
+    const restoreFocus=!open&&drawer.contains(document.activeElement);
+    if(open){
+      drawerTrigger=trigger;
+      detailsOpen=false;
+      refresh();
+    }
+    drawer.hidden=!open;
+    drawer.inert=!open;
+    drawerToggle.setAttribute('aria-expanded',String(open));
+    navToggle?.setAttribute('aria-expanded',String(open));
+    navToggle?.setAttribute('title',open?'关闭任务拓扑':'打开任务拓扑');
+    syncBook();
+    if(open)search.focus({preventScroll:true});
+    else if(restoreFocus){
+      const collapsed=card.classList.contains('collapsed');
+      (drawerTrigger===drawerToggle&&collapsed?collapseButton:drawerTrigger)?.focus({preventScroll:true});
+    }
+    if(!open)drawerTrigger=null;
+  }
+  function toggleDrawer(event){setDrawer(drawer.hidden,event.currentTarget);}
+  function closeOnEscape(event){
+    if(drawer.hidden||root.hidden||document.querySelector('dialog[open]'))return;
+    if(event.key==='Escape'){
+      event.preventDefault();event.stopPropagation();setDrawer(false);return;
+    }
+    if(event.key!=='Tab')return;
+    const focusable=[...drawer.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
+      .filter(element=>!element.closest('[hidden]'));
+    const first=focusable[0],last=focusable.at(-1);
+    if(!first)return;
+    if(event.shiftKey&&(document.activeElement===first||!drawer.contains(document.activeElement))){
+      event.preventDefault();last.focus();
+    }else if(!event.shiftKey&&(document.activeElement===last||!drawer.contains(document.activeElement))){
+      event.preventDefault();first.focus();
+    }
+  }
+  drawerToggle.addEventListener('click',toggleDrawer);
+  navToggle?.addEventListener('click',toggleDrawer);
+  navToggle?.setAttribute('aria-controls',drawer.id);
+  closeDrawer.onclick=()=>setDrawer(false);
+  shade.onclick=()=>setDrawer(false);
+  window.addEventListener('keydown',closeOnEscape,true);
   collapseButton.onclick=()=>{
     const collapsed=card.classList.toggle('collapsed');
-    collapseButton.textContent=collapsed?'›':'‹';
-    collapseButton.setAttribute('aria-label',collapsed?'展开引导面板':'收起引导面板');
+    collapseButton.textContent=collapsed?'展开':'收起';
+    collapseButton.setAttribute('aria-expanded',String(!collapsed));
+    if(collapsed){detailsOpen=false;refresh();}
     layoutDirty=true;wake();
   };
   const receipt=root.querySelector('dialog');
-  // 文字气泡不再带头像；保留一个空实现，让原有调用处（show/react/look）可直接复用。
-  const avatar={show(){},react(){},look(){},dispose(){}};
-  const resultAvatar={show(){},react(){},dispose(){}};
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
   let step,taken=false,active=false,captures={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
   let reaction=null,flashUntil=0,keySignature='',lastFrame=0,guideStatus='';
   let layoutDirty=true,sceneDialog=false,linger=null;
   let skippedRows=new Set(),skippedFields=new Set(),skippedSteps=new Set();
-  let navigating=false,navStatus='';
+  let navigating=false,navStatus='',scratchSignature='';
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const wake=()=>onFrame?.();
+  syncBook();
+  const resizeObserver=new ResizeObserver(()=>{layoutDirty=true;if(active)wake();});
+  resizeObserver.observe(card);
+  if(navigation)resizeObserver.observe(navigation);
   function persistProgress(){
     return {taken,captures:structuredClone(captures),submitted:structuredClone(submitted),
       skippedRows:[...skippedRows],skippedFields:[...skippedFields],skippedSteps:[...skippedSteps]};
@@ -96,19 +219,21 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     skippedRows=new Set(saved.skippedRows??[]);skippedFields=new Set(saved.skippedFields??[]);skippedSteps=new Set(saved.skippedSteps??[]);
     save();
   }
-  function exitBrowse(){browsedIndex=null;refresh();}
+  function exitBrowse(){refresh();}
   if(assist){
     helper=createGuideAssist({lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
       focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
-      getIndex:current=>orderOf(current),isBrowsing:()=>browsedIndex!==null,exitBrowse,
+      getIndex:current=>orderOf(current),isBrowsing:()=>false,exitBrowse,
       getCaptures:()=>captures,openHandout:()=>task(),markTaskRead:taskRead,
-      skipStep:markStepSkipped,submitNow,showResults:()=>showResults(true)
+      skipStep:markStepSkipped,submitNow,showResults
       });
-    timelineTools=createTimelineTools(card,{
+    timelineTools=createTimelineTools(drawer,{
       onAuto:()=>helper.auto(),onRecord:()=>helper.recordCurrent(),onDemoToggle:()=>helper.toggle(),
       onDemoStop:()=>helper.end(),onDemoStep:()=>helper.stepDemo()
     });
+    panelAuto.onclick=()=>helper.auto();
+    panelRecord.onclick=()=>helper.recordCurrent();
   }
   try {
     const saved=JSON.parse(localStorage.getItem(progressKey));
@@ -124,32 +249,69 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       guideStatus='';
     }catch{guideStatus='本地存储不可用，本次核对只保留在当前窗口。';}
   }
-  function showResults(celebrate=false){
+  function showResults(){
     const result=submitted;
-    if(!result)return;
-    receipt.querySelector('p').textContent=lesson?
-      '成绩 '+result.score+' / 100 · '+result.errors.length+' 项需要复核。'+(guideStatus?' '+guideStatus:''):
-      '成绩 '+result.score+' / 100 · '+result.correct+' / '+result.total+' 个数据与实测相符。'+(guideStatus?' '+guideStatus:'');
-    const list=receipt.querySelector('ul');list.replaceChildren();
+    if(!result||receipt.open)return;
+    const groups=new Map();
     for(const item of result.errors){
-      const li=document.createElement('li'),button=document.createElement('button');
-      button.type='button';button.textContent='复核 '+item.label;
-      button.onclick=()=>{
-        submitted=null;
-        save();receipt.close();refresh();
-        if(lesson&&item.page!==undefined){
-          report.openGuide(item.page,item.field);
-          focus('record');
-        }else{
-          const key=item.page===0?'signal:'+item.row:'device:'+item.row+':'+item.col;
-          delete captures[key];save();refresh();focus('home');
-        }
-      };
-      li.append(button);list.append(li);
+      const separator=item.label.indexOf('·');
+      const prefix=separator<0?'报告项目':item.label.slice(0,separator).trim();
+      const name=!lesson&&/^\d+$/.test(prefix)?prefix+' Hz':prefix;
+      const label=separator<0?item.label:item.label.slice(separator+1).trim();
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name).push({item,label});
+    }
+    const errorCount=result.errors.length;
+    const tone=!errorCount?'pass':result.score>=75?'review':'focus';
+    receipt.dataset.tone=tone;
+    receipt.querySelector('[data-score]').textContent=result.score;
+    receipt.querySelector('.guide-score-arc').style.strokeDashoffset=100-THREE.MathUtils.clamp(result.score,0,100);
+    receipt.querySelector('.guide-score-rating').textContent={pass:'全部通过',review:'部分待复核',focus:'需重点复核'}[tone];
+    const weighted=lesson?.mode==='case'&&['02','05','08'].includes(lesson.id);
+    receipt.querySelector('[data-result-correct]').textContent=result.correct+(weighted?' 分':' 项');
+    receipt.querySelector('[data-result-errors]').textContent=errorCount+' 项';
+    receipt.querySelector('[data-result-groups]').textContent=groups.size+' 组';
+    receipt.querySelector('.guide-result-note').textContent=guideStatus||
+      (errorCount?'按测量条件或报告章节查看需要复核的参数。':'本次提交的核对项目全部通过。');
+    receipt.querySelector('footer p').hidden=!errorCount;
+    const matrix=receipt.querySelector('.guide-diagnostics');
+    matrix.replaceChildren();
+    if(!errorCount){
+      const pass=document.createElement('p');
+      pass.className='guide-result-pass';
+      pass.textContent='✓ 全部核对项目通过';
+      matrix.append(pass);
+    }
+    for(const [name,items] of groups){
+      const row=document.createElement('section');
+      row.className='guide-diagnostic-row';
+      const group=document.createElement('h3');
+      const count=document.createElement('small');
+      group.textContent=name;
+      count.textContent=items.length+' 项';
+      group.append(count);
+      const chips=document.createElement('div');
+      chips.className='guide-diagnostic-chips';
+      for(const {item,label} of items){
+        const button=document.createElement('button');
+        button.type='button';button.className='lab-btn lab-btn--secondary lab-btn--sm';button.textContent=label;
+        button.setAttribute('aria-label','复核 '+item.label);
+        button.onclick=()=>{
+          submitted=null;
+          save();receipt.close();refresh();
+          if(lesson&&item.page!==undefined){
+            report.openGuide(item.page,item.field);
+            focus('record');
+          }else{
+            const key=item.page===0?'signal:'+item.row:'device:'+item.row+':'+item.col;
+            delete captures[key];save();refresh();focus('home');
+          }
+        };
+        chips.append(button);
+      }
+      row.append(group,chips);matrix.append(row);
     }
     receipt.showModal();
-    resultAvatar.show(true);
-    resultAvatar.react(celebrate?'burst':'idle','heureux');
   }
   function viewValues(){
     if(!skippedRows.size&&!skippedFields.size)return report.values;
@@ -246,6 +408,32 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       else if(station&&station!=='task')focus(station);
     }
   }
+  function describeObject(current,data){
+    const ref=current.anchor;
+    const expected=current.expected;
+    if(expected?.port){
+      const socket=data.portLabel?.(expected.port)||expected.port;
+      const lead=data.leadName?.(expected.lead)||'表笔';
+      return data.held===expected.lead?'实验箱 · '+socket:lead+' → '+socket;
+    }
+    const station=stationNames[ref.station];
+    const label=cueLabel(ref,data);
+    if(ref.type==='port'||ref.type==='chip')return station?station+' · '+label:label;
+    if(ref.type==='lead')return station?label+' · '+station:label;
+    if(ref.type==='report')return '数据记录表 · '+(ref.row!==undefined?'第 '+(ref.row+1)+' 行':'当前记录单元格');
+    if(station&&label&&station!==label)return station+' · '+label;
+    return label||station||'实验台';
+  }
+  function describeCompletion(current){
+    if(current.expected?.port)return '导线接入目标孔后自动推进';
+    if(current.alert||current.wrong)return '排除提示中的异常后继续';
+    if(current.waiting)return '等待仪表给出有效读数';
+    const command=current.automation;
+    if(command?.type==='patch')return command.connected?'两端接通后自动推进':'拔除指定跳线后自动推进';
+    if(command?.type==='chip')return '芯片装入插座后自动推进';
+    if(command?.type==='lead'&&command.port===null)return '拔下指定测量线后自动推进';
+    return completionLabels[current.action]??'仪表或接线达到本步要求后自动推进';
+  }
   function refresh(){
     if(!active)return step;
     wake();
@@ -259,71 +447,110 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const changed=step?.id!==next.id;
     const previous=step;
     step=next;
-    updateTimeline(activeStep,index,{locked:helper?.locked});
+    if(step.anchor.type==='chip')layoutDirty=true;
+    updateTimeline(activeStep,index,{locked:helper?.locked||navigating});
     if(!navigating&&changed&&previous&&!linger&&!previous.waiting&&!step.alert&&!step.wrong&&
         orderOf(step)>orderOf(previous)&&!bubble.hidden){
-      linger={anchor:previous.anchor,end:performance.now()+490,text:'完成 · '+previous.title};
+      linger={anchor:previous.anchor,end:performance.now()+490};
     }
     if(step.alert||step.wrong)linger=null;
-    const signature=[step.id,step.title,step.text,step.action,step.wrong,step.alert].join('|');
+    const signature=[step.id,step.title,step.text,step.detail,step.action,step.wrong,step.alert].join('|');
     if(changed){
       forced=false;detailsOpen=false;lastSide=-1;
       reaction=null;
-      if(!linger)avatar.react(step.alert?'alert':step.waiting?'thinking':step.wrong?'idle':step.phase===1?'notify':'idle',
-        step.wrong?'confus':step.phase===1?'curieux':'attentif');
     }
     if(signature!==keySignature){
       keySignature=signature;layoutDirty=true;
       heading.textContent=step.title;
       summary.textContent=step.text;
-      card.querySelector('.guide-count').textContent='阶段 '+step.phase+'/'+phases.length+' · '+phases[step.phase-1];
-      card.querySelectorAll('.guide-progress i').forEach((part,i)=>part.dataset.state=i<step.phase-1?'done':i===step.phase-1?'now':'');
-      primary.hidden=!step.action;
-      const labels={task:'打开讲义',capture:'确认本次读数',report:'在记录表填写',submit:'提交报告',result:'查看结果',
-        advance:'完成这一步',openReport:'打开记录表'};
-      primary.textContent=labels[step.action]??'';
+      heading.title=step.title;
+      phaseName.textContent=phases[step.phase-1]??'';
+      progressSegments.forEach((part,i)=>part.dataset.state=i<step.phase-1||step.id==='done'?'done':i===step.phase-1?'now':'');
+      primary.hidden=!actionLabels[step.action];
+      primary.textContent=actionLabels[step.action]??'';
       primary.onclick=perform;
-      more.hidden=!step.detail;
-      trace.hidden=step.anchor.type!=='lead';
+      principle.hidden=more.hidden=!step.detail;
       details.textContent=step.detail??'';
     }
-    browseNote.hidden=true;
-    live.hidden=false;
-    actions.hidden=!!helper?.locked;
-    if(details.hidden===detailsOpen)layoutDirty=true;
-    details.hidden=!detailsOpen;
-    more.setAttribute('aria-expanded',String(detailsOpen));
+    const stepNumber=(Number.isInteger(index)&&index>=0?String(index+1).padStart(2,'0'):'—')+'/'+timelineCount;
+    if(stepBadge.textContent!==stepNumber)stepBadge.textContent=stepNumber;
+    if(navProgress&&navProgress.textContent!==stepNumber){
+      navProgress.textContent=stepNumber;
+      navToggle.setAttribute('aria-label','任务拓扑 '+stepNumber);
+    }
+    const object=describeObject(step,data),completion=describeCompletion(step);
+    if(objectLabel.textContent!==object)objectLabel.textContent=objectLabel.title=object;
+    if(criterion.textContent!==completion)criterion.textContent=criterion.title=completion;
+    const shortObject=step.portName||cueLabel(step.anchor,data)||object;
+    const collapsedText=(phases[step.phase-1]??'')+' · '+shortObject;
+    if(compactTitle.textContent!==collapsedText)compactTitle.textContent=compactTitle.title=collapsedText;
+    trace.hidden=step.anchor.type!=='lead';
+    primary.disabled=Boolean(helper?.locked||navigating);
+    details.hidden=!detailsOpen||!step.detail;
+    more.setAttribute('aria-expanded',String(!details.hidden));
     const pair=!lesson&&step.action==='capture'&&step.anchor.station==='scope';
     peek.hidden=!pair;
     if(pair){
-      const nextView=read().focused==='millivolt'?'scope':'millivolt';
-      peek.textContent=nextView==='scope'?'看示波器':'看毫伏表';
+      const nextView=data.focused==='millivolt'?'scope':'millivolt';
+      peek.querySelector('span').textContent=nextView==='scope'?'看示波器':'看毫伏表';
       peek.onclick=()=>focus(nextView);
     }
-    locate.textContent=forced?'定位当前物件':'找位置';
     card.dataset.alert=String(Boolean(step.alert||step.wrong));
+    const navigationMessage=navigating?'正在补齐前面步骤的实验台状态与读数…':navStatus;
+    navStatusLine.hidden=!navigationMessage||!drawer.hidden;
+    navStatusLine.textContent=navigationMessage;
     if(helper){
       const toolView=helper.view(activeStep);
-      timelineTools?.({...toolView,busy:toolView.busy||navigating,status:navigating?'正在补齐前面步骤的实验台状态与读数…':(navStatus||toolView.status)});
+      const busy=toolView.busy||navigating;
+      timelineTools?.({...toolView,busy,status:navigationMessage||toolView.status});
+      const idle=toolView.demo==='idle';
+      panelAuto.hidden=!idle||!toolView.canAuto;
+      panelAuto.disabled=navigating||(busy&&!toolView.running);
+      panelRecord.hidden=!idle||!toolView.canRecord;
+      panelRecord.disabled=panelAuto.disabled;
+      // Preserve step actions first, then prefer recording over automation.
+      const featured=!primary.hidden?primary:!panelRecord.hidden?panelRecord:panelAuto;
+      for(const action of [primary,panelRecord,panelAuto]){
+        action.classList.toggle('lab-btn--primary',action===featured);
+        action.classList.toggle('lab-btn--toolbar',action!==featured);
+      }
     }
-    if(!lesson){
-      const rows=[['device:0:1','二极管 A/B · 红A 黑B'],['device:0:2','二极管 A/B · 红B 黑A'],
-        ['device:1:1','三极管 1-2 · 红1 黑2'],['device:1:2','三极管 1-2 · 红2 黑1'],
-        ['device:2:1','三极管 1-3 · 红1 黑3'],['device:2:2','三极管 1-3 · 红3 黑1'],
-        ['device:3:1','三极管 2-3 · 红2 黑3'],['device:3:2','三极管 2-3 · 红3 黑2']];
-      const items=rows.filter(([key])=>captures[key]!==undefined).map(([key,label])=>{
-        const value=captures[key][0];
-        return '<li><span>'+label+'</span><b>'+(typeof value==='number'?value.toFixed(3)+' V':String(value))+'</b></li>';
-      }).join('');
-      scratch.hidden=!items;
-      if(items)scratch.innerHTML='<div class="guide-scratch-title">器件测量记录 <small>草稿 · 报告只填结论，这里留底备查</small></div><ul>'+items+'</ul>';
-    }else scratch.hidden=true;
+    if(!lesson)updateScratch(sandbox?.captures??captures);
     return step;
+  }
+  function updateScratch(readings){
+    const devices=['A/B','1-2','1-3','2-3'];
+    const items=[];
+    lab01Specs.forEach(({setting},row)=>{
+      const reading=readings['signal:'+row];
+      if(reading)items.push([setting,Number(reading[2]).toFixed(3)+' Vpp']);
+    });
+    devices.forEach((pair,row)=>{
+      [1,2].forEach(column=>{
+        const reading=readings['device:'+row+':'+column];
+        if(reading){
+          const value=reading[0];
+          items.push([pair+' · '+(column===1?'正向':'换向'),typeof value==='number'?value.toFixed(3)+' V':String(value)]);
+        }
+      });
+    });
+    const signature=JSON.stringify(items);
+    if(signature===scratchSignature)return;
+    scratchSignature=signature;
+    scratch.hidden=!items.length;
+    const title=document.createElement('strong');
+    title.textContent='实验 01 测量草稿';
+    const list=document.createElement('ul');
+    for(const [label,value] of items){
+      const item=document.createElement('li'),reading=document.createElement('b');
+      reading.textContent=value;item.append(label,reading);list.append(item);
+    }
+    scratch.replaceChildren(title,list);
   }
   function perform(){
     navStatus='';
     refresh();
-    if(helper?.locked)return;
+    if(helper?.locked||navigating)return;
     helper?.saveCheckpoint(orderOf(activeStep));
     if(activeStep?.automation){helper?.auto();return;}
     if(step.action==='task'){task();return;}
@@ -347,7 +574,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   function submitNow(){
     submitted=lesson?.score?.({captures,values:report.values})??scoreLab01(captures,report.values);
     save();refresh();
-    showResults(true);
+    showResults();
   }
   function taskRead(){
     if(!taken&&!helper?.locked){navStatus='';taken=true;lesson?.advance?.();save();refresh();}
@@ -361,9 +588,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     if(step.anchor.field!==undefined)report.openGuide(step.anchor.page,step.anchor.field);
     else report.openGuide(step.anchor.page,step.anchor.row,step.anchor.column);
   }
-  function flash(pose,mood,duration=.85){
+  function flash(mood,duration=.85){
     layoutDirty=true;reaction=mood;flashUntil=performance.now()+duration*1000;
-    avatar.react(pose,mood);wake();
+    wake();
   }
   // 找位置：一次点击就把镜头带到当前目标所在的仪器/箱面，不再需要先点一次“锁定”再点一次。
   function focusRef(ref){
@@ -383,12 +610,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     if(!step)return;
     forced=true;linger=null;layoutDirty=true;
     focusRef(step.anchor);
-    flash('idle','curieux');
+    flash('curieux');
   };
   more.onclick=()=>{detailsOpen=!detailsOpen;refresh();};
   trace.onclick=()=>{if(step.anchor.type==='lead')onTrace(step.anchor.id);};
   receipt.querySelector('footer button').onclick=()=>receipt.close();
-  receipt.addEventListener('close',()=>resultAvatar.show(false));
 
   function project(point,width,height){
     if(!point)return null;
@@ -404,16 +630,21 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     if(ref.type==='lead')return data.leadName?.(ref.id)||'表笔';
     if(ref.type==='port')return data.portLabel?.(ref.id)||'接线点';
     if(ref.type==='control')return data.controlLabel?.(ref.id)||step.portName||'面板按键';
-    if(ref.type==='display')return ({scope:'示波器',gen:'函数发生器',dmm:'万用表',millivolt:'毫伏表'}[ref.station])||'仪表';
+    if(ref.type==='display')return stationNames[ref.station]||'仪表';
+    if(ref.type==='chip')return step.portName||'µA741';
     if(ref.type==='report')return '记录表';
     if(ref.type==='task')return '实验讲义';
     return '';
   }
   function jumpToCue(ref){
-    linger=null;forced=true;layoutDirty=true;wake();flash('idle','curieux');
+    linger=null;forced=true;layoutDirty=true;wake();flash('curieux');
     focusRef(ref);
   }
-  function updateCues(data,width,height){
+  function occupiedRects(){
+    return [card,navigation,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect())
+      .filter(rect=>rect?.width&&rect.height);
+  }
+  function updateCues(data,width,height,occupied){
     const wanted=[];
     if(step&&step.id!=='done'&&!step.browse){
       wanted.push({ref:step.anchor,label:cueLabel(step.anchor,data)});
@@ -422,106 +653,108 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
         wanted.push({ref:portRef,label:data.portLabel?.(step.expected.port)||'接线点'});
       }
     }
-    const cardRect=card.getBoundingClientRect();
     const placed=[];
     const seen=new Set();
     for(const item of wanted){
       const world=anchor(item.ref);if(!world)continue;
-      const p=project(world,width,height)&&visible(world,item.ref)?project(world,width,height):null;
-      if(p)continue;
+      if(project(world,width,height)&&visible(world,item.ref))continue;
       const key=item.ref.type+':'+(item.ref.id||item.ref.station||'');
       if(seen.has(key))continue;seen.add(key);
       local.copy(world).applyMatrix4(camera.matrixWorldInverse);
       let dx=local.x,dy=-local.y;
       if(local.z>=0){dx=-dx;dy=-dy;}
       if(Math.hypot(dx,dy)<1e-6){dx=0;dy=1;}
-      const cx=width/2,cy=height/2,minX=92,maxX=width-92,minY=80,maxY=height-88;
+      const cx=width/2,cy=height/2,halfWidth=Math.min(84,Math.max(32,width/2-12)),halfHeight=16;
+      const minX=halfWidth+10,maxX=width-minX,minY=halfHeight+10,maxY=height-minY;
       const tx=dx>0?(maxX-cx)/dx:dx<0?(minX-cx)/dx:Infinity;
       const ty=dy>0?(maxY-cy)/dy:dy<0?(minY-cy)/dy:Infinity;
       const t=Math.min(tx,ty);
-      let x=cx+dx*t,y=cy+dy*t;
-      if(x>cardRect.left-132&&y>cardRect.top-28&&y<cardRect.bottom+28){
-        if(dx>0)x=cardRect.left-142;
-        else y=y<(cardRect.top+cardRect.bottom)/2?cardRect.top-42:cardRect.bottom+42;
+      const desired={x:cx+dx*t,y:cy+dy*t};
+      const obstacles=[...occupied,...placed.map(entry=>entry.rect)];
+      const candidates=[desired];
+      for(const rect of obstacles){
+        candidates.push({x:rect.left-halfWidth-8,y:desired.y},{x:rect.right+halfWidth+8,y:desired.y},
+          {x:desired.x,y:rect.top-halfHeight-8},{x:desired.x,y:rect.bottom+halfHeight+8});
       }
-      if(x>cardRect.left-126&&y>cardRect.top-24&&y<cardRect.bottom+24){
-        y=y<(cardRect.top+cardRect.bottom)/2?cardRect.top-42:cardRect.bottom+42;
+      let nearest,distance=Infinity;
+      for(const candidate of candidates){
+        const x=THREE.MathUtils.clamp(candidate.x,minX,maxX),y=THREE.MathUtils.clamp(candidate.y,minY,maxY);
+        const rect={left:x-halfWidth,right:x+halfWidth,top:y-halfHeight,bottom:y+halfHeight};
+        if(obstacles.some(obstacle=>overlapArea(rect,obstacle)>0))continue;
+        const shift=Math.hypot(x-desired.x,y-desired.y);
+        if(shift<distance){nearest={x,y,rect};distance=shift;}
       }
-      x=THREE.MathUtils.clamp(x,minX,Math.max(minX,width-minX));
-      y=THREE.MathUtils.clamp(y,minY,Math.max(minY,height-88));
-      placed.push({item,x,y,angle:Math.atan2(dy,dx)*180/Math.PI,label:item.label});
+      if(nearest){
+        const buttonWidth=Math.min(168,Math.max(64,item.label.length*7+43));
+        nearest.rect={left:nearest.x-buttonWidth/2,right:nearest.x+buttonWidth/2,
+          top:nearest.y-18,bottom:nearest.y+18};
+        placed.push({item,...nearest,angle:Math.atan2(dy,dx)*180/Math.PI});
+      }
     }
     cues.hidden=!placed.length;
     if(!placed.length){cues.replaceChildren();return;}
     while(cues.children.length<placed.length){
-      const button=document.createElement('button');button.type='button';button.className='guide-cue';
-      button.innerHTML='<i></i><span></span>';cues.append(button);
+      const button=document.createElement('button');button.type='button';button.className='guide-cue lab-btn lab-btn--secondary lab-btn--sm';
+      button.innerHTML='<i aria-hidden="true">'+icon('arrow-right',{size:14})+'</i><span></span>';cues.append(button);
     }
     while(cues.children.length>placed.length)cues.lastElementChild.remove();
     placed.forEach((entry,index)=>{
       const button=cues.children[index],arrow=button.querySelector('i'),label=button.querySelector('span');
-      label.textContent=entry.label;
+      label.textContent=entry.item.label;
       arrow.style.transform='rotate('+entry.angle.toFixed(0)+'deg)';
       button.style.left=entry.x.toFixed(0)+'px';button.style.top=entry.y.toFixed(0)+'px';
-      button.title='点击转向：'+entry.label;
+      button.title='定位 '+entry.item.label;
       button.onclick=()=>jumpToCue(entry.item.ref);
     });
   }
-  function hideCues(){bubble.hidden=true;target.hidden=true;secondary.hidden=true;line.style.visibility='hidden';avatar.show(false);cues.hidden=true;}
-  function revealSpeech(message,now,instant){
-    if(typing?.message===message)return;
-    speechSize.textContent=message; // Keep the final size and wrapping during the reveal.
-    if(instant||reducedMotion.matches){
-      typing={message,complete:true};
-      speech.textContent=message;
-      bubble.removeAttribute('data-typing');
+  function hideCues(){
+    bubble.hidden=true;target.hidden=true;secondary.hidden=true;cues.hidden=true;
+    line.style.visibility='hidden';
+  }
+  function positionLabel(point,width,height,occupied,protect){
+    const bw=bubble.offsetWidth,bh=bubble.offsetHeight,gap=24;
+    const candidates=[
+      {x:point.x+gap,y:point.y-bh/2},{x:point.x-bw-gap,y:point.y-bh/2},
+      {x:point.x-bw/2,y:point.y-bh-gap},{x:point.x-bw/2,y:point.y+gap},
+      {x:point.x+gap,y:point.y-bh-gap},{x:point.x-bw-gap,y:point.y-bh-gap},
+      {x:point.x+gap,y:point.y+gap},{x:point.x-bw-gap,y:point.y+gap}
+    ];
+    let winner,score=Infinity;
+    for(const [i,{x,y}] of candidates.entries()){
+      const rect={left:x,right:x+bw,top:y,bottom:y+bh};
+      if(x<8||y<8||rect.right>width-8||rect.bottom>height-8)continue;
+      if((protect&&overlapArea(rect,protect))||occupied.some(obstacle=>overlapArea(rect,obstacle)))continue;
+      const distance=Math.hypot(Math.max(x-point.x,point.x-rect.right,0),Math.max(y-point.y,point.y-rect.bottom,0));
+      const cost=distance+(i===lastSide?0:5)+i;
+      if(cost<score){winner={x,y,i,rect};score=cost;}
+    }
+    if(!winner){
+      bubble.hidden=true;
+      line.style.visibility='hidden';
       return;
     }
-    const letters=segmenter?Array.from(segmenter.segment(message),part=>part.segment):Array.from(message);
-    const cadence=Math.min(25,850/Math.max(1,letters.length));
-    let time=0;
-    const offsets=letters.map(letter=>{
-      const at=time;
-      time+=cadence+(/[，。！？；、]/.test(letter)?36:0);
-      return at;
-    });
-    typing={message,complete:false,letters,offsets,count:0,start:now};
-    speech.textContent='';
-    bubble.dataset.typing='true';
-    // 气泡自身轻轻弹入即可，不再有头像动画。
-    try{bubble.animate([
-      {translate:'0 6px',opacity:.55},
-      {translate:'0 -1px',opacity:1,offset:.62},
-      {translate:'0 0',opacity:1}
-    ],{duration:270,easing:'cubic-bezier(.2,.78,.32,1)'});}catch{}
-  }
-  function tickSpeech(now){
-    if(bubble.hidden||!typing||typing.complete)return;
-    if(reducedMotion.matches){
-      speech.textContent=typing.message;
-      typing.complete=true;bubble.removeAttribute('data-typing');return;
-    }
-    let count=typing.count;
-    while(count<typing.letters.length&&now-typing.start>=typing.offsets[count])count++;
-    if(count!==typing.count){
-      typing.count=count;
-      speech.textContent=typing.letters.slice(0,count).join('');
-    }
-    if(count===typing.letters.length){
-      typing.complete=true;
-      bubble.removeAttribute('data-typing');
-    }
+    lastSide=winner.i;
+    bubble.style.setProperty('--bubble-x',winner.x+'px');
+    bubble.style.setProperty('--bubble-y',winner.y+'px');
+    const x=THREE.MathUtils.clamp(point.x,winner.rect.left,winner.rect.right);
+    const y=THREE.MathUtils.clamp(point.y,winner.rect.top,winner.rect.bottom);
+    const leadRect={left:Math.min(x,point.x)-1,right:Math.max(x,point.x)+1,
+      top:Math.min(y,point.y)-1,bottom:Math.max(y,point.y)+1};
+    const blocked=(protect&&overlapArea(leadRect,protect))||occupied.some(rect=>overlapArea(leadRect,rect));
+    line.style.visibility=blocked?'hidden':'';
+    path.setAttribute('d','M '+x+' '+y+' L '+point.x+' '+point.y);
+    linkAnchor.setAttribute('cx',String(point.x));linkAnchor.setAttribute('cy',String(point.y));
   }
   function frame(now,sceneChanged){
     if(!active||!step)return false;
-    const more=()=>Boolean(layoutDirty||(typing&&!typing.complete)||(linger&&now<linger.end)||(reaction&&now<flashUntil));
+    const more=()=>Boolean(layoutDirty||(linger&&now<linger.end)||(reaction&&now<flashUntil));
     // A lead plug/unplug tween only flips the helper button out of "请稍候…" once
     // the animation finishes; refresh as soon as the connection settles.
     if(assist&&!!assist.busy!==connectionBusy){connectionBusy=!!assist.busy;if(!connectionBusy)refresh();}
     layoutDirty||=sceneChanged;
     if(now-lastFrame<40)return more();
     lastFrame=now;
-    const dialogOpen=document.hidden||!!document.querySelector('dialog[open]');
+    const dialogOpen=document.hidden||!drawer.hidden||!!document.querySelector('dialog[open]');
     if(dialogOpen!==sceneDialog){sceneDialog=dialogOpen;layoutDirty=true;}
     if(dialogOpen){
       if(layoutDirty)hideCues();
@@ -529,92 +762,58 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     }
     if(reaction&&now>flashUntil){
       reaction=null;layoutDirty=true;
-      avatar.react(step.waiting?'thinking':'idle',step.wrong?'confus':'attentif');
     }
     if(linger&&now>=linger.end){
       linger=null;layoutDirty=true;
-      avatar.react(step.waiting?'thinking':'idle',step.wrong?'confus':'attentif');
       
     }
-    if(!layoutDirty){tickSpeech(now);return more();}
+    if(!layoutDirty)return more();
     layoutDirty=false;
     const data=read();
+    const occupied=occupiedRects();
     const ref=linger?.anchor??step.anchor;
     const world=anchor(ref);
     const {clientWidth:width,clientHeight:height}=canvas;
-    const projectedPoint=project(world,width,height);
-    const real=projectedPoint&&visible(world,ref);
-    const closeView=Boolean(data.focused);
+    const point=project(world,width,height);
+    const real=Boolean(point&&visible(world,ref));
     const dmm=data.focused==='dmm';
     card.classList.toggle('guide-offscreen',!real);
-    if(step.id==='done'&&!reaction){hideCues();return more();}
-    const point=real?projectedPoint:(dmm?{x:width*.12,y:height*.43}:{x:width*.24,y:height*.43});
-    // 万用表读数时把目标环移到屏幕下沿，避免圆环压住数字和单位。
-    if(real&&!linger&&ref.type==='display'&&ref.station==='dmm')point.y+=50;
-    const close=real&&world.distanceTo(camera.position)<43;
-    const aimed=!linger&&step.aim&&close;
-    const aligned=aimed&&data.candidate===ref.id;
-    const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!closeView;
+    if(step.id==='done'&&!linger&&!reaction){hideCues();return more();}
+    updateCues(data,width,height,occupied);
+    line.style.visibility='hidden';
+    bubble.hidden=true;target.hidden=true;secondary.hidden=true;
+    if(!real)return more();
+    // Keep the multimeter's digits visible when guiding a reading.
+    if(!linger&&ref.type==='display'&&ref.station==='dmm')point.y+=50;
+    const aligned=!linger&&step.aim&&world.distanceTo(camera.position)<43&&data.candidate===ref.id;
+    const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!data.focused;
     const reading=step.action==='capture'&&data.focused===step.anchor.station&&!forced&&!dmm;
     const blocked=data.interacting&&ref.type==='control'&&!dmm;
-    bubble.hidden=!linger&&((aligned&&!forced)||quiet||reading||blocked);
-    if(!bubble.hidden){revealSpeech(linger?.text??step.text,now,!!linger);tickSpeech(now);}
-    avatar.show(!bubble.hidden);
-    target.hidden=!real||(!linger&&(quiet||reading||blocked));
+    if(!linger&&(quiet||reading||blocked))return more();
+
+    const warning=Boolean(step.alert||step.wrong||reaction==='confus');
     target.dataset.snap=String(Boolean(aligned||linger));
-    target.dataset.alert=String(Boolean(step.alert||step.wrong));
+    target.dataset.alert=String(warning);
     target.dataset.kind=ref.type;
     target.style.transform='translate('+point.x+'px,'+point.y+'px)';
-    tag.textContent=linger?'✓ 已完成':step.aim?step.portName:'';
+    target.hidden=occupied.some(rect=>point.x>=rect.left&&point.x<=rect.right&&point.y>=rect.top&&point.y<=rect.bottom);
     const reference=step.secondary&&forced&&!reading?project(anchor(step.secondary),width,height):null;
-    secondary.hidden=!reference;
     if(reference){
+      secondary.hidden=false;
       secondary.textContent=step.secondary.station==='millivolt'?'毫伏表':'对照仪表';
       secondary.style.transform='translate('+reference.x+'px,'+reference.y+'px)';
     }
-    line.style.visibility=bubble.hidden||!real?'hidden':'';
-    updateCues(data,width,height);
-    if(bubble.hidden)return more();
-    bubble.dataset.mood=linger?'done':reaction??(step.wrong?'confus':'attentif');
-    const bw=bubble.offsetWidth,bh=bubble.offsetHeight;
-    const hud=card.getBoundingClientRect();
-    const candidates=[
-      {x:point.x+37,y:point.y-bh*.72},
-      {x:point.x-bw-37,y:point.y-bh*.72},
-      {x:point.x-bw*.53,y:point.y-bh-38},
-      {x:point.x-bw*.53,y:point.y+38}
-    ];
-    const reportView=data.focused==='record';
+    if(target.hidden||(aligned&&!forced))return more();
+
+    const label=ref.type==='chip'?'µA741':step.portName?'→ '+step.portName:cueLabel(ref,data)||step.title;
+    const characters=Array.from(label.trim());
+    bubble.textContent=linger?'✓ 完成':characters.length>14?characters.slice(0,13).join('')+'…':label;
+    bubble.dataset.mood=linger?'done':warning?'confus':'attentif';
+    bubble.hidden=false;
     const face=['scope','gen','dmm','millivolt'].includes(data.focused);
     const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
-      reportView?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
-    function overlap(x,y,r){
-      return Math.max(0,Math.min(x+bw,r.right)-Math.max(x,r.left))*Math.max(0,Math.min(y+bh,r.bottom)-Math.max(y,r.top));
-    }
-    const readingView=step.anchor?.type==='display'||step.action==='capture';
-    const targetRect=readingView?{left:point.x-215,right:point.x+215,top:point.y-135,bottom:point.y+135}:
-      {left:point.x-46,right:point.x+46,top:point.y-46,bottom:point.y+46};
-    const choices=readingView?[...candidates,
-      {x:point.x-bw-230,y:point.y-bh*.42},{x:point.x+230,y:point.y-bh*.42},
-      {x:point.x-bw*.5,y:point.y+150}]:candidates;
-    let winner,score=Infinity;
-    choices.forEach((candidate,i)=>{
-      const x=THREE.MathUtils.clamp(candidate.x,12,Math.max(12,width-bw-12));
-      const y=THREE.MathUtils.clamp(candidate.y,55,Math.max(55,height-bh-22));
-      const cost=Math.abs(candidate.x-x)+Math.abs(candidate.y-y)+overlap(x,y,hud)*2.4+overlap(x,y,targetRect)*3.2+
-        (protect?overlap(x,y,protect)*.16:0)+(i===lastSide?0:34);
-      if(cost<score){winner={x,y,i};score=cost;}
-    });
-    lastSide=winner.i;
-    bubble.style.setProperty('--bubble-x',winner.x+'px');
-    bubble.style.setProperty('--bubble-y',winner.y+'px');
-    const tailX=THREE.MathUtils.clamp(point.x,winner.x+13,winner.x+bw-13);
-    const tailY=THREE.MathUtils.clamp(point.y,winner.y+12,winner.y+bh-12);
-    const dx=point.x-tailX,dy=point.y-tailY,len=Math.max(1,Math.hypot(dx,dy));
-    const tx=point.x-dx/len*9,ty=point.y-dy/len*9;
-    const path='M '+(tailX-dy/len*8)+' '+(tailY+dx/len*8)+' L '+tx+' '+ty+' L '+(tailX+dy/len*7)+' '+(tailY-dx/len*7);
-    for(const edge of paths)edge.setAttribute('d',path);
-    avatar.look(point.x-winner.x-40,point.y-winner.y-bh/2);
+      data.focused==='record'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
+    positionLabel(point,width,height,occupied,protect);
     return more();
   }
   return {
@@ -626,7 +825,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     setActive(value){
       active=value;layoutDirty=true;root.hidden=!value;
       if(value)refresh();
-      else {linger=null;reaction=null;hideCues();}
+      else {setDrawer(false);linger=null;reaction=null;hideCues();}
     },
     taskRead,
     connected(id,port){
@@ -635,10 +834,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       refresh();
       if(expected?.lead!==id)return;
       const valid=expected.physical?port===expected.port:read().equivalent(port,expected.port);
-      if(!valid||activeStep.wrong)flash('idle','confus');
+      if(!valid||activeStep.wrong)flash('confus');
       else {
-        linger={anchor:{type:'port',id:port,station:'board'},end:performance.now()+520,text:'接好了！'};
-        flash('wink','attentif',.52);
+        linger={anchor:{type:'port',id:port,station:'board'},end:performance.now()+520};
+        flash('attentif',.52);
       }
     },
     reportChanged(){
@@ -651,14 +850,13 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       }
       save();refresh();
     },
-    get cardInset(){
-      if(!active||root.hidden)return 0;
-      const rect=card.getBoundingClientRect();
-      if(!rect.width)return 0;
-      return Math.max(0,Math.min(innerWidth*.44,innerWidth-rect.left+12));
-    },
+    get cardInset(){return 0;},
     dispose(){
-      helper?.dispose();avatar.dispose();resultAvatar.dispose();root.remove();
+      helper?.dispose();
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown',closeOnEscape,true);
+      navToggle?.removeEventListener('click',toggleDrawer);
+      root.remove();
     }
   };
 }

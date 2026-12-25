@@ -1,250 +1,644 @@
-import {lab01Specs} from './guide-lab01.js';
-
-const wires=[
-  ['genTip','信号源探头'],['genGnd','信号源地夹'],
-  ['ch1Tip','CH1 探头'],['ch1Gnd','CH1 地夹'],
-  ['meterTip','毫伏表测量夹'],['meterGnd','毫伏表地夹']
+import { lab01Specs } from "./guide-lab01.js";
+import { icon } from "./ui/icons.js";
+const wires = [
+  ["genTip", "信号源探头"],
+  ["genGnd", "信号源地夹"],
+  ["ch1Tip", "CH1 探头"],
+  ["ch1Gnd", "CH1 地夹"],
+  ["meterTip", "毫伏表测量夹"],
+  ["meterGnd", "毫伏表地夹"],
 ];
-const steps=[
-  ['task','领取实验任务','打开讲义，确认测量条件和报告要求。','task'],
-  ...wires.map(([id,name])=>['lead:'+id,'连接'+name,'拿起'+name+'，按箱面提示接到信号点或公共地。','board']),
-  ...lab01Specs.flatMap(({setting},row)=>[
-    ['freq:'+row,'频率 · '+setting.split(' · ')[0],'在函数发生器上确认正弦波和教材频率。','gen'],
-    ['vpp:'+row,'幅度 · '+setting.split(' · ')[1],'在 AMPL 输入口设置幅度，确认使用正确单位。','gen'],
-    ...(row===0?[['output:0','开启主输出','按发生器 OUTPUT，再确认示波器 CH1 正在采集。','gen']]:[]),
-    ['scope:'+row,'调清 CH1 波形','检查通道、采集状态、时基和垂直档位。','scope'],
-    ['range:'+row,'核对毫伏表量程','量程要覆盖信号有效值，指针应落在便于读取的位置。','millivolt'],
-    ['read:'+row,'读取 '+setting,'用 CH1 看波形，并对照交流毫伏表。','scope'],
-    ['record:'+row,'记录 '+setting,'按读数填写这一行。','record']
+const steps = [
+  ["task", "领取实验任务", "确认测量条件和报告要求。", "task"],
+  ...wires.map(([id, n]) => [
+    "lead:" + id,
+    "连接" + n,
+    "按提示连接信号点或公共地。",
+    "board",
   ]),
-  ['prepare-diode','准备器件测量','关闭 MAIN 输出，把万用表调到 DIODE。','dmm'],
-  ...['A / B','1 / 2','1 / 3','2 / 3'].flatMap((pair,row)=>[1,2].map(col=>[
-    'sample:'+row+':'+col,(col===1?'测量 ':'换向测量 ')+pair,'用表笔接触指定端点，读取并记录压降或 OL。','board'
-  ])),
-  ['submit','核对并提交报告','核对原版报告中的信号数据和器件判定。','record']
+  ...lab01Specs.flatMap(({ setting }, r) => [
+    [
+      "freq:" + r,
+      "频率 · " + setting.split(" · ")[0],
+      "确认发生器频率。",
+      "gen",
+    ],
+    [
+      "vpp:" + r,
+      "幅度 · " + setting.split(" · ")[1],
+      "确认信号幅度与单位。",
+      "gen",
+    ],
+    ...(r === 0
+      ? [["output:0", "开启主输出", "确认示波器正在采集。", "gen"]]
+      : []),
+    ["scope:" + r, "调清 CH1 波形", "检查时基和垂直档位。", "scope"],
+    ["range:" + r, "核对毫伏表量程", "量程覆盖信号有效值。", "millivolt"],
+    ["read:" + r, "读取 " + setting, "对照 CH1 与交流毫伏表。", "scope"],
+    ["record:" + r, "记录 " + setting, "按读数填写这一行。", "record"],
+  ]),
+  ["prepare-diode", "准备器件测量", "关闭输出并将万用表调至 DIODE。", "dmm"],
+  ...["A / B", "1 / 2", "1 / 3", "2 / 3"].flatMap((pair, r) =>
+    [1, 2].map((c) => [
+      "sample:" + r + ":" + c,
+      (c === 1 ? "测量 " : "换向测量 ") + pair,
+      "记录压降或 OL。",
+      "board",
+    ]),
+  ),
+  ["submit", "核对与提交报告", "核对测量数据和器件判定。", "record"],
 ];
-const index=new Map(steps.map(([id],i)=>[id,i]));
-
-export function timelineIndex(step){
-  if(step.timelineIndex!==undefined)return step.timelineIndex;
-  const parts=step.id.split(':');
-  if(step.id==='done')return steps.length-1;
-  if(step.phase===1||step.phase===5)return index.get(parts[0]);
-  if(step.phase===2&&parts[0]==='wire')return index.get('lead:'+parts[1])??1;
-  if(step.phase===4){
-    if(step.sample)return index.get('sample:'+step.sample.join(':'));
-    return index.get('prepare-diode');
-  }
-  const type=parts[0];
-  const group={
-    sine:'freq',freq:'freq',vpp:'vpp',output:'output',channel:'scope',run:'scope',settle:'scope',autoset:'scope',
-    range:'range','meter-wait':'range',measure:'read',record:'record'
-  };
-  const row=step.signalRow??0;
-  if(step.id==='fault'||step.id==='bridge')return index.get('lead:meterGnd');
-  const name=group[type]??'freq';
-  return index.get(name+':'+(name==='output'?0:row));
+const index = new Map(steps.map(([id], i) => [id, i]));
+export const timelineEntries = steps;
+export function timelineIndex(step) {
+  if (step.timelineIndex !== undefined) return step.timelineIndex;
+  const p = step.id.split(":");
+  if (step.id === "done") return steps.length - 1;
+  if (step.phase === 1 || step.phase === 5) return index.get(p[0]);
+  if (step.phase === 2 && p[0] === "wire")
+    return index.get("lead:" + p[1]) ?? 1;
+  if (step.phase === 4)
+    return step.sample
+      ? index.get("sample:" + step.sample.join(":"))
+      : index.get("prepare-diode");
+  const g = {
+      sine: "freq",
+      freq: "freq",
+      vpp: "vpp",
+      output: "output",
+      channel: "scope",
+      run: "scope",
+      settle: "scope",
+      autoset: "scope",
+      range: "range",
+      "meter-wait": "range",
+      measure: "read",
+      record: "record",
+    },
+    n = g[p[0]] ?? "freq";
+  return index.get(n + ":" + (n === "output" ? 0 : (step.signalRow ?? 0)));
 }
+// Shared by the node boxes, their connection points and fit-to-view.
+const nodeWidth = 192, nodeHeight = 108;
+const rowPitch = nodeHeight + 28;
+const displayText = text => text.replace(/(\d) +(?=(?:[kMGmµμ]?(?:Hz|V|A|Ω|F|s)|Vpp|Vrms)\b)/g, "$1\u00a0");
 
-export const timelineEntries=steps;
-
-export function createTimeline(card,focus,entries=steps,{onJump=()=>{},onCurrent=()=>{},phases=[]}={}){
-  const scroller=card.querySelector('.guide-timeline');
-  const back=card.querySelector('[data-current]');
-  const preview=card.querySelector('.guide-preview');
-  if(preview)preview.hidden=true;
-  const previous=card.querySelector('[data-step-back]');
-  const next=card.querySelector('[data-step-forward]');
-  function center(i,instant=false){
-    if(!rows[i]||rows[i].item.hidden)return;
-    const viewport=scroller.getBoundingClientRect(),row=rows[i].item.getBoundingClientRect();
-    const rowTop=row.top-viewport.top+scroller.scrollTop,rowBottom=rowTop+row.height;
-    const pad=10;
-    let top=scroller.scrollTop;
-    if(rowTop<top+pad)top=rowTop-6;
-    else if(rowBottom>top+viewport.height-pad)top=rowBottom-viewport.height+6;
-    const maxTop=Math.max(0,scroller.scrollHeight-viewport.height);
-    top=Math.max(0,Math.min(top,maxTop));
-    if(Math.abs(top-scroller.scrollTop)<1)return;
-    scroller.scrollTo({top,behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  }
-  const rows=new Array(entries.length);
-  const groups=[];
-  const manualOpen=new Set();
-  let cursor=-1,wasDone=false,wasLocked=false,locked=false,done=false;
-  // Long course timelines (02/05/08/09) are split into collapsible phase
-  // groups so the student sees the phase outline first and only expands the
-  // steps they need; short timelines stay a single flat list. Step rows are
-  // created the first time their phase opens, so a 1361-step course no longer
-  // puts thousands of hidden nodes in the DOM up front.
-  const hasGroups=entries.length>=60&&entries.every(entry=>Number.isFinite(entry[5])&&entry[5]>0);
-  function addRow(i,parent){
-    const title=entries[i][1];
-    const item=document.createElement('li');
-    const button=document.createElement('button');button.type='button';
-    button.title=title;button.dataset.stepIndex=String(i);
-    const number=document.createElement('span');number.className='guide-step-number';number.textContent=String(i+1);
-    const label=document.createElement('span');label.className='guide-step-name';label.textContent=title;
-    const state=document.createElement('small');state.className='guide-step-state';
-    button.append(number,label,state);item.append(button);
-    (parent??scroller).append(item);
-    button.onclick=()=>onJump(i,entries[i]);
-    rows[i]={item,button,state,group:null};
-  }
-  function paintRow(i){
-    const row=rows[i];if(!row)return;
-    const stateName=i<cursor||done?'done':i===cursor?'now':'todo';
-    if(row.item.dataset.state!==stateName)row.item.dataset.state=stateName;
-    const stateText=stateName==='done'?'已完成':stateName==='now'?'当前':'待完成';
-    if(row.state.textContent!==stateText)row.state.textContent=stateText;
-    row.button.disabled=locked;
-    if(i===cursor)row.button.setAttribute('aria-current','step');
-    else row.button.removeAttribute('aria-current');
-  }
-  function ensureGroupRows(group){
-    if(group.built)return;
-    group.built=true;
-    const fragment=document.createDocumentFragment();
-    for(let i=group.start;i<group.end;i++){addRow(i,fragment);rows[i].group=group;}
-    if(group.after&&group.after.parentNode===scroller)scroller.insertBefore(fragment,group.after);
-    else scroller.append(fragment);
-  }
-  function expandGroup(group,open,manual=false){
-    if(manual){if(open)manualOpen.add(group);else manualOpen.delete(group);}
-    if(!group||group.expanded===open)return;
-    group.expanded=open;
-    group.toggle.setAttribute('aria-expanded',String(open));
-    group.caret.textContent=open?'▾':'▸';
-    group.headerRow.dataset.open=String(open);
-    if(open){
-      ensureGroupRows(group);
-      for(let i=group.start;i<group.end;i++)if(rows[i]){rows[i].item.hidden=false;paintRow(i);}
-      if(manual)requestAnimationFrame(()=>{
-        const viewTop=scroller.getBoundingClientRect().top;
-        const rowTop=group.headerRow.getBoundingClientRect().top;
-        const target=Math.max(0,scroller.scrollTop+rowTop-viewTop-2);
-        scroller.scrollTo({top:target,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+export function buildQuestNodes(entries, phases) {
+  const nodes = [],
+    lab01 = entries === steps,
+    add = (title, phaseLabel, glyph, indices, branch = null) => {
+      if (!indices.length) return;
+      const i = nodes.length;
+      nodes.push({
+        id: "N-" + String(i + 1).padStart(2, "0"),
+        title,
+        phaseLabel,
+        glyph,
+        indices,
+        startIndex: indices[0],
+        endIndex: indices.at(-1),
+        totalCount: indices.length,
+        branch,
+      x: 40 + (i % 4) * (nodeWidth + 16),
+        y: 40 + Math.floor(i / 4) * rowPitch,
+        edges: i
+          ? [[nodes[i - 1].id, "N-" + String(i + 1).padStart(2, "0")]]
+          : [],
       });
-    }else{
-      for(let i=group.start;i<group.end;i++)if(rows[i])rows[i].item.hidden=true;
-    }
-  }
-  if(hasGroups){
-    entries.forEach((entry,i)=>{
-      const phase=entry[5];
-      let group=groups[groups.length-1];
-      if(!group||group.phase!==phase){
-        const previousGroup=group;
-        group={phase,start:i,end:i+1,expanded:false,built:false,after:null};
-        const headerRow=document.createElement('li');headerRow.className='guide-group-row';
-        const toggle=document.createElement('button');toggle.type='button';toggle.className='guide-group-toggle';
-        toggle.setAttribute('aria-expanded','false');
-        const caret=document.createElement('span');caret.className='guide-group-caret';caret.textContent='▸';caret.setAttribute('aria-hidden','true');
-        const name=document.createElement('span');name.className='guide-group-name';
-        name.textContent='阶段 '+phase+(phases[phase-1]?' · '+phases[phase-1]:'');
-        const count=document.createElement('small');count.className='guide-group-count';
-        toggle.append(caret,name,count);headerRow.append(toggle);scroller.append(headerRow);
-        if(previousGroup)previousGroup.after=headerRow;
-        Object.assign(group,{headerRow,toggle,caret,name,count});
-        toggle.onclick=()=>expandGroup(group,!group.expanded,true);
-        groups.push(group);
-      }else group.end=i+1;
+    };
+  if (lab01) {
+    add("领取实验任务", "实验任务", "book-open", [0]);
+    add(
+      "仪表并联接线",
+      "探头与公共地",
+      "cable",
+      entries.flatMap((e, i) => (e[0].startsWith("lead:") ? [i] : [])),
+    );
+    lab01Specs.forEach((spec, r) =>
+      add(
+        "测点 · " + spec.setting.split(" · ")[0],
+        "信号测量",
+        "activity",
+        entries.flatMap((e, i) =>
+          /^(freq|vpp|output|scope|range|read|record):/.test(e[0]) &&
+          e[0].endsWith(":" + r)
+            ? [i]
+            : [],
+        ),
+        r,
+      ),
+    );
+    add(
+      "二 / 三极管器件测试",
+      "器件测试",
+      "cpu",
+      entries.flatMap((e, i) =>
+        /^(prepare-diode|sample:)/.test(e[0]) ? [i] : [],
+      ),
+    );
+    add("核对与提交报告", "报告提交", "award", [entries.length - 1]);
+  } else {
+    const groups = [];
+    phases.forEach((phase, p) => {
+      const ids = entries.flatMap((e, i) =>
+        (Number(e[5]) || 1) === p + 1 ? [i] : [],
+      );
+      if (!ids.length) return;
+      const parts =
+          ids.length > 45
+            ? Math.min(3, Math.max(2, Math.ceil(ids.length / 55)))
+            : 1,
+        size = Math.ceil(ids.length / parts);
+      for (let k = 0; k < parts; k++) {
+        const chunk = ids.slice(k * size, (k + 1) * size);
+        if (chunk.length)
+          groups.push({
+            phase,
+            indices: chunk,
+            part: parts > 1 ? k + 1 : 0,
+            total: parts,
+          });
+      }
     });
-    for(const group of groups)group.count.textContent='0/'+(group.end-group.start);
-  }else{
-    entries.forEach((_,i)=>addRow(i));
+    while (groups.length > 18) {
+      let at = 0,
+        min = Infinity;
+      for (let i = 0; i < groups.length - 1; i++) {
+        const n = groups[i].indices.length + groups[i + 1].indices.length;
+        if (n < min) {
+          at = i;
+          min = n;
+        }
+      }
+      groups.splice(at, 2, {
+        phase: groups[at].phase + " · " + groups[at + 1].phase,
+        indices: [...groups[at].indices, ...groups[at + 1].indices],
+      });
+    }
+    groups.forEach((g) => {
+      const ids = g.indices.map((i) => entries[i][0]),
+        initial = ids.includes("task"),
+        final = ids.some((id) => /^(submit|report)$/.test(id)),
+        title = initial
+          ? "领取实验任务"
+          : final
+            ? "核对与提交报告"
+            : g.part
+              ? g.phase + " · " + g.part + "/" + g.total
+              : g.phase;
+      const glyph = initial
+        ? "book-open"
+        : final
+          ? "award"
+          : /接线|并联|导线|跳线/.test(g.phase)
+            ? "cable"
+            : /测|读数|记录|波形|频率/.test(g.phase)
+              ? "activity"
+              : /器件|调零|芯片/.test(g.phase)
+                ? "cpu"
+                : "gauge";
+      add(title, g.phase, glyph, g.indices);
+    });
   }
-  back.onclick=()=>{onCurrent();if(cursor>=0)center(cursor);};
-  previous.onclick=()=>{if(cursor>0)onJump(cursor-1,entries[cursor-1]);};
-  next.onclick=()=>{if(cursor>=0&&cursor<entries.length-1)onJump(cursor+1,entries[cursor+1]);};
-  return (step,courseIndex,{locked:isLocked=false}={})=>{
-    const activeIndex=courseIndex??timelineIndex(step);
-    done=step.id==='done';locked=isLocked;
-    previous.disabled=locked||activeIndex<=0;
-    next.disabled=locked||activeIndex>=entries.length-1;
-    back.disabled=locked;
-    if(!Number.isInteger(activeIndex)||activeIndex<0||activeIndex>=entries.length)return;
-    if(cursor===activeIndex&&done===wasDone&&locked===wasLocked)return;
-    const first=cursor<0;
-    const previousCursor=cursor,previousDone=wasDone,previousLocked=wasLocked;
-    const moved=activeIndex!==cursor;
-    cursor=activeIndex;wasDone=done;wasLocked=locked;
-    if(hasGroups){
-      if(moved){
-        const activeGroup=groups.find(group=>activeIndex>=group.start&&activeIndex<group.end);
-        if(activeGroup&&!activeGroup.expanded)expandGroup(activeGroup,true);
-        // Accordion: close groups that were only opened automatically while
-        // walking through them; groups the user opened by hand stay open.
-        for(const group of groups)if(group!==activeGroup&&group.expanded&&!manualOpen.has(group))expandGroup(group,false);
+  const branch = lab01 ? nodes.filter((n) => n.branch !== null) : [];
+  if (branch.length === 4) {
+    const pitch = nodeWidth + 24;
+    const middle = 22 + 1.5 * rowPitch;
+    nodes[0].x = 32;
+    nodes[0].y = middle;
+    nodes[1].x = 32 + pitch;
+    nodes[1].y = middle;
+    branch.forEach((n, i) => {
+      n.x = 32 + 2 * pitch;
+      n.y = 22 + i * rowPitch;
+      n.edges = [["N-02", n.id]];
+    });
+    const device = nodes.at(-2),
+      report = nodes.at(-1);
+    device.x = 32 + 3 * pitch;
+    device.y = middle;
+    device.edges = branch.map((n) => [n.id, device.id]);
+    report.x = 32 + 4 * pitch;
+    report.y = middle;
+    report.edges = [[device.id, report.id]];
+  }
+  return nodes;
+}
+export function createTimeline(
+  panel,
+  entries = steps,
+  { onJump = () => {}, onCurrent = () => {}, phases = [] } = {},
+) {
+  const list = panel.querySelector(".guide-timeline"),
+    search = panel.querySelector(".guide-search input"),
+    results = panel.querySelector(".guide-search-results"),
+    more = panel.querySelector("[data-search-more]"),
+    back = panel.querySelector("[data-current]"),
+    prev = panel.querySelector("[data-step-back]"),
+    next = panel.querySelector("[data-step-forward]"),
+    view = panel.querySelector(".quest-canvas-viewport"),
+    layer = panel.querySelector(".quest-node-layer"),
+    head = panel.querySelector(".quest-inspector-head"),
+    progress = panel.querySelector(".quest-canvas-progress"),
+    nodes = buildQuestNodes(entries, phases),
+    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  layer.style.setProperty("--node-width", nodeWidth + "px");
+  layer.style.setProperty("--node-height", nodeHeight + "px");
+  svg.classList.add("quest-edges");
+  svg.setAttribute("aria-hidden", "true");
+  let cursor = 0,
+    done = false,
+    locked = false,
+    opened = false,
+    selected = nodes[0],
+    fitScale = 1,
+    query = "",
+    matches = [],
+    rendered = 0,
+    rows = [],
+    scale = 1,
+    x = 18,
+    y = 18,
+    drag;
+  const buttons = [],
+    hay = entries.map((e) =>
+      (
+        e[1] +
+        " " +
+        (e[2] ?? "") +
+        " " +
+        (phases[(Number(e[5]) || 1) - 1] ?? "")
+      )
+        .normalize("NFKC")
+        .toLowerCase(),
+    ),
+    zoomLabel = panel.querySelector("[data-zoom-reset]"),
+    clearBtn = panel.querySelector("[data-search-clear]"),
+    transform = () => {
+      layer.style.transform =
+        "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+      if (zoomLabel) zoomLabel.textContent = Math.round(scale * 100) + "%";
+    },
+    fitView = (initial = false) => {
+      if (!nodes.length || !view.clientWidth || !view.clientHeight) return;
+      const minX = Math.min(...nodes.map((n) => n.x)),
+        maxX = Math.max(...nodes.map((n) => n.x + nodeWidth)),
+        minY = Math.min(...nodes.map((n) => n.y)),
+        maxY = Math.max(...nodes.map((n) => n.y + nodeHeight)),
+        gw = Math.max(nodeWidth, maxX - minX),
+        gh = Math.max(nodeHeight, maxY - minY),
+        vw = view.clientWidth,
+        vh = Math.max(180, view.clientHeight - 54);
+      fitScale = Math.min(1, Math.min((vw - 48) / gw, (vh - 44) / gh));
+      scale = fitScale;
+      x = (vw - gw * scale) / 2 - minX * scale;
+      y = (vh - gh * scale) / 2 - minY * scale + 6;
+      transform();
+    },
+    center = () => {
+      if (selected) {
+        scale = 1;
+        x = view.clientWidth / 2 - selected.x - nodeWidth / 2;
+        y = Math.max(24, (view.clientHeight - 54) / 2 - selected.y - nodeHeight / 2);
+        transform();
       }
-      for(const group of groups){
-        const doneCount=done?group.end-group.start:Math.min(Math.max(cursor-group.start,0),group.end-group.start);
-        const text=doneCount+'/'+(group.end-group.start);
-        if(group.count.textContent!==text)group.count.textContent=text;
+    },
+    current = () =>
+      nodes.find((n) => cursor >= n.startIndex && cursor <= n.endIndex) ||
+      nodes[0];
+  function paint() {
+    nodes.forEach((n, i) => {
+      const count = n.indices.filter((k) => done || k < cursor).length,
+        state =
+          count === n.totalCount
+            ? "done"
+            : cursor >= n.startIndex && cursor <= n.endIndex && !done
+              ? "now"
+              : "todo",
+        b = buttons[i];
+      b.dataset.state = state;
+      b.classList.toggle("is-selected", n === selected);
+      b.setAttribute("aria-pressed", String(n === selected));
+      b.querySelector(".quest-node-status").textContent =
+        state === "done" ? "已完成" : state === "now" ? "进行中" : "待进行";
+      b.querySelector(".quest-node-count").textContent =
+        count + "/" + n.totalCount;
+      b.querySelector(".quest-node-meter i").style.width =
+        (count / n.totalCount) * 100 + "%";
+    });
+    svg.replaceChildren();
+    for (const n of nodes)
+      for (const [a, b] of n.edges) {
+        const f = nodes.find((v) => v.id === a),
+          t = nodes.find((v) => v.id === b);
+        if (!f || !t) continue;
+        const path = document.createElementNS(svg.namespaceURI, "path"),
+          sx = f.x + nodeWidth,
+          sy = f.y + nodeHeight / 2,
+          tx = t.x,
+          ty = t.y + nodeHeight / 2;
+        let d;
+        if (tx >= sx + 8) {
+          const m = (sx + tx) / 2;
+          d = "M " + sx + " " + sy + " H " + m + " V " + ty + " H " + tx;
+        } else {
+          const midY = (sy + ty) / 2;
+          d =
+            "M " +
+            sx +
+            " " +
+            sy +
+            " H " +
+            (sx + 18) +
+            " V " +
+            midY +
+            " H " +
+            (tx - 18) +
+            " V " +
+            ty +
+            " H " +
+            tx;
+        }
+        path.setAttribute("d", d);
+        path.setAttribute(
+          "class",
+          f.endIndex < cursor || done
+            ? "is-done"
+            : f.endIndex <= cursor && t.startIndex > cursor
+              ? "is-active"
+              : "is-todo",
+        );
+        svg.append(path);
+        const dot = document.createElementNS(svg.namespaceURI, "circle");
+        dot.setAttribute("cx", sx);
+        dot.setAttribute("cy", sy);
+        dot.setAttribute("r", "3");
+        dot.setAttribute("class", path.getAttribute("class"));
+        svg.append(dot);
       }
+    progress.textContent =
+      String(cursor + 1).padStart(2, "0") + "/" + entries.length;
+    if (selected) {
+      const count = selected.indices.filter((i) => done || i < cursor).length;
+      head.querySelector(".quest-inspector-code").textContent = selected.id;
+      head.querySelector(".quest-inspector-title").textContent = displayText(selected.title);
+      head.querySelector(".quest-inspector-phase").textContent =
+        selected.phaseLabel;
+      head.querySelector(".quest-inspector-count").textContent =
+        "已完成 " + count + " / " + selected.totalCount + " 步";
+      const jump = head.querySelector("[data-node-jump]");
+      jump.hidden =
+        locked ||
+        (!done && cursor >= selected.startIndex && cursor <= selected.endIndex);
+      jump.onclick = () =>
+        onJump(selected.startIndex, entries[selected.startIndex]);
     }
-    // Only rows whose state can have changed repaint: all when the first step
-    // renders or the locked/done state flips, otherwise the small range
-    // between the previous and current cursor. This keeps deep jumps fast.
-    if(first||done!==previousDone||locked!==previousLocked){
-      for(let i=0;i<entries.length;i++)if(rows[i])paintRow(i);
-    }else{
-      const lo=Math.min(previousCursor,cursor),hi=Math.max(previousCursor,cursor);
-      for(let i=lo;i<=hi;i++)if(rows[i])paintRow(i);
+  }
+  function paintRow(r) {
+    const st =
+      done || r.index < cursor ? "done" : r.index === cursor ? "now" : "todo";
+    r.item.dataset.state = st;
+    r.button.disabled = locked;
+    r.state.textContent =
+      st === "done" ? "已完成" : st === "now" ? "当前步骤" : "待完成";
+  }
+  function append(limit) {
+    const frag = document.createDocumentFragment();
+    for (const i of matches.slice(rendered, rendered + limit)) {
+      const e = entries[i],
+        li = document.createElement("li"),
+        b = document.createElement("button");
+      b.type = "button";
+      b.className = "quest-step-row";
+      b.innerHTML =
+        '<span class="guide-step-number"></span><strong class="guide-step-name"></strong><span class="guide-step-description"></span><small class="guide-step-state"></small>';
+      const [num, title, desc, state] = b.children;
+      num.textContent = String(i + 1).padStart(2, "0");
+      title.textContent = displayText(e[1]);
+      desc.textContent = displayText(e[2] ?? "");
+      b.onclick = () => onJump(i, e);
+      const r = { index: i, item: li, button: b, state };
+      rows.push(r);
+      paintRow(r);
+      li.append(b);
+      frag.append(li);
     }
-    requestAnimationFrame(()=>center(cursor,first));
+    rendered = rows.length;
+    list.append(frag);
+    more.hidden = !query || rendered >= matches.length;
+  }
+  function render() {
+    if (!opened) return;
+    if (query) {
+      const terms = query.split(/\s+/);
+      matches = hay.flatMap((v, i) =>
+        terms.every((t) => v.includes(t)) ? [i] : [],
+      );
+      results.hidden = false;
+      results.textContent = matches.length
+        ? "找到 " + matches.length + " 个步骤"
+        : "没有匹配的步骤";
+    } else {
+      matches = selected.indices;
+      results.hidden = true;
+    }
+    rendered = 0;
+    rows = [];
+    list.replaceChildren();
+    append(query ? 80 : matches.length);
+    list.scrollTop = 0;
+  }
+  nodes.forEach((n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quest-node";
+    b.style.left = n.x + "px";
+    b.style.top = n.y + "px";
+    b.style.width = nodeWidth + "px";
+    b.style.height = nodeHeight + "px";
+    b.innerHTML =
+      '<span class="quest-node-code"></span><span class="quest-node-status"></span><span class="quest-node-icon"></span><strong class="quest-node-title"></strong><span class="quest-node-meter"><i></i></span><span class="quest-node-count"></span>';
+    b.querySelector(".quest-node-code").textContent = n.id;
+    b.querySelector(".quest-node-icon").innerHTML = icon(n.glyph);
+    b.querySelector(".quest-node-title").textContent = displayText(n.title);
+    b.onclick = () => {
+      selected = n;
+      search.value = "";
+      query = "";
+      if (clearBtn) clearBtn.hidden = true;
+      render();
+      paint();
+    };
+    buttons.push(b);
+    layer.append(b);
+  });
+  layer.prepend(svg);
+  view.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".quest-node")) return;
+    drag = { x: e.clientX - x, y: e.clientY - y, id: e.pointerId };
+    view.setPointerCapture(e.pointerId);
+    view.classList.add("is-panning");
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (drag?.id !== e.pointerId) return;
+    x = e.clientX - drag.x;
+    y = e.clientY - drag.y;
+    transform();
+  });
+  const stop = () => {
+    drag = null;
+    view.classList.remove("is-panning");
+  };
+  view.addEventListener("pointerup", stop);
+  view.addEventListener("pointercancel", stop);
+  view.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      scale = Math.max(
+        Math.min(0.65, fitScale),
+        Math.min(1.35, scale * Math.exp(-e.deltaY * 0.001)),
+      );
+      transform();
+    },
+    { passive: false },
+  );
+  panel.querySelector("[data-zoom-in]").onclick = () => {
+    scale = Math.min(1.35, scale + 0.1);
+    transform();
+  };
+  panel.querySelector("[data-zoom-out]").onclick = () => {
+    scale = Math.max(0.55, scale - 0.1);
+    transform();
+  };
+  panel.querySelector("[data-zoom-reset]").onclick = () => fitView(true);
+  panel.querySelector("[data-center-current]").onclick = () => {
+    selected = current();
+    search.value = "";
+    query = "";
+    if (clearBtn) clearBtn.hidden = true;
+    render();
+    paint();
+    center();
+  };
+  search.oninput = () => {
+    query = search.value.trim().normalize("NFKC").toLowerCase();
+    if (clearBtn) clearBtn.hidden = !search.value.length;
+    render();
+  };
+  if (clearBtn) {
+    clearBtn.hidden = true;
+    clearBtn.onclick = () => {
+      search.value = "";
+      query = "";
+      clearBtn.hidden = true;
+      render();
+      search.focus();
+    };
+  }
+  more.onclick = () => append(80);
+  back.onclick = () => {
+    onCurrent();
+    selected = current();
+    search.value = "";
+    query = "";
+    render();
+    paint();
+  };
+  prev.onclick = () => {
+    if (cursor > 0) onJump(cursor - 1, entries[cursor - 1]);
+  };
+  next.onclick = () => {
+    if (cursor < entries.length - 1) onJump(cursor + 1, entries[cursor + 1]);
+  };
+  function update(step, at, { locked: isLocked = false } = {}) {
+    at = at ?? timelineIndex(step);
+    if (!Number.isInteger(at) || at < 0 || at >= entries.length) return;
+    if (at === cursor && done === (step.id === "done") && locked === isLocked)
+      return;
+    cursor = at;
+    done = step.id === "done";
+    locked = isLocked;
+    prev.disabled = locked || cursor <= 0;
+    next.disabled = locked || cursor >= entries.length - 1;
+    back.disabled = locked;
+    if (opened) {
+      paint();
+      if (query || !rows.length) render();
+      else rows.forEach(paintRow);
+    }
+  }
+  update.setView = (_, open) => {
+    const entering = open && !opened;
+    opened = open;
+    if (!open) {
+      list.replaceChildren();
+      rows = [];
+      return;
+    }
+    if (entering) selected = current();
+    query = search.value.trim().normalize("NFKC").toLowerCase();
+    paint();
+    render();
+    if (entering) {
+      if (view.clientWidth > 0) fitView(true);
+      else requestAnimationFrame(() => fitView(true));
+    }
+  };
+  return update;
+}
+export function createTimelineTools(
+  card,
+  { onAuto, onRecord, onDemoToggle, onDemoStop, onDemoStep },
+) {
+  const tools = document.createElement("section");
+  tools.className = "guide-timeline-tools";
+  tools.setAttribute("aria-label", "演示与助教控制");
+  tools.innerHTML =
+    '<div class="guide-helper-actions" hidden><button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-auto hidden>帮我做这一步</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-record hidden>记录到报告</button></div><div class="guide-demo-actions"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-toggle></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-step hidden></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-stop hidden>退出</button></div><p class="guide-tools-status" role="status" hidden></p>';
+  card.querySelector(".guide-drawer-tools").append(tools);
+  const auto = tools.querySelector("[data-help-auto]"),
+    record = tools.querySelector("[data-help-record]"),
+    toggle = tools.querySelector("[data-demo-toggle]"),
+    step = tools.querySelector("[data-demo-step]"),
+    stop = tools.querySelector("[data-demo-stop]"),
+    status = tools.querySelector(".guide-tools-status"),
+    helpers = tools.querySelector(".guide-helper-actions");
+  auto.onclick = onAuto;
+  record.onclick = onRecord;
+  toggle.onclick = onDemoToggle;
+  step.onclick = onDemoStep;
+  stop.onclick = onDemoStop;
+  const labels = {
+    idle: icon("play") + " 开始自动演示",
+    playing: icon("pause") + " 暂停",
+    paused: icon("play") + " 继续演示",
+    finished: icon("play") + " 重播演示",
+  };
+  return ({
+    canAuto = true,
+    canRecord = false,
+    demo = "idle",
+    busy = false,
+    running = false,
+    status: message = "",
+  } = {}) => {
+    const showing = demo !== "idle";
+    tools.dataset.demo = demo;
+    tools.dataset.running = String(Boolean(running));
+    auto.hidden = showing || !canAuto;
+    record.hidden = !canRecord;
+    helpers.hidden = showing || (!canAuto && !canRecord);
+    auto.disabled = busy && !running;
+    record.disabled = busy && !running;
+    auto.textContent = running ? "正在做…" : busy ? "请稍候…" : "帮我做这一步";
+    toggle.innerHTML = labels[demo] ?? labels.idle;
+    toggle.disabled = busy && !showing;
+    step.hidden = demo !== "paused";
+    step.disabled = busy;
+    step.innerHTML = icon("step-forward") + " 单步";
+    stop.hidden = !showing;
+    status.textContent = message || (showing ? "演示数据独立保存" : "");
+    status.hidden = !status.textContent;
   };
 }
-
-export function createTimelineTools(card,{onAuto,onRecord,onDemoToggle,onDemoStop,onDemoStep}){
-  const tools=document.createElement('section');
-  tools.className='guide-timeline-tools';
-  tools.setAttribute('aria-label','操作辅助与实验演示');
-  tools.innerHTML=`
-    <div class="guide-helper-actions" hidden>
-      <button type="button" data-help-auto hidden>帮我做这一步</button>
-      <button type="button" data-help-record hidden>记录到报告</button>
-    </div>
-    <div class="guide-demo-actions" aria-label="演示控制">
-      <button type="button" data-demo-toggle>开始自动演示</button>
-      <button type="button" data-demo-step hidden>演示一步</button>
-      <button type="button" data-demo-stop hidden>退出演示</button>
-    </div>
-    <p class="guide-tools-status" role="status" hidden></p>`;
-  card.append(tools);
-  const helpers=tools.querySelector('.guide-helper-actions');
-  const auto=tools.querySelector('[data-help-auto]');
-  const record=tools.querySelector('[data-help-record]');
-  const toggle=tools.querySelector('[data-demo-toggle]');
-  const step=tools.querySelector('[data-demo-step]');
-  const stop=tools.querySelector('[data-demo-stop]');
-  const statusLine=tools.querySelector('.guide-tools-status');
-  auto.onclick=onAuto;
-  record.onclick=onRecord;
-  toggle.onclick=onDemoToggle;
-  step.onclick=onDemoStep;
-  stop.onclick=onDemoStop;
-  const demoLabels={idle:'开始自动演示',playing:'暂停演示',paused:'继续演示',finished:'重播演示'};
-  return ({canAuto=true,canRecord=false,demo='idle',busy=false,running=false,status=''}={})=>{
-    const showingDemo=demo!=='idle';
-    tools.dataset.demo=demo;
-    tools.dataset.running=String(Boolean(running));
-    // 「帮我做这一步」每一步都常显可点；执行中显示“正在做…”，此时再点会排队接着做下一步。
-    auto.hidden=showingDemo||!canAuto;
-    record.hidden=!canRecord;
-    helpers.hidden=showingDemo||(!canAuto&&!canRecord);
-    auto.disabled=busy&&!running;
-    record.disabled=busy&&!running;
-    const autoLabel=running?'正在做…':(busy?'请稍候…':'帮我做这一步');
-    if(auto.textContent!==autoLabel)auto.textContent=autoLabel;
-    toggle.textContent=demoLabels[demo]??demoLabels.idle;
-    toggle.disabled=busy&&!showingDemo;
-    step.hidden=demo!=='paused';
-    step.disabled=busy;
-    stop.hidden=!showingDemo;
-    const message=status||(showingDemo?'演示数据独立保存': '');
-    if(statusLine.textContent!==message)statusLine.textContent=message;
-    statusLine.hidden=!message;
-  };
-}
-

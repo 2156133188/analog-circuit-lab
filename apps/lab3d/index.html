@@ -5,78 +5,96 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>模拟电子技术实验室</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="game/style.css?v=rsi-view-24">
-<link rel="stylesheet" href="game/controls-guide.css?v=guide-2">
+<link rel="stylesheet" href="game/ui/tokens.css?v=ui-8">
+<link rel="stylesheet" href="game/ui/components.css?v=ui-8">
+<link rel="stylesheet" href="game/style.css?v=ui-8">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-8">
 </head>
 <body>
 <div id="view"></div>
-<div id="boot" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#191d1c;color:#e4ece5;font:18px Microsoft YaHei,sans-serif;pointer-events:none">正在打开实验台…</div>
+<div id="boot" role="status">
+  <span class="boot-mark" aria-hidden="true"></span>
+  <span id="boot-message">正在打开实验台…</span>
+</div>
 <script>
   const boot = document.getElementById('boot');
+  const bootMessage = document.getElementById('boot-message');
   if (location.protocol === 'file:') {
-    boot.textContent = '请双击同目录的「启动实验台.cmd」打开实验台。';
+    bootMessage.textContent = '请双击同目录的「启动实验台.cmd」打开实验台。';
+    boot.dataset.state = 'error';
   } else {
     window.menuBootTimeout = setTimeout(() => {
-      if (!boot.hidden) boot.textContent = '页面模块未能加载。请关闭后，从「启动实验台.cmd」重新打开。';
+      if (!boot.hidden) {
+        bootMessage.textContent = '页面模块未能加载。请关闭后，从「启动实验台.cmd」重新打开。';
+        boot.dataset.state = 'error';
+      }
     }, 12000);
   }
 </script>
 <main id="menu" hidden>
   <section id="cover">
-    <div class="cover-content">
+    <div class="cover-content lab-glass-regular">
+      <div class="cover-mark"><span data-icon="activity"></span> Analog Circuit Lab</div>
       <h1>模拟电子技术实验室</h1>
-      <a class="start-link" href="#experiments">开始实验</a>
+      <p>在三维实验台上完成接线、测量与电路仿真</p>
+      <a class="start-link lab-btn lab-btn--primary lab-btn--lg" href="#experiments">进入实验室 <span data-icon="arrow-right"></span></a>
+      <button id="cover-help" class="lab-btn lab-btn--ghost lab-btn--lg" type="button"><span data-icon="keyboard"></span> 操作指南</button>
     </div>
   </section>
   <section id="selection" hidden>
-    <a href="#">返回封面</a>
-    <h1>选择实验</h1>
-    <p>模拟电路实验系统 V2.0</p>
-    <fieldset id="guide-choice" aria-label="实验玩法">
-      <label><input type="radio" name="guidance" value="guided" checked> 引导模式</label>
-      <label><input type="radio" name="guidance" value="free"> 自由模式</label>
-      <p id="guide-description"></p>
-    </fieldset>
+    <header class="selection-header lab-glass-regular">
+      <a class="selection-back lab-btn lab-btn--toolbar lab-btn--md" href="#"><span data-icon="arrow-left"></span> 返回封面</a>
+      <h1>选择实验</h1>
+      <fieldset id="guide-choice" class="lab-segmented" aria-label="实验模式">
+        <label class="lab-segmented__item"><input type="radio" name="guidance" value="guided" class="sr-only" checked><span data-icon="compass"></span> 引导模式</label>
+        <label class="lab-segmented__item"><input type="radio" name="guidance" value="free" class="sr-only"><span data-icon="sliders"></span> 自由模式</label>
+      </fieldset>
+    </header>
+    <p id="guide-description" role="status"></p>
     <div id="course-list"></div>
   </section>
 </main>
-<nav id="course-nav" hidden aria-label="实验导航">
-  <a class="nav-back" href="./#experiments" aria-label="切换实验">
-    <span class="nav-arrow" aria-hidden="true">←</span>
-    <span>切换实验</span>
+<nav id="course-nav" class="lab-glass-regular" hidden aria-label="实验导航">
+  <a class="nav-back lab-btn lab-btn--toolbar lab-btn--sm" href="./#experiments" aria-label="切换实验" title="切换实验">
+    <span data-icon="arrow-left"></span><span class="nav-label">切换实验</span>
   </a>
+  <span class="lab-divider lab-divider--vertical nav-divider" aria-hidden="true"></span>
   <div class="nav-course">
-    <span class="nav-badge" id="nav-course-badge">实验</span>
-    <div class="nav-course-copy">
-      <strong id="nav-course-title">模拟电子技术实验</strong>
-      <small id="nav-course-meta">模电箱 V2.0</small>
-    </div>
+    <span class="lab-badge lab-badge--neutral lab-code" id="nav-course-badge"></span>
+    <strong id="nav-course-title"></strong>
+    <span class="lab-badge lab-badge--neutral" id="nav-mode-badge"></span>
   </div>
-  <button id="controls-help" type="button" aria-label="重新打开操作指南">
-    <span class="nav-help-icon" aria-hidden="true">?</span>
-    <span>操作指南</span>
-    <kbd>?</kbd>
-  </button>
-  <button id="lab-settings" type="button" aria-label="视角灵敏度设置">
-    <span class="nav-settings-icon" aria-hidden="true">⚙</span>
-    <span>视角设置</span>
-  </button>
+  <span class="lab-divider lab-divider--vertical nav-divider" aria-hidden="true"></span>
+  <div class="nav-tools">
+    <button id="nav-timeline-toggle" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="任务拓扑" title="打开任务拓扑" aria-expanded="false" hidden>
+      <span data-icon="git-branch"></span><span class="nav-label">任务拓扑</span><span class="nav-progress"></span>
+    </button>
+    <button id="nav-handout" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="实验讲义" title="实验讲义 (T)">
+      <span data-icon="book-open"></span><span class="nav-label">讲义</span>
+    </button>
+    <button id="nav-report" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="记录表" title="记录表 (J)">
+      <span data-icon="file-text"></span><span class="nav-label">记录表</span>
+    </button>
+    <span class="lab-divider lab-divider--vertical nav-divider" aria-hidden="true"></span>
+    <button id="controls-help" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="操作指南" title="操作指南 (?)">
+      <span data-icon="help-circle"></span><span class="nav-label">操作指南</span>
+    </button>
+    <button id="lab-settings" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="视角与画质" title="视角与画质">
+      <span data-icon="settings"></span><span class="nav-label">视角与画质</span>
+    </button>
+  </div>
 </nav>
-<div id="hint" class="hidden" aria-live="polite"></div>
+<div id="focus-pill" class="lab-glass-thin lab-reading" hidden>
+  <span data-icon="crosshair" aria-hidden="true"></span>
+  <span role="status"></span>
+  <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button">退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
+</div>
+<div id="hint" class="hidden lab-glass-regular" role="status"></div>
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=rsi-view-24"></script>
+<script type="module" src="game/start.js?v=ui-9"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>
 </html>
-
-
-
-
-
-
-
-
-
