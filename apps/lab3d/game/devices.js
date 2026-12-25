@@ -465,6 +465,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   function update(r){result=r||result||{};if(state.scopeRunning&&result.scope)heldScope=result.scope;rotate();markDisplays();}
   update();
   return {targets,hit:target=>{const k=keyOf(target);return controls.get(k)||null;},hover,press,drag,release,step,cancel,update,flush,focus:positions,controls,disposeHighlights,
+    scopeReading:()=>state.scopeRunning?result?.scope:heldScope,
     setForGuide,restoreGuide,snapshotGuide:()=>({selected,entry,digit,heldDmm,relative,relativeOn,dmmHold,heldScope}),
     dispose(){disposeHighlights();for(const d of Object.values(displays)){scene.remove(d.mesh);d.texture.dispose();d.mesh.geometry.dispose();d.mesh.material.dispose();}for(const t of targets){scene.remove(t);t.geometry.dispose();t.material.dispose();}}};
 }

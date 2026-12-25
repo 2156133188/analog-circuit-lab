@@ -183,8 +183,6 @@ function experiment09Steps(data={}){
   add('task','打开实验讲义',
     '阅读项目实验讲义，在箱面 RC 串并联选频网络振荡器区核对 A、B、C 和公共地。',
     {type:'task',station:'task'},taken,{action:'task'});
-  report(0,4,'填写预习题：反馈组态','分析箱面电路中 R_F 所在支路的反馈组态。');
-  report(0,5,'填写预习题：理论频率','按箱面电路标注的 R、C 值计算振荡频率。');
 
   phase=2;
   finished=sweepFrequencies.every(hz=>captures['sweep:'+hz]!==undefined);
@@ -375,14 +373,12 @@ function experiment09Steps(data={}){
     [recordField(1,17+i,compiled[i])]));
 
   phase=7;
-  report(0,2,'绘制实验原理图','对照箱面电路 在报告的原理区绘制电路图。');
-  report(0,3,'列出实验原理公式','写出振荡频率、起振条件和反馈系数公式。');
   report(1,23,'回答课后思考题','解释 C₆ 的作用，并说明移除 C₆ 对输出可能产生的影响。');
   report(0,0,'填写姓名','在报告页首填写姓名。');
   report(0,1,'填写学号','在报告页首填写学号。');
 
   phase=8;
-  add('submit','提交实验报告','核对图、公式、实测数据及课后思考题后提交。',{type:'report',station:'record'},!!submitted,{action:'submit'});
+  add('submit','提交实验报告','核对波形、实测数据及课后思考题后提交。',{type:'report',station:'record'},!!submitted,{action:'submit'});
   return steps;
 }
 
@@ -427,21 +423,10 @@ function scoreExperiment09({captures,values}){
     const value=numberFromReport(values,page,field);
     return Number.isFinite(value)&&Math.abs(value-expected)<=tolerance;
   };
-  const textIncludes=(page,field,terms)=>{
-    const value=String(values[page+':'+field]??'').replaceAll(' ','');
-    return terms.every(term=>value.includes(term));
-  };
   const textIncludesEachGroup=(page,field,groups)=>{
     const value=String(values[page+':'+field]??'').replaceAll(' ','');
     return groups.every(group=>group.some(term=>value.includes(term)));
   };
-  const theory=String(values['0:3']??'').replaceAll(' ','').replaceAll('×','').replaceAll('·','');
-  const frequencyFormula=theory.includes('1')&&theory.includes('2π')&&theory.includes('RC');
-  const loopCondition=/A\s*\*?F/.test(theory)&&(/[>≥]1/.test(theory)||/F=1\/3/.test(theory));
-  award(0,2,5,Array.isArray(values['0:2'])&&values['0:2'].length>0,'实验原理 · 电路图');
-  award(0,3,5,frequencyFormula&&loopCondition,'实验原理 · 振荡条件与公式');
-  award(0,4,5,textIncludes(0,4,['串联','负反馈']),'预习题 · 反馈组态');
-  award(0,5,5,expectedNumber(0,5,994.7,35),'预习题 · 理论振荡频率');
 
   const sweepInput=captures['sweep:800']?.[1];
   award(0,6,1,Number.isFinite(sweepInput)&&expectedNumber(0,6,sweepInput,.2),'表 9-1 · 输入有效值');
@@ -479,7 +464,7 @@ function scoreExperiment09({captures,values}){
     award(1,17+index,2.5,Number.isFinite(measured)&&expectedNumber(1,17+index,measured,
       Math.max(index===5?.025:.12,Math.abs(measured)*.2)),'表 9-5 · 第 '+(index+1)+' 项'));
   award(1,23,10,textIncludesEachGroup(1,23,[['旁路','交流通路'],['增益','负反馈'],['减小','降低','下降','变小']]),'课后思考题 · C₆ 的作用');
-  return {score:Math.round(score),correct,total,errors};
+  return {score:Math.round(100*score/total),correct,total,errors};
 }
 
 export function createCourseGuide(course){

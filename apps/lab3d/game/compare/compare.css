@@ -224,6 +224,21 @@
 .cmp-paste-preview ul { display: grid; gap: .24rem; margin: .3rem 0; padding-inline-start: 1.1rem; }
 .cmp-modal-feedback { color: var(--text-danger) !important; }
 .cmp-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; margin-block-start: .75rem; }
+.cmp-note-condition, .cmp-note-summary { margin: .45rem 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.cmp-note-condition { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-note-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2lh; overflow: hidden; white-space: pre-wrap; }
+.cmp-modal.cmp-note-modal {
+  width: min(48rem, calc(100vw - 2rem)); padding: clamp(1rem, 3vw, 2rem);
+  background: linear-gradient(145deg, #fffF, #e9f3f9e8);
+  box-shadow: inset 0 1px 1px #fff, 0 28px 90px #10283c50;
+  backdrop-filter: blur(36px) saturate(155%);
+}
+.cmp-note-modal > h2 { font-size: 1.45rem; }
+.cmp-note-modal > label { font-size: .875rem; font-weight: 650; }
+.cmp-note-modal :is(input, textarea) { width: 100%; padding: .65rem .8rem; font: 400 1rem/1.55 var(--font-sans); }
+.cmp-note-modal textarea { resize: vertical; min-height: 11rem; }
+.cmp-note-phrases { display: flex; gap: .4rem; flex-wrap: wrap; }
+.cmp-note-phrases button { border-radius: 999px; }
 
 @media (min-width: 1200px) {
   .cmp-workspace { padding-inline: clamp(1rem, 2.7vw, 3rem); }

@@ -105,7 +105,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
         </div>
       </header>
       <div class="guide-diagnostics"></div>
-      <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--secondary lab-btn--md">返回实验台</button><button type="button" class="lab-btn lab-btn--primary lab-btn--md" data-intro-complete hidden>已完成入门，前往实验 01 →</button></footer>
+      <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--secondary lab-btn--md" data-export-report>导出已完成报告</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--md">返回实验台</button><button type="button" class="lab-btn lab-btn--primary lab-btn--md" data-intro-complete hidden>已完成入门，前往实验 01 →</button></footer>
     </dialog>`;
   document.body.append(root);
   const card=root.querySelector('.guide-card'),heading=card.querySelector('h2');
@@ -243,6 +243,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const receipt=root.querySelector('dialog');
   const introComplete=receipt.querySelector('[data-intro-complete]');
   introComplete.onclick=()=>{receipt.close();onIntroComplete?.();};
+  receipt.querySelector('[data-export-report]').onclick=()=>report.exportReport?.();
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
   let step,taken=false,active=false,captures={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
   let reaction=null,flashUntil=0,keySignature='',lastFrame=0,guideStatus='';
@@ -318,6 +319,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const result=submitted;
     if(!result||receipt.open)return;
     introComplete.hidden=!(intro&&result.correct===2&&result.errors.length===0);
+    receipt.querySelector('[data-export-report]').hidden=lesson?.id==='00';
     const groups=new Map();
     for(const item of result.errors){
       const separator=item.label.indexOf('·');
@@ -696,7 +698,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   };
   more.onclick=()=>{detailsOpen=!detailsOpen;refresh();};
   trace.onclick=()=>{if(step.anchor.type==='lead')onTrace(step.anchor.id);};
-  receipt.querySelector('footer button').onclick=()=>receipt.close();
+  receipt.querySelector('footer button:not([data-export-report])').onclick=()=>receipt.close();
 
   function project(point,width,height){
     if(!point)return null;
@@ -900,6 +902,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   return {
     get step(){return step;},
+    getCaptures:()=>structuredClone(captures),
     get demoLocked(){return !!helper?.locked;},
     get operationLocked(){return Boolean(helper?.locked||helper?.busy||navigating);},
     stopDemo(){if(helper?.locked)helper.end();},

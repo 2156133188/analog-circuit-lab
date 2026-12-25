@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:,">
   <title>仿真与实测对照 · 演示预览</title>
-  <link rel="stylesheet" href="./game/compare/compare.css">
+  <link rel="stylesheet" href="./game/compare/compare.css?v=ui-12">
   <style>
     :root { font-size: 15px; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI", sans-serif; color-scheme: light; }
     body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas, #f5f5f7); }
@@ -30,6 +31,7 @@
   <main id="compare-app"></main>
   <script type="module">
     import { createCompareWorkspace } from './game/compare/view.js';
+    import { createCompareStore } from './game/compare/store.js';
 
     const qPointCapture = {
       'measure:0': [2.56], 'measure:1': [7.9], 'measure:2': [1.9],
@@ -58,6 +60,8 @@
     let activeCourse = '02';
     const banner = document.querySelector('.cmp-demo-banner');
     const app = document.querySelector('#compare-app');
+    const demoData = new Map();
+    const storage = { getItem: key => demoData.get(key), setItem: (key, value) => demoData.set(key, value) };
 
     function mount(courseId) {
       activeCourse = courseId;
@@ -65,9 +69,11 @@
       for (const button of document.querySelectorAll('[data-demo]')) {
         button.setAttribute('aria-pressed', String(button.dataset.demo === courseId));
       }
+      seedNote(courseId);
       workspace = createCompareWorkspace({
         container: app,
         courseId,
+        storage,
         courseTitle: courseId === '02' ? '单级共射放大电路' : 'RC 正弦波振荡电路',
         getSimSnapshot: () => structuredClone(samples[courseId]),
         onJumpToField: ({ page, field, label }) => {
@@ -79,11 +85,14 @@
       banner.dataset.course = courseId;
     }
 
-    function seed(courseId) {
-      const note = app.querySelector('[data-note]');
-      note.value = courseId === '02' ? '检查参考地与 +12 V 电源，调整 RP1 后复测，观察输出下沿。' :
+    function seedNote(courseId) {
+      if (demoData.has(`bench-field-compare-v1-${courseId}`)) return;
+      const note = courseId === '02' ? '检查参考地与 +12 V 电源，调整 RP1 后复测，观察输出下沿。' :
         '逐点复测 1100 Hz 幅值峰，核对选频 RC 支路与 RP 调节位置。';
-      note.dispatchEvent(new Event('input', { bubbles: true }));
+      createCompareStore(courseId, {storage}).updateRound({note});
+    }
+
+    function seed(courseId) {
       if (courseId === '02') {
         const qPoint = { UB: 4.28, UC: 4.2, UE: 3.6 };
         for (const [id, value] of Object.entries(qPoint)) {

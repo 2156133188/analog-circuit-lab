@@ -9,8 +9,9 @@
 <link rel="apple-touch-icon" href="game/assets/gdpu-emblem.png?v=gdpu-1">
 <link rel="stylesheet" href="game/ui/tokens.css?v=ui-9">
 <link rel="stylesheet" href="game/ui/components.css?v=ui-9">
-<link rel="stylesheet" href="game/style.css?v=ui-11">
-<link rel="stylesheet" href="game/controls-guide.css?v=ui-11">
+<link rel="stylesheet" href="game/style.css?v=ui-12">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-12">
+<link rel="stylesheet" href="game/compare/compare.css?v=ui-12">
 </head>
 <body>
 <div id="view"></div>
@@ -79,6 +80,9 @@
     <button id="nav-report" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="记录表" title="记录表 (J)">
       <span data-icon="file-text"></span><span class="nav-label">记录表</span>
     </button>
+    <button id="nav-waveform" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="波形入表" title="波形入表" hidden>
+      <span data-icon="activity"></span><span class="nav-label">波形入表</span>
+    </button>
     <span class="lab-divider lab-divider--vertical nav-divider" aria-hidden="true"></span>
     <button id="controls-help" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="操作指南" title="操作指南 (?)">
       <span data-icon="help-circle"></span><span class="nav-label">操作指南</span>
@@ -91,13 +95,14 @@
 <div id="focus-pill" class="lab-glass-thin lab-reading" hidden>
   <span data-icon="crosshair" aria-hidden="true"></span>
   <span role="status"></span>
-  <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button">退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
+  <button class="lab-btn lab-btn--primary lab-btn--sm" type="button" data-waveform hidden><span data-icon="activity"></span>波形入表</button>
+  <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" data-exit-focus>退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
 </div>
 <div id="hint" class="hidden lab-glass-regular" role="status"></div>
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=ui-11"></script>
+<script type="module" src="game/start.js?v=ui-12"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>

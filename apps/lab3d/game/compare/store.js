@@ -492,7 +492,11 @@ export function renderSweepSvg(results, { blind = false, interactive = false } =
     ${curve(sim, '#116B87', false)}${curve(field, '#A85B12', true)}${ticks}</g></svg>`;
 }
 
-export function renderPrintHtml(schema, state, courseTitle = schema.title) {
+export function hasFieldRecords(state) {
+  return state.rounds.some(round => Object.keys(round.fields).length || round.note.trim() || round.condition.trim() || round.revisions.length);
+}
+
+export function renderPrintAppendix(schema, state, courseTitle = schema.title) {
   const title = `实验 ${schema.id} · ${courseTitle}｜仿真与实测对照附页`;
   const rounds = state.rounds.map((round, index) => {
     const results = evaluateRound(schema, round);
@@ -516,14 +520,18 @@ export function renderPrintHtml(schema, state, courseTitle = schema.title) {
   }).join('');
   const progression = schema.tables.flatMap(table => getRoundProgress(schema, state.rounds, table.id).filter(item => item.progression)
     .map(item => `<li>${escapeHtml(table.code)} · 第 ${item.index + 1} 轮 · ${escapeHtml(item.featured.label)}　${escapeHtml(item.progression)}</li>`)).join('');
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+  return `<h1>${escapeHtml(title)}</h1>
+    <p>默认复核阈值：✓ ≤ ${COMPARE_THRESHOLDS.PASS}% · △ ≤ ${COMPARE_THRESHOLDS.WARN}% · ! 超出 ${COMPARE_THRESHOLDS.WARN}%（待教师校准）</p>
+    ${progression ? `<h2>复测演进</h2><ul>${progression}</ul>` : ''}${rounds}`;
+}
+
+export function renderPrintHtml(schema, state, courseTitle = schema.title) {
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${escapeHtml(courseTitle)}｜仿真与实测对照附页</title>
     <style>@page{size:A4;margin:13mm}html{font:11pt/1.45 system-ui,sans-serif;color:#1d1d1f;font-variant-numeric:tabular-nums}
     body{max-width:184mm;margin:1rem auto}h1{font-size:1.45rem}h2{font-size:1.15rem}h3{font-size:1rem}p{margin:.4rem 0}
     table{border-collapse:collapse;width:100%;font-size:.78rem}th,td{border:1px solid #c7c7cc;text-align:left;padding:.25rem .4rem}
     thead{background:#f5f5f7;display:table-header-group}tr,figure{break-inside:avoid}h2,h3{break-after:avoid}figure{margin:.5rem 0}
     svg{width:100%}.note{white-space:pre-wrap;overflow-wrap:anywhere}small,figcaption{color:#484c52}
     @media print{body{margin:0}button{display:none}article+article{break-before:page}}</style>
-    <body><button type="button" onclick="window.print()">打印 / 保存 PDF</button><h1>${escapeHtml(title)}</h1>
-    <p>默认复核阈值：✓ ≤ ${COMPARE_THRESHOLDS.PASS}% · △ ≤ ${COMPARE_THRESHOLDS.WARN}% · ! 超出 ${COMPARE_THRESHOLDS.WARN}%（待教师校准）</p>
-    ${progression ? `<h2>复测演进</h2><ul>${progression}</ul>` : ''}${rounds}</body></html>`;
+    <body><button type="button" onclick="window.print()">打印 / 保存 PDF</button>${renderPrintAppendix(schema, state, courseTitle)}</body></html>`;
 }

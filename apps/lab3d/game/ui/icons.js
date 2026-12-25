@@ -25,6 +25,7 @@ export const ICONS = {
   eye: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
   zap: '<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  pencil: '<path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/>',
   gauge: '<path d="M4.2 17a9 9 0 1 1 15.6 0M12 13l4-4"/><circle cx="12" cy="13" r="1"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
   'panel-right-close': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16m-7-11 3 3-3 3"/>',

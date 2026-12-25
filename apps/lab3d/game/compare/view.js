@@ -11,10 +11,11 @@ const statusOptions = selected => Object.entries(FIELD_STATES).map(([key, label]
   `<option value="${key}"${key === selected ? ' selected' : ''}>${label}</option>`).join('');
 const filters = { all: '全部', flagged: '仅异常', pending: '待测' };
 const flags = ['warn', 'fail', 'no-osc', 'unstable', 'ol'];
+const notePhrases = ['已核对公共地', '重新调节 RP1 偏置', '复测输出波形无削波', '检查选频 RC 元件与探头衰减'];
 const badge = level => `<span class="cmp-badge" data-level="${level}">${REVIEW_LABELS[level]}</span>`;
 const digitsFor = item => item.unit === 'Hz' || item.unit === 'Ω' ? 0 : 2;
 
-export function createCompareWorkspace({ container, courseId, courseTitle, getSimSnapshot, onJumpToField, onClose }) {
+export function createCompareWorkspace({ container, courseId, courseTitle, getSimSnapshot, onJumpToField, onClose, storage }) {
   const schema = getCompareSchema(courseId);
   if (!schema) throw new Error('此实验暂未开放对照。');
   const title = courseTitle || schema.title;
@@ -23,7 +24,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   root.className = 'cmp-workspace';
   root.setAttribute('aria-label', '仿真与实测对照');
   container.append(root);
-  const store = createCompareStore(courseId);
+  const store = createCompareStore(courseId, {storage});
   const listeners = new AbortController();
   let snapshot = {};
   let tableId = schema.tables[0].id;
@@ -173,8 +174,9 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
           <section class="cmp-review-section"><div class="cmp-section-top"><h3>复测记录</h3>${button('new', '新增复测')}</div>
             <div class="cmp-history">${history(state, round)}</div></section>
           <section class="cmp-review-section cmp-notes"><h3>排查记录</h3>
-            <label><span>本轮工况</span><input class="lab-input" data-condition autocomplete="off" placeholder="补充探头倍率、RP 位置等" value="${html(round.condition)}"></label>
-            <label><span>我检查了什么 / 看到什么变化</span><textarea class="lab-input" data-note rows="2" placeholder="记录调整动作和复测结果">${html(round.note)}</textarea></label></section>
+            <p class="cmp-note-condition"><strong>本轮工况</strong> ${html(round.condition || '按各表标注')}</p>
+            <p class="cmp-note-summary">${html(round.note || '尚未记录检查过程和复测结果。')}</p>
+            ${button('edit-note', '编辑排查记录', 'pencil')}</section>
           ${onJumpToField ? `<div class="cmp-jump"><span data-jump-label></span>${button('jump', '回原表定位', 'external-link')}</div>` : ''}
         </aside>
       </div>
@@ -244,6 +246,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   function modal(body, focus = 'button') {
     const dialog = node('.cmp-modal');
     if (!dialog.open) returnFocus = root.ownerDocument.activeElement;
+    dialog.classList.toggle('cmp-note-modal', body.includes('data-note-draft'));
     dialog.innerHTML = body;
     if (!dialog.open) dialog.showModal();
     dialog.querySelector(focus)?.focus();
@@ -254,6 +257,15 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
     returnFocus?.focus();
   };
   const cancel = () => button('cancel', '取消');
+
+  function noteModal() {
+    const {round, state} = context();
+    modal(`<h2>编辑排查记录</h2><p>第 ${state.activeRound + 1} 轮复测</p>
+      <label>本轮工况<input class="lab-input" data-condition-draft autocomplete="off" placeholder="探头倍率、偏置位置、负载等" value="${html(round.condition)}"></label>
+      <label>排查过程与复测结果<textarea class="lab-input" data-note-draft rows="8" placeholder="记录检查了什么、如何调整、复测有什么变化">${html(round.note)}</textarea></label>
+      <div class="cmp-note-phrases" aria-label="快捷排查短语">${notePhrases.map((phrase, index) => button(`note-phrase:${index}`, phrase)).join('')}</div>
+      <div class="cmp-modal-actions">${cancel()}${button('save-note', '保存记录', null, {primary: true})}</div>`, '[data-condition-draft]');
+  }
 
   function pasteModal() {
     modal(`<h2>粘贴现场读数</h2><p>${tableId === 'sweep' ? '按频率（Hz）对齐，顺序不限。例如 1000,1.38 或 1100,,未稳定。' :
@@ -313,6 +325,17 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       case 'new': store.addRound(); showMessage('已开启新一轮，工况沿用，实测栏待录。'); render(); disclose(table().rows[0].id); break;
       case 'blind': store.setBlind(!store.getState().blind); render(); node('[data-action="blind"]').focus(); break;
       case 'locate': disclose(key); break;
+      case 'edit-note': noteModal(); break;
+      case 'note-phrase': {
+        const note = node('[data-note-draft]');
+        if (note.value && !note.value.endsWith('\n')) note.value += '\n';
+        note.value += notePhrases[Number(key)];
+        note.focus(); note.setSelectionRange(note.value.length, note.value.length); break;
+      }
+      case 'save-note': {
+        store.updateRound({condition: node('[data-condition-draft]').value, note: node('[data-note-draft]').value});
+        closeModal(); showMessage('本轮排查记录已保存。'); render(); node('[data-action="edit-note"]').focus(); break;
+      }
       case 'baseline': baselineModal(); break;
       case 'apply-baseline': store.lockBaseline(snapshot, { allowReport: node('[data-allow-report]').checked }); closeModal();
         showMessage('本轮仿真基准已锁定。'); render(); node('[data-action="baseline"]').focus(); break;
@@ -397,10 +420,6 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       node('[data-action="apply-paste"]').disabled = true;
       node('.cmp-paste-preview').textContent = '';
     }
-    if (input.matches('[data-note], [data-condition]')) {
-      store.updateRound(input.matches('[data-note]') ? { note: input.value } : { condition: input.value });
-      node('[data-save]').textContent = storageLabel();
-    }
     if (input.matches('[data-input]')) {
       const value = numberFrom(input.value);
       input.removeAttribute('aria-invalid');
@@ -427,7 +446,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
     event.stopPropagation();
     if (event.isComposing) return;
     const input = event.target;
-    if (event.key === 'Escape' && node('.cmp-modal').open) { event.preventDefault(); closeModal(); return; }
+    if (event.key === 'Escape' && node('.cmp-modal').open) { event.preventDefault(); event.stopPropagation(); closeModal(); return; }
     if (input.matches('[data-point]') && ['Enter', ' '].includes(event.key)) { event.preventDefault(); disclose(input.dataset.point); return; }
     if (event.key !== 'Enter' || !input.matches('[data-input]')) return;
     event.preventDefault();

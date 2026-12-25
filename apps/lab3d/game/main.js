@@ -17,6 +17,7 @@ import { instrumentFace,loadInstruments } from './instruments.js';
 import {createCourseGuide} from './guide-course.js';
 import {createLab00Guide,lab00Connections} from './guide-lab00.js';
 import {createGuide} from './guide.js';
+import {createWaveformCard} from './waveform-card.js';
 import {createViewTravel} from './bench-camera.js';
 import {createDemoCursor} from './demo-cursor.js';
 import { icon } from './ui/icons.js';
@@ -271,7 +272,7 @@ function updateBackgroundVisibility(force=false){
   }
 }
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),clock=new THREE.Clock(),keys=new Set();
-let model,devices,leads,research,report,hardware,openTask,roomReady=false,dressingDone=false,down=null,lastX=0,lastY=0,moving=false,result,hoverControl=null,mouseX=0,mouseY=0;
+let model,devices,leads,research,report,hardware,openTask,waveformCard,roomReady=false,dressingDone=false,down=null,lastX=0,lastY=0,moving=false,result,hoverControl=null,mouseX=0,mouseY=0;
 let patchLimit=0;
 // View sensitivity preferences (persisted in localStorage, applied live).
 const viewSettingsKey='analog-lab-view-settings-v1';
@@ -313,11 +314,16 @@ function setFocused(station){
   focused=station;
   focusLabel.textContent=station?'正在聚焦 · '+names[station]:'';
   focusPill.hidden=!playing||!station;
+  const waveButton=focusPill.querySelector('[data-waveform]');
+  waveButton.hidden=!playing||station!=='scope'||!waveformCard;
 }
-focusPill.querySelector('button').addEventListener('click',event=>{
+focusPill.querySelector('[data-exit-focus]').addEventListener('click',event=>{
   event.stopPropagation();
   if(guide?.demoLocked)guide.stopDemo();
   goHome();
+});
+focusPill.querySelector('[data-waveform]').addEventListener('click',event=>{
+  event.stopPropagation();waveformCard?.open();
 });
 const pointNames={vcc:'VCC',gnd:'GND',in:'IN',b:'B',c:'C',e:'E',out:'OUT'};
 function show(text,ms=3000){
@@ -365,6 +371,7 @@ function refresh(){
     if(result.fault)show(result.fault,4000);
   }
   devices?.update(result);
+  waveformCard?.update();
   hardware?.update(result);
   guide?.refresh?.();
 }
@@ -413,7 +420,9 @@ function focusStation(station){
   if(face){
     if(face.center.isVector3)goalTarget.copy(face.center);
     else goalTarget.fromArray(worldPoint(station,face.center));
-    const distance=Math.max(face.width/(2*horizontal),face.height/(2*vertical))*(station==='millivolt'?1.47:1.33);
+    const wavePanel=station==='scope'&&waveformCard?.element;
+    const panelFraction=wavePanel&&!wavePanel.hidden&&innerWidth>=900?(wavePanel.offsetWidth+32)/innerWidth:0;
+    const distance=Math.max(face.width/(2*horizontal*(1-panelFraction)),face.height/(2*vertical))*(station==='millivolt'?1.47:1.33);
     if(station==='dmm'){
       // The handheld meter lies face-up: look straight down at its panel (a slight
       // tilt from the front keeps screen-up pointing away from the user).
@@ -432,6 +441,10 @@ function focusStation(station){
           const fraction=(nearestPanelY-rearEdge)/(nearestPanelY-goalPos.y);
           goalPos.z=Math.max(goalPos.z,panelLow+(deck.z+1.35-panelLow)/fraction);
         }
+      }
+      if(panelFraction){
+        const shift=new THREE.Vector3(Math.cos(yaw),Math.sin(yaw),0).multiplyScalar(distance*horizontal*panelFraction);
+        goalPos.add(shift);goalTarget.add(shift);
       }
     }
   }else{
@@ -1009,6 +1022,7 @@ async function prepareRoom(){
 
 export function pause(){
   playing=false;
+  waveformCard?.close();
   for(const reader of document.querySelectorAll('.original-reader[open]'))reader.close();
   setFocused(focused);
   if(rafId){cancelAnimationFrame(rafId);rafId=0;}
@@ -1073,7 +1087,9 @@ export async function enter(nextCourse,onIntroComplete){
     boardBounds.surface=nextHardware.surface??(nextCourse.id==='05'?5.8:2.1);
     boardBounds.supports=nextHardware.supports;
     if(intro)documents.reportSourceUrl=null;
-    const nextReport=createOriginalReport({scene:nextRoot,course:nextCourse,redraw,documents,onSave:()=>guide?.reportChanged?.()});
+    const nextReport=createOriginalReport({scene:nextRoot,course:nextCourse,redraw,documents,onSave:()=>guide?.reportChanged?.(),
+      getSimSnapshot:()=>({captures:guide?.getCaptures?.()??{},reportValues:nextReport.snapshotValues()}),
+      getScope:()=>({reading:devices.scopeReading(),state:nextState})});
     nextDisposers.push(nextReport.dispose);
     const nextTask=createOriginalHandout(nextCourse,documents);
     const handout=createHandoutOnStand(nextRoot,nextCourse);
@@ -1109,6 +1125,12 @@ export async function enter(nextCourse,onIntroComplete){
     lessonRoot=nextRoot;lessonDisposers=nextDisposers;
     hardware=nextHardware;course=nextCourse;state=nextState;
     devices=nextDevices;leads=nextLeads;report=nextReport;openTask=nextTask;
+    waveformCard?.dispose();
+    waveformCard=createWaveformCard({courseId:course.id,report,getState:()=>({reading:devices.scopeReading(),state}),
+      onToggle:()=>{if(playing&&focused==='scope')focusStation('scope');}});
+    const waveNav=document.getElementById('nav-waveform');
+    waveNav.hidden=!waveformCard;
+    waveNav.onclick=()=>waveformCard?.open();
     lessonDisposers.push(hardware.dispose);
     positive.visible=benchCourse.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
     scene.add(lessonRoot);

@@ -201,12 +201,13 @@ function waveSketch09(vb){
   return strokes;
 }
 const ESSAY09='C₆ 是发射极旁路电容，对交流信号可视为短路，减小了交流通路中的负反馈，使电压增益提高；移除 C₆ 后交流负反馈增强、增益下降，输出幅值明显减小甚至停振。';
+const LAB09_PRE={'0:4':'串联负反馈','0:5':'f = 1/(2πRC) ≈ 994.7 Hz。'};
+
 function answer09(captures,report){
   const map={};
   map['0:2']=oscSketch09();
   map['0:3']='RC 串并联选频网络振荡频率 f = 1/(2πRC)，起振条件 AF > 1，反馈系数 F = 1/3。';
-  map['0:4']='串联负反馈';
-  map['0:5']='994.7';
+  Object.assign(map,LAB09_PRE);
   map['1:23']=ESSAY09;
   const sweep=f=>captures['sweep:'+f];
   const base=sweep(800)?.[1];
@@ -269,8 +270,67 @@ function transistorJudgement(captures){
   const material=Math.max(ok[0]?d[0]:0,ok[1]?d[1]:0)>.42?'硅':'锗';
   return [base,collector,emitter,type,material];
 }
+const LAB01_PRE={
+  '0:4':'共地（黑表笔）','0:5':'公共端 / GND','0:6':'2√2 ≈ 2.828',
+  '0:7':'交流毫伏表或万用表误接大电压可能使输入过载，烧毁保险丝或表头。电阻档不得带电测量，应先断电再测。'
+};
+
+const preLabSources={'01':[LAB01_PRE,7],'02':[LAB02,15],'05':[LAB05,10],'08':[LAB08_TEXT,9],'09':[LAB09_PRE,5]};
+
+export function getPreLabAnswers(courseId){
+  const [source,last]=preLabSources[courseId]??[{},3];
+  return Object.fromEntries(Array.from({length:last-3},(_,index)=>{
+    const key='0:'+(index+4);
+    return [key,source[key]];
+  }));
+}
+
+const preLabQuestions={
+  '01':[['共地接线',4,5],['正弦波峰峰值与有效值之比',6,6],['仪表误用与保护',7,7]],
+  '02':[['三极管工作状态',4,13],['静态工作点过高或过低时的失真',14,15]],
+  '05':[['增大尾电阻 RE 的影响',4,8],['差分电路的对称条件',9,9],['差分电路抑制的信号',10,10]],
+  '08':[['理想运放的四项参数',4,7],['线性工作区的两个特点',8,9]],
+  '09':[['反馈组态',4,4],['振荡频率',5,5]],
+};
+
+export function getPreLabQuestions(courseId){
+  const answers=getPreLabAnswers(courseId);
+  return (preLabQuestions[courseId]??[]).map(([title,first,last])=>({
+    title,answers:Array.from({length:last-first+1},(_,index)=>answers[`0:${first+index}`]),
+  }));
+}
+
+const principleReferences={
+  '01':{figures:['图1-1'],formulas:[
+    '共地：信号源、示波器和交流毫伏表的公共端均接实验电路 GND。',
+    '正弦信号：Vpp = 2√2 Vrms。测电阻或 PN 结前，先断开被测电路的电源。',
+  ]},
+  '02':{figures:['图2-1'],formulas:[
+    '静态工作点：I_CQ ≈ (V_CC − U_CQ)/R_C，U_CEQ = U_CQ − U_EQ。',
+    '小信号放大：Aᵤ ≈ −β(R_C ∥ R_L)/r_be，Rᵢ ≈ R_B₁ ∥ R_B₂ ∥ r_be，Rₒ ≈ R_C。',
+    '输出相对输入反相。工作点过高易产生饱和削波，过低易产生截止削波。',
+  ]},
+  '05':{figures:['图5-1'],formulas:[
+    '双端差模增益 A_d ≈ −β(R_C ∥ R_L/2)/r_be，单端输出时约为其一半。',
+    '单端共模增益 A_c ≈ −βR_C/[r_be + 2(1 + β)R_E]；KCMR = |A_d/A_c|。',
+  ]},
+  '08':{figures:['图8-2','图8-6'],formulas:[
+    '深度负反馈且在线性区：U₊ ≈ U₋（虚短），I₊ ≈ I₋ ≈ 0（虚断）。',
+    '反相：Uₒ = −(R_f/R₁)Uᵢ；同相：Uₒ = (1 + R_f/R₁)Uᵢ。',
+    '等阻输入时，反相加法 Uₒ = −(R_f/R₁)(Uᵢ₁ + Uᵢ₂)；匹配电阻比时，减法 Uₒ = (R_f/R₁)(Uᵢ₂ − Uᵢ₁)。',
+    '零初值积分：Uₒ = −(1/RC)∫Uᵢ dt。',
+  ]},
+  '09':{figures:['图9-2'],formulas:[
+    '等值 RC 串并联选频网络：f₀ = 1/(2πRC)，在 f₀ 处相移为 0、反馈系数 F = 1/3。',
+    '起振时 |AF| > 1，即 |A| > 3；稳幅后 |AF| = 1。',
+  ]},
+};
+
+export const getPrincipleReference=courseId=>principleReferences[courseId];
+
 function lab01Answer(step,captures){
   const a=step?.anchor??{};
+  if(a.page===0&&a.field!==undefined)return LAB01_PRE['0:'+a.field];
   if(a.page===0&&a.row!==undefined&&a.column!==undefined){
     const arr=captures['signal:'+a.row];
     const v=arr?.[a.column-1];

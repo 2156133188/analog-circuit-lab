@@ -1,8 +1,15 @@
 
 import * as THREE from 'three';
 import {icon} from './ui/icons.js';
+import {isCompareSupported} from './compare/schema.js';
+import {createCompareWorkspace} from './compare/view.js';
+import {getPreLabQuestions} from './report-answers.js';
+import {createPrincipleScratch} from './prelab-scratch.js';
+import {appendStroke,boxStyle,exportFilledReport,fieldFont,sketchInk,svgNS} from './report-print.js';
+import {captureWaveformSlot,waveformChannels,waveformTarget,waveformUnavailable} from './waveform-card.js';
 
 const DIR='game/assets/course-documents/';
+const preLabTitleY={'01':473,'02':544,'05':605,'08':699,'09':584};
 
 export async function loadCourseDocuments(id) {
   const response=await fetch(DIR+id+'/index.json');
@@ -19,8 +26,8 @@ export async function loadCourseDocuments(id) {
   return manifest;
 }
 
-function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUrl,sourceUrl}){
-  const kind=originalUrl?'report':'handout';
+function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sourceUrl,handoutUrl,getSimSnapshot,getScope}){
+  const kind=course?'report':'handout';
   const wideViewport=matchMedia('(min-width: 980px)');
   const reader=document.createElement('dialog');
   reader.className='original-reader';
@@ -42,22 +49,89 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     '<p class="original-status" aria-live="polite"></p>';
   const $=selector=>reader.querySelector(selector);
   $('h2').textContent=title;
-  if(originalUrl){
+  if(course){
     reader.classList.add('report-reader');
-    const original=document.createElement('a');
-    original.href=originalUrl;
-    original.target='_blank';
-    original.rel='noopener';
-    original.textContent='打开打印版';
-    $('.original-close').before(original);
+    const exportButton=document.createElement('button');
+    exportButton.type='button';
+    exportButton.textContent='导出已完成报告';
+    exportButton.onclick=exportReport;
+    $('.original-close').before(exportButton);
     if(sourceUrl){
-      const source=original.cloneNode();
+      const source=document.createElement('a');
       source.href=sourceUrl;
+      source.target='_blank';
+      source.rel='noopener';
       source.textContent='原版报告 PDF';
-      original.before(source);
+      exportButton.before(source);
     }
   }
   const paper=$('.original-paper'),scroll=$('.original-scroll'),status=$('.original-status');
+  const questions=course?getPreLabQuestions(course.id):[];
+  const waveform=waveformTarget(course?.id);
+  let scratch,answerPanel,answerToggle,answersExpanded=false,selectedChannel,selectedSlot;
+  if(questions.length){
+    answerPanel=document.createElement('aside');
+    answerPanel.id='original-prelab-answers';
+    answerPanel.className='original-prelab-answers';
+    answerPanel.hidden=true;
+    answerPanel.setAttribute('aria-labelledby','original-prelab-title');
+    answerPanel.innerHTML='<header><h3 id="original-prelab-title">预习思考题参考答案</h3>'+
+      '<button class="prelab-answer-button" type="button">收起参考答案</button></header><ol></ol>';
+    for(const {title,answers} of questions){
+      const item=document.createElement('li');
+      const heading=document.createElement('strong');
+      heading.textContent=title;
+      const text=document.createElement('p');
+      text.textContent=answers.join(' ／ ');
+      item.append(heading,text);
+      answerPanel.querySelector('ol').append(item);
+    }
+    answerPanel.querySelector('button').onclick=()=>{
+      setAnswersExpanded(false);
+      answerToggle?.focus({preventScroll:true});
+    };
+    $('.original-nav-next').before(answerPanel);
+  }
+
+  function setAnswersExpanded(expanded){
+    if(!answerPanel)return;
+    answersExpanded=expanded;
+    syncAnswers();
+  }
+  function syncAnswers(){
+    if(!answerPanel)return;
+    const visible=answersExpanded&&!compareActive&&firstPage()===0;
+    answerPanel.hidden=!visible;
+    $('.original-viewport').classList.toggle('answers-open',visible);
+    answerToggle?.setAttribute('aria-expanded',String(visible));
+    if(answerToggle)answerToggle.textContent=visible?'收起参考答案':'查看参考答案';
+  }
+  function addPreLabToggle(sheet,page){
+    answerToggle=document.createElement('button');
+    answerToggle.type='button';
+    answerToggle.className='prelab-answer-button prelab-answer-toggle';
+    answerToggle.style.top=preLabTitleY[course.id]/page.height*100+'%';
+    answerToggle.setAttribute('aria-controls',answerPanel.id);
+    answerToggle.onclick=()=>setAnswersExpanded(!answersExpanded);
+    sheet.append(answerToggle);
+    syncAnswers();
+  }
+  let compare,compareHost,modeButtons,compareActive=false;
+  if(course&&isCompareSupported(course.id)){
+    const segment=document.createElement('div');
+    segment.className='original-mode lab-segmented';
+    segment.setAttribute('role','group');
+    segment.setAttribute('aria-label','记录表视图');
+    segment.innerHTML='<button type="button" class="lab-segmented__item" aria-pressed="true">原版报告</button>'+
+      '<button type="button" class="lab-segmented__item" aria-pressed="false">仿真与实测</button>';
+    $('h2').after(segment);
+    modeButtons=[...segment.children];
+    modeButtons.forEach((button,index)=>{button.onclick=()=>switchCompare(index===1);});
+    compareHost=document.createElement('div');
+    compareHost.className='original-compare-host';
+    compareHost.hidden=true;
+    $('.original-viewport').append(compareHost);
+  }
   let values={};
   if(key)try{
     const saved=JSON.parse(localStorage.getItem(key));
@@ -90,6 +164,22 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     };
   }
   const reportPages=new Map();
+  function switchCompare(active){
+    if(!compareHost||compareActive===active)return;
+    compareActive=active;
+    reader.classList.toggle('compare-active',active);
+    scroll.hidden=active;
+    compareHost.hidden=!active;
+    modeButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(active===(index===1))));
+    syncAnswers();
+    if(!active)return;
+    if(compare)compare.refresh();
+    else compare=createCompareWorkspace({container:compareHost,courseId:course.id,courseTitle:course.title,getSimSnapshot,
+      onJumpToField:({page,field})=>open(page,field)});
+  }
+  function exportReport(){
+    exportFilledReport({course,pages,values,getSimSnapshot});
+  }
   function announce(open){
     if(announcedOpen===open)return;
     announcedOpen=open;
@@ -140,8 +230,6 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     onSave?.();
   }
   function addField(sheet,field,i,page,index) {
-    const {width,height}=page;
-    const [x,y,w,h]=field.box;
     const id=index+':'+i;
     const element=document.createElement(field.multiline?'textarea':'input');
     if(!field.multiline)element.type='text';
@@ -151,17 +239,9 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     element.autocomplete='off';
     element.spellcheck=false;
     element.value=typeof values[id]==='string'?values[id]:'';
-    element.style.left=x/width*100+'%';element.style.top=y/height*100+'%';
-    element.style.width=w/width*100+'%';element.style.height=h/height*100+'%';
-    // Fit the field height, but also keep the cell contents inside narrow table boxes.
-    const textSize=Math.min(12,h*.72,Math.max(4,w*.22));
+    Object.assign(element.style,boxStyle(field.box,page));
     const fitText=()=>{
-      let size=textSize;
-      if(element.tagName==='INPUT'&&element.value){
-        const units=[...element.value].reduce((sum,ch)=>sum+(ch.charCodeAt(0)>255?1:0.58),0)+.35;
-        size=Math.min(size,Math.max(4,(w-1.2)/units));
-      }
-      element.style.setProperty('--print-text',size/width*100+'cqw');
+      element.style.setProperty('--print-text',fieldFont(field,element.value,page));
     };
     fitText();
     element.addEventListener('input',()=>{write(id,element.value);fitText();});
@@ -169,20 +249,15 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
   }
   function addSketch(sheet,field,i,page,index) {
     const [x,y,w,h]=field.box,id=index+':'+i;
-    const area=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const area=document.createElementNS(svgNS,'svg');
     area.classList.add('original-sketch');
     area.dataset.field=i;
     area.setAttribute('tabindex','0');
     area.setAttribute('viewBox','0 0 '+w+' '+h);
     area.setAttribute('aria-label',field.label??'实验记录表绘图区，可用鼠标绘制');
-    Object.assign(area.style,{left:x/page.width*100+'%',top:y/page.height*100+'%',
-      width:w/page.width*100+'%',height:h/page.height*100+'%'});
+    Object.assign(area.style,boxStyle(field.box,page));
     const strokes=Array.isArray(values[id])?values[id].filter(Array.isArray):[];
-    function render(points){
-      const line=document.createElementNS(area.namespaceURI,'polyline');
-      line.setAttribute('points',points.join(' '));area.append(line);return line;
-    }
-    strokes.forEach(render);
+    strokes.forEach((points,index)=>appendStroke(area,points,w,h,sketchInk(points,index,strokes)));
     let stroke=null,line=null,pointerId=null;
     function point(event){
       const r=area.getBoundingClientRect();
@@ -191,7 +266,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     area.addEventListener('pointerdown',event=>{
       if(event.button!==0||stroke)return;
       pointerId=event.pointerId;
-      stroke=[point(event)];line=render(stroke);area.setPointerCapture(pointerId);
+      stroke=[point(event)];line=appendStroke(area,stroke,w,h);area.setPointerCapture(pointerId);
     });
     area.addEventListener('pointermove',event=>{
       if(event.pointerId!==pointerId)return;
@@ -206,11 +281,52 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     area.addEventListener('pointerup',saveStroke);
     area.addEventListener('pointercancel',saveStroke);
     area.addEventListener('lostpointercapture',saveStroke);
+    const tools=document.createElement('div');tools.className='original-sketch-tools';
+    tools.style.left=(x+w)/page.width*100+'%';tools.style.top=y/page.height*100+'%';
     const undo=document.createElement('button');undo.type='button';undo.className='original-undo';
     undo.textContent='撤销一笔';
-    undo.style.left=(x+w)/page.width*100+'%';undo.style.top=y/page.height*100+'%';
     undo.onclick=()=>{if(!stroke&&strokes.length){strokes.pop();area.lastElementChild?.remove();write(id,strokes.length?strokes:null);}};
-    sheet.append(area,undo);
+    tools.append(undo);
+    if(getScope&&waveform?.page===index&&waveform.field===i){
+      const channelSelect=document.createElement('select');
+      channelSelect.setAttribute('aria-label','示波器录入通道');
+      const slotSelect=document.createElement('select');
+      slotSelect.setAttribute('aria-label','波形录入位置');
+      for(const slot of waveform.slots)slotSelect.add(new Option(slot.label,slot.id));
+      slotSelect.value=selectedSlot??waveform.slots[0].id;
+      slotSelect.onchange=()=>{selectedSlot=slotSelect.value;};
+      channelSelect.onchange=()=>{selectedChannel=Number(channelSelect.value);};
+      const paste=document.createElement('button');paste.type='button';paste.className='original-undo';
+      paste.innerHTML=icon('activity')+'从示波器填入';
+      function syncChannels(){
+        const signals=waveformChannels(getScope());
+        if(!signals.find(signal=>signal.channel===selectedChannel)?.available){
+          selectedChannel=signals.find(signal=>signal.available)?.channel;
+        }
+        channelSelect.replaceChildren(...signals.map(({channel,available,level})=>{
+          const option=new Option(`CH${channel} · ${level}`,String(channel));
+          option.disabled=!available;
+          return option;
+        }));
+        channelSelect.value=String(selectedChannel??1);
+        paste.disabled=!selectedChannel;
+        paste.title=selectedChannel?'':waveformUnavailable;
+      }
+      syncChannels();
+      channelSelect.onfocus=syncChannels;
+      paste.onclick=()=>{
+        const channel=Number(channelSelect.value);
+        const slot=waveform.slots.find(item=>item.id===slotSelect.value);
+        const next=captureWaveformSlot(waveform,course.id,getScope(),channel,slot,values[id]);
+        if(next)open.setFields([{page:index,field:i,value:next}]);
+        else syncChannels();
+        status.textContent=next?`已将 CH${channel} 填入${slot.destination}`:waveformUnavailable;
+        paper.querySelector(`[data-page-index="${index}"] .original-sketch[data-field="${i}"]`)?.focus({preventScroll:true});
+      };
+      tools.classList.add('original-wave-tools');
+      tools.append(channelSelect,slotSelect,paste);
+    }
+    sheet.append(area,tools);
   }
   function renderPage(page,index){
     if(showScans){
@@ -237,7 +353,13 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     reportPage(page,index).then(svg=>{
       if(!sheet.isConnected)return;
       print.replaceChildren(document.importNode(svg,true));
+      if(index===0&&course){
+        scratch??=createPrincipleScratch(course.id,page,handoutUrl);
+        if(scratch)sheet.append(scratch);
+        if(answerPanel)addPreLabToggle(sheet,page);
+      }
       page.fields?.forEach((field,i)=>{
+        if(index===0&&scratch&&(i===2||i===3))return;
         if(field.sketch)addSketch(sheet,field,i,page,index);
         else addField(sheet,field,i,page,index);
       });
@@ -245,7 +367,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     }).catch(()=>{
       if(!sheet.isConnected)return;
       print.textContent='本页加载失败。';
-      status.textContent='请重新打开本页，或用上方「打开打印版」阅读。';
+      status.textContent='请重新打开本页，或使用上方的原版报告 PDF。';
     });
     return sheet;
   }
@@ -266,6 +388,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
       paper.insertBefore(sheet,child??null);
     }
     updatePager();
+    syncAnswers();
     if(reset)scroll.scrollTo(0,0);
     focusField();
   }
@@ -334,6 +457,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     if(event.key==='Escape'&&(!activeReader||activeReader===reader)&&
         !document.querySelector('dialog:modal')){
       event.preventDefault();
+      if(compareActive){switchCompare(false);modeButtons[0].focus();return;}
       if(reader.dispatchEvent(new Event('cancel',{cancelable:true})))reader.close();
       return;
     }
@@ -361,6 +485,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
   }
   function open(page,field){
     if(pages[page]?.fields?.[field]){
+      switchCompare(false);
       pageIndex=page;
       fieldToFocus={page,field};
       showReader();
@@ -374,6 +499,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
   }
   return Object.assign(open,{
     values,
+    reportPage,exportReport,
     snapshotValues:()=>structuredClone(values),
     restoreValues(nextValues){
       const restored=structuredClone(nextValues);
@@ -381,22 +507,34 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
       Object.assign(values,restored);
       try{localStorage.setItem(key,JSON.stringify(values));}
       catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
-      if(reader.open)draw(true);
+      if(reader.open){
+        const {scrollLeft,scrollTop}=scroll;
+        draw(true);
+        scroll.scrollTo(scrollLeft,scrollTop);
+      }
       onSave?.();
     },
     setFields(fields){
       for(const {page,field,value} of fields){
-        if(!pages[page]?.fields?.[field]||value===undefined||value===null)continue;
-        values[page+':'+field]=Array.isArray(value)?value:String(value);
+        if(!pages[page]?.fields?.[field]||value===undefined)continue;
+        const id=page+':'+field;
+        if(value===null||value===''||Array.isArray(value)&&!value.length)delete values[id];
+        else values[id]=Array.isArray(value)?value:String(value);
       }
       if(!fields.length)return;
       try{localStorage.setItem(key,JSON.stringify(values));}
       catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
-      if(reader.open)draw(true);
+      if(reader.open){
+        const {scrollLeft,scrollTop}=scroll;
+        draw(true);
+        scroll.scrollTo(scrollLeft,scrollTop);
+      }
+      compare?.refresh();
       onSave?.();
     },
     openField:open,
     dispose(){
+      compare?.dispose();
       wideViewport.removeEventListener('change',onViewportChange);
       window.removeEventListener('keydown',onReaderKey,true);
       reader.remove();
@@ -441,12 +579,12 @@ export function createHandoutOnStand(scene,course){
   return sheet;
 }
 
-export function createOriginalReport({scene,course,redraw,documents,onSave}){
+export function createOriginalReport({scene,course,redraw,documents,onSave,getSimSnapshot,getScope}){
   const page=documents.report[0];
   const width=19,height=width*page.height/page.width;
-  const open=originalReader({pages:documents.report,title:'实验记录表 · '+course.title,
-    key:'bench-public-report-v1-'+course.id,onSave,originalUrl:documents.reportUrl,
-    sourceUrl:documents.reportSourceUrl});
+  const open=originalReader({pages:documents.report,title:'实验记录表 · '+course.title,course,
+    key:'bench-public-report-v1-'+course.id,onSave,sourceUrl:documents.reportSourceUrl,getSimSnapshot,
+    handoutUrl:documents.handoutUrl,getScope});
   const print=document.createElement('canvas');
   print.width=1024;print.height=Math.round(1024*page.height/page.width);
   const ink=print.getContext('2d',{alpha:false});
@@ -476,6 +614,8 @@ export function createOriginalReport({scene,course,redraw,documents,onSave}){
   const guideFields=new Map(Object.entries(documents.guideFields??{}));
   return {
     surface,width,height,open,press:open,
+    exportReport:open.exportReport,
+    loadPageSvg:index=>open.reportPage(documents.report[index],index),
     get normal(){return new THREE.Vector3(0,0,1).applyQuaternion(surface.quaternion).normalize();},
     setFields:open.setFields,
     setCell(page,row,col,value){
