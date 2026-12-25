@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模拟电子技术实验室 · 界面设计系统</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="game/ui/tokens.css">
+<link rel="stylesheet" href="game/ui/components.css">
+<link rel="stylesheet" href="game/controls-guide.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--label-primary); background: var(--canvas); }
+  h1,h2,h3,p { margin: 0; }
+  h3 { font-size: var(--type-headline); font-weight: 600; letter-spacing: -.015em; }
+  a { color: inherit; text-decoration: none; }
+  a:hover, .brand svg { color: var(--accent); }
+  .wrap { width: min(1160px, 92%); margin-inline: auto; }
+  .bar { background: white; border-bottom: 1px solid var(--separator); }
+  .line, .brand, nav, .heading, .meta { display: flex; align-items: center; gap: 10px; }
+  .line, .heading { justify-content: space-between; }
+  .bar .line { min-height: 60px; font-size: 14px; }
+  .brand { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  nav { gap: 30px; color: var(--label-secondary); }
+  .heading { margin-bottom: 18px; flex-wrap: wrap; }
+  .heading span, .subtitle { color: var(--label-tertiary); font: 400 14px/1.4 var(--font-sans); letter-spacing: 0; margin-left: 12px; }
+  .page { padding-block: 36px; min-height: 840px; }
+  .foundations { display: grid; grid-template-columns: 1.25fr 1fr 1fr; padding: 26px 0; }
+  .foundations article { padding-inline: 28px; }
+  .foundations article + article { border-left: 1px solid var(--separator); }
+  .palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 16px; margin-top: 16px; }
+  .swatch { display: flex; gap: 7px; align-items: center; font: 12px var(--font-mono); }
+  .swatch i { width: 25px; height: 25px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--separator); }
+  .example { letter-spacing: var(--tracking-display); font-size: var(--type-large-title); margin: 9px 0 5px; }
+  .reading { color: var(--accent); display: block; margin-top: 8px; font: 16px var(--font-mono); }
+  .radius { display: flex; gap: 20px; align-items: center; margin-top: 14px; }
+  .shape {
+    --group-radius: var(--radius-window);
+    --group-inset: 7px;
+    --group-border: 1px;
+    width: 104px; height: 104px; flex: none;
+    background: var(--accent-soft); border-color: var(--border-optical);
+  }
+  .shape div { height: 100%; padding: 10px; background: var(--accent); }
+  .shape i { display: block; height: 100%; border-radius: var(--radius-control); background: white; }
+  .radii { display: grid; grid-template-columns: auto auto; column-gap: 18px; }
+  small,.radii, .muted, summary { color: var(--label-secondary); font-size: 13px; }
+  code { font: 12px var(--font-mono); color: var(--label-secondary); }
+  #materials { margin-top: 34px; }
+  .scene {
+    display: grid; grid-template-columns: repeat(4,1fr);
+    gap: 22px; padding: 24px 32px; border-radius: var(--radius-panel);
+    background: center/cover; margin-bottom: 12px;
+  }
+  .light { background-image: linear-gradient(#ffffff55,#ffffff55),url(game/assets/cover.webp); background-position: center 32%; }
+  .dark { background-image: linear-gradient(#07132299,#07132299),url(game/assets/02.webp); }
+  .color { background-image: url(game/assets/01.webp); }
+  .sample { display: flex; align-items: center; gap: 14px; padding: 14px 20px; min-height: 78px; }
+  .sample b { display: block; font-size: 16px; font-weight: 600; }
+  .sample small { color: inherit; display: block; font-size: 12px; }
+  #controls { border-top: 1px solid var(--separator); padding-top: 48px; min-height: 900px; }
+  .columns { display: grid; grid-template-columns: 1fr 1.04fr; gap: 24px; }
+  .board { padding: 28px; }
+  table { width: 100%; border-collapse: collapse; margin-block: 16px 24px; }
+  th { color: var(--label-secondary); font-size: 13px; font-weight: 500; text-align: left; }
+  thead th { padding-block: 8px; }
+  td, thead th:not(:first-child) { text-align: center; }
+  tbody tr { border-top: 1px solid var(--separator); height: 64px; }
+  .meta { gap: 18px; margin: 15px 0 22px; flex-wrap: wrap; }
+  .desk {
+    display: grid; place-items: center; padding: 38px;
+    background: linear-gradient(#14263e25,#14263e25),url(game/assets/cover.webp) center/cover;
+    border-radius: var(--radius-panel);
+  }
+  form { width: 100%; min-width: 0; }
+  .lab-segmented { display: grid; grid-template-columns: repeat(4,1fr); margin-top: 12px; }
+  .lab-dialog__row small { display: block; margin-top: 3px; }
+  output { color: var(--accent); font-weight: 500; font-size: 14px; }
+  .lab-dialog__footer .lab-btn--primary { min-width: 84px; }
+  .foot { margin-top: 20px; }
+  details { margin-bottom: 16px; padding: 20px 24px; }
+  summary { cursor: pointer; font-size: 16px; font-weight: 500; }
+  .library { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 18px; margin-top: 20px; }
+  .library code { overflow-wrap: anywhere; }
+  .library b { display: block; font-size: 14px; }
+  .lab-annotation { position: static; }
+  #reference { padding-bottom: 48px; }
+  @media(max-width:1190px) {
+    .foundations,.columns { grid-template-columns: 1fr; }
+    .foundations { gap: 24px; }
+    .scene { grid-template-columns: repeat(2,1fr); }
+    .desk form { max-width: 480px; }
+    .bar nav { display: none; }
+  }
+  @media(max-width:610px) {
+    .scene { grid-template-columns: 1fr; padding: 18px; gap: 10px; }
+    .board,.desk,.lab-dialog { padding: 14px; }
+    .board { overflow: auto; }
+    .foundations article { padding-inline: 14px; }
+    .palette { gap: 10px 4px; }
+    .swatch { font-size: 11px; }
+    .swatch i { width: 16px; height: 16px; }
+    .lab-segmented__item { padding-inline: 4px; }
+    .brand { font-size: 14px; }
+    table { min-width: 425px; }
+  }
+</style>
+</head>
+<body class="lab-body">
+<header class="bar"><div class="wrap line">
+  <a class="brand" href="#foundations"><i data-icon="activity"></i> Analog Circuit Lab</a>
+  <nav><a href="#foundations">基础规范</a><a href="#materials">空间材质</a><a href="#controls">交互控件</a><a href="#reference">开发参考</a></nav>
+  <a href="index.html">打开实验室 <i data-icon="external-link"></i></a>
+</div></header>
+<main class="wrap">
+  <section class="page" id="foundations">
+    <div class="heading"><h1 class="lab-title">基础规范<span>Foundations</span></h1><a class="muted" href="#reference">查看全部设计变量 ↓</a></div>
+    <div class="foundations lab-content">
+      <article><h3>色彩</h3><div class="palette"></div></article>
+      <article><h3>排版与读数</h3><p class="lab-title example">信号测量</p>
+        <p>调节CH1频率，观察输出波形。</p><span class="reading lab-reading">1.000 kHz　2.50 Vpp</span>
+      </article>
+      <article><h3>同心圆角</h3><div class="radius">
+        <div class="shape lab-control-group"><div class="lab-control-group__selection"><i></i></div></div>
+        <div class="radii"></div>
+      </div></article>
+    </div>
+    <div id="materials">
+      <div class="heading"><h2 class="lab-title">空间材质<span>Materials</span></h2><small>浅色教室　/　暗色仪器　/　彩色实验板</small></div>
+      <div class="scene light"></div><div class="scene dark"></div><div class="scene color"></div>
+    </div>
+  </section>
+  <section id="controls">
+    <div class="heading"><h2 class="lab-title">交互控件<span>Controls</span></h2><button id="help" class="lab-btn lab-btn--toolbar"><i data-icon="keyboard"></i>操作指南 <kbd class="lab-kbd">?</kbd></button></div>
+    <div class="columns">
+      <article class="board lab-content">
+        <h3>按钮<span class="subtitle">Buttons</span></h3>
+        <table aria-label="按钮尺寸与变体"><thead><tr><th>类型</th></tr></thead><tbody></tbody></table>
+        <h3>状态与快捷键</h3>
+        <div class="meta"><span class="lab-badge">实验 01</span><span class="lab-badge lab-badge--success">已连接</span><span class="lab-badge lab-badge--warning">等待测量</span><span class="lab-badge lab-badge--danger">超出量程</span></div>
+        <div class="line"><small>打开讲义 <kbd class="lab-kbd">T</kbd>　打开记录表 <kbd class="lab-kbd">J</kbd></small><small>返回总览 <kbd class="lab-kbd">Esc</kbd></small></div>
+      </article>
+      <div class="desk">
+        <form class="lab-dialog">
+          <div class="line"><h3>视角与画质</h3><i data-icon="settings"></i></div>
+          <div class="lab-dialog__group">
+            <div class="lab-dialog__row">
+              <div class="line">画质档位<output id="quality">自动 · 高画质</output></div>
+              <div class="lab-segmented" role="group" aria-label="画质档位"></div>
+            </div>
+            <label class="lab-dialog__row line"><span>视角微阻尼<small>拖动结束后平滑停止</small></span><input type="checkbox" class="lab-switch" role="switch" checked></label>
+          </div>
+          <div class="lab-dialog__group" id="sliders"></div>
+          <footer class="lab-dialog__footer"><button class="lab-btn lab-btn--ghost" type="reset"><i data-icon="rotate-ccw"></i>恢复默认</button><button class="lab-btn lab-btn--primary">完成</button></footer>
+        </form>
+      </div>
+    </div>
+    <div class="line foot"><small id="feedback" role="status">可试用各控件，设置仅在当前页面生效。</small><small>macOS Settings</small></div>
+  </section>
+  <section id="reference">
+    <div class="heading"><h2 class="lab-title">开发参考<span>Reference</span></h2><a href="#foundations">回到顶部 ↑</a></div>
+    <details class="lab-content" open>
+      <summary>中文排版与单位</summary>
+      <div class="library">
+        <div><small class="lab-code">LAB 01　N-03</small><h3>测量正弦波的峰峰值</h3>
+          <p class="lab-prose">将信号源设为<span class="lab-reading">1 kHz</span>，观察CH1通道波形。按<kbd class="lab-kbd">J</kbd>打开记录表，填入读数。</p>
+        </div>
+        <div><b>标题与正文</b><p>大标题 32px · 1.2 · −0.025em</p><p>正文 15px · 1.6 · 最宽 40ic</p></div>
+        <div><b>编号与测量值</b><p class="lab-code">N-01　01/42</p><p class="lab-reading">100 Hz　1.00×　2.50 Vpp</p></div>
+      </div>
+    </details>
+    <details class="lab-content" open><summary>设计变量</summary><div class="library" id="tokens"></div></details>
+    <details class="lab-content"><summary>线性图标</summary><div class="library" id="icons"></div></details>
+    <details class="lab-content"><summary>教学面板与空间标注</summary>
+      <div class="library">
+        <div class="lab-teaching-card"><h3>测量输出幅度</h3><p>将探头接至输出端。</p><progress class="lab-progress-bar" value="2" max="4" aria-label="实验进度"></progress></div>
+        <label>峰峰值（V）<input class="lab-input lab-reading" type="number" step=".01" placeholder="2.50"></label>
+        <div class="lab-annotation line" data-state="aligned"><i class="lab-reticle"></i><div class="lab-callout">已对准输出端</div></div>
+      </div>
+    </details>
+  </section>
+</main>
+<script type="module">
+  import { ICONS, icon } from './game/ui/icons.js';
+  import { createControlsGuide } from './game/controls-guide.js';
+
+  const one = selector => document.querySelector(selector);
+  const all = selector => [...document.querySelectorAll(selector)];
+  const root = getComputedStyle(document.documentElement);
+  const token = name => root.getPropertyValue('--' + name).trim();
+  for (const el of all('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
+  const colors = ['canvas','surface','surface-secondary','label-primary','label-secondary','label-tertiary','accent-primary','accent-hover','accent-pressed'];
+  one('.palette').innerHTML = colors.map(name =>
+    `<span class="swatch" title="--${name}"><i style="background:var(--${name})"></i>${token(name)}</span>`
+  ).join('');
+  one('.radii').innerHTML = ['control','group','card','panel','window','pill'].map(name =>
+    `<span>${name}</span><code>${token('radius-' + name)}</code>`
+  ).join('');
+  one('#tokens').innerHTML = [...root].filter(key => key.startsWith('--')).sort().map(key =>
+    `<div><b>${key}</b><code>${root.getPropertyValue(key)}</code></div>`
+  ).join('');
+  one('#icons').innerHTML = Object.keys(ICONS).map(name => `<span>${icon(name)}　${name}</span>`).join('');
+
+  const materials = [
+    ['content','Content','book-open','阅读面'],
+    ['glass-thin','Glass Thin','compass','浮动工具'],
+    ['glass-regular','Glass Regular','layers','工具栏'],
+    ['glass-thick','Glass Thick','settings','设置窗口']
+  ];
+  for (const scene of all('.scene')) {
+    scene.innerHTML = materials.map(([type,name,glyph,use]) => {
+      const blur = token(type.replace('glass','filter')).match(/blur\((\d+px)\)/)?.[1];
+      return `<div class="sample lab-${type}">${icon(glyph,{size:23})}<div><b>${name}</b><small>${use} · ${blur || '不透明'}</small></div></div>`;
+    }).join('');
+  }
+
+  const sizes = ['sm','md','lg'];
+  one('thead tr').insertAdjacentHTML('beforeend', sizes.map(size =>
+    `<th>${size.toUpperCase()} · ${token('control-size-' + size)}</th>`).join(''));
+  const buttons = [
+    ['Primary','进入实验'], ['Secondary','查看记录'], ['Toolbar','讲义','book-open'],
+    ['Ghost','返回','chevron-left'], ['Danger','清除读数'], ['Disabled','保存记录']
+  ];
+  for (const [type,label,glyph] of buttons) {
+    const cells = sizes.map(size =>
+      `<td><button class="lab-btn lab-btn--${type.toLowerCase()} lab-btn--${size}" ${type === 'Disabled' ? 'disabled' : ''}>${glyph ? icon(glyph) : ''}${label}</button></td>`
+    ).join('');
+    one('tbody').insertAdjacentHTML('beforeend', `<tr><th>${type}</th>${cells}</tr>`);
+  }
+  const feedback = one('#feedback');
+  for (const btn of all('table button')) btn.onclick = () => {
+    feedback.textContent = `已试用「${btn.textContent}」 · ${btn.offsetHeight}px`;
+  };
+  const tiers = ['自动','高','中','低'];
+  function select(index) {
+    all('.lab-segmented button').forEach((btn,i) => btn.setAttribute('aria-pressed',i === index));
+    one('#quality').value = index ? tiers[index] + '画质' : '自动 · 高画质';
+  }
+  tiers.forEach((name,index) => {
+    const button = document.createElement('button');
+    button.className = 'lab-segmented__item';
+    button.type = 'button';
+    button.textContent = name;
+    button.onclick = () => select(index);
+    one('.lab-segmented').append(button);
+  });
+  select(0);
+  const ratio = value => (value / 100).toFixed(2) + '×';
+  for (const [id,label,min,max] of [['orbit','拖动环视灵敏度',40,250],['zoom','滚轮缩放灵敏度',50,200]]) {
+    one('#sliders').insertAdjacentHTML('beforeend', `
+      <div class="lab-dialog__row">
+        <label class="line" for="${id}">${label}<output class="lab-reading" for="${id}">1.00×</output></label>
+        <input id="${id}" type="range" class="lab-range" min="${min}" max="${max}" step="5" value="100">
+        <div class="lab-settings-scale"><span>慢 ${ratio(min)}</span><span>标准 1.00×</span><span>快 ${ratio(max)}</span></div>
+      </div>`);
+    const input = one('#' + id);
+    input.oninput = () => {
+      const value = ratio(input.value);
+      input.setAttribute('aria-valuetext', value);
+      one('output[for=' + id + ']').value = value;
+    };
+    input.oninput();
+  }
+  one('form').onreset = () => {
+    queueMicrotask(() => {
+      select(0);
+      all('.lab-range').forEach(input => input.oninput());
+    });
+    feedback.textContent = '已恢复默认设置。';
+  };
+  one('form').onsubmit = event => {
+    event.preventDefault();
+    feedback.textContent = '已应用当前预览设置。';
+  };
+  const guide = createControlsGuide();
+  one('#help').onclick = guide.open;
+  document.addEventListener('keydown', event => {
+    if (event.key === '?' && !event.target.matches('input,textarea')) guide.open();
+  });
+</script>
+</body>
+</html>
