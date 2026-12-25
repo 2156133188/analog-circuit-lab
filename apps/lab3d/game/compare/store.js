@@ -7,7 +7,7 @@ export const SOURCE_LABELS = Object.freeze({ capture: '仿真采集', report: '�
 export const REVIEW_LABELS = Object.freeze({
   pass: '✓ 范围内', warn: '△ 建议复核', fail: '! 优先复核',
   pending: '待测', reference: '缺参照', absolute: '仅比差值', blind: '盲测中',
-  'no-osc': '! 未起振', unstable: '△ 未稳定', ol: '! 超量程',
+  'no-osc': '! 未起振', unstable: '△ 未稳定', ol: '! 超量程', 'cannot-measure': '△ 无法测出',
 });
 
 export const numberFrom = value => {
@@ -36,16 +36,17 @@ export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char 
 })[char]);
 
 const itemsOf = schema => schema.tables.flatMap(table => table.rows);
+const referenceValue = value => typeof value === 'string' && value.trim().toUpperCase() === 'OL' ? 'OL' : numberFrom(value);
 const baseFrom = (item, snapshot, allowReport) => {
   const descriptor = item.capture;
   const reading = descriptor && snapshot.captures?.[descriptor.key];
-  const captured = numberFrom(reading?.[descriptor?.index]);
+  const captured = referenceValue(reading?.[descriptor?.index]);
   if (captured !== null && (!item.frequency || numberFrom(reading[0]) === item.frequency)) {
-    const value = numberFrom(captured * descriptor.scale);
+    const value = captured === 'OL' ? 'OL' : numberFrom(captured * descriptor.scale);
     if (value !== null) return { value, source: 'capture' };
   }
-  const reported = item.key && allowReport ? numberFrom(snapshot.reportValues?.[item.key]) : null;
-  const value = reported === null ? null : numberFrom(reported * (item.reportScale ?? 1));
+  const reported = item.key && allowReport ? referenceValue(snapshot.reportValues?.[item.key]) : null;
+  const value = reported === null ? null : reported === 'OL' ? 'OL' : numberFrom(reported * (item.reportScale ?? 1));
   return value === null ? null : { value, source: 'report' };
 };
 
@@ -75,6 +76,7 @@ export function makeBaseline(schema, snapshot = {}, { allowReport = false, at = 
 }
 
 export function compareReading(sim, field, thresholds = COMPARE_THRESHOLDS) {
+  if (field.status === 'ol' && sim === 'OL') return { delta: 0, absolute: 0, percent: 0, level: 'pass' };
   if (field.status !== 'ok' || !Number.isFinite(field.value)) {
     return { delta: null, absolute: null, percent: null, level: field.status === 'ok' ? 'pending' : field.status };
   }
@@ -106,7 +108,7 @@ export function evaluateRound(schema, round, baseline = round.baseline) {
   });
 }
 
-const isFlagged = item => ['warn', 'fail', 'no-osc', 'unstable', 'ol'].includes(item.level);
+const isFlagged = item => ['warn', 'fail', 'no-osc', 'unstable', 'ol', 'cannot-measure'].includes(item.level);
 
 export function diagnoseRound(schema, results) {
   const byId = Object.fromEntries(results.map(item => [item.id, item]));
@@ -160,6 +162,35 @@ export function diagnoseRound(schema, results) {
     if (isFlagged(byId.sweepInput)) {
       add('sweep-reference', 'warn', '复核扫频输入校准', '先将 CH1 输入有效值调到 3 Vrms，再重测各频点。', ['sweepInput']);
     }
+  }
+  if (schema.id === '01') {
+    const signal = results.filter(item => item.frequencyGroup !== undefined && ['vpp', 'vrms', 'meter'].some(key => item.id.endsWith(`:${key}`)));
+    const inconsistent = signal.some(item => item.id.endsWith(':vpp') && (() => {
+      const prefix = item.id.slice(0, item.id.lastIndexOf(':'));
+      const vpp = byId[`${prefix}:vpp`].field.value;
+      const vrms = byId[`${prefix}:vrms`].field.value;
+      const meter = byId[`${prefix}:meter`].field.value;
+      return Number.isFinite(vpp) && Number.isFinite(vrms) && Number.isFinite(meter) &&
+        (Math.abs(vpp / (2 * Math.sqrt(2)) - vrms) > Math.max(.03, vrms * .12) || Math.abs(meter - vrms) > Math.max(.03, vrms * .12));
+    })());
+    if (inconsistent) add('signal', 'warn', '信号读数一致性异常', '检查探头倍率（1×/10×）、信号源 50Ω 负载设置或毫伏表量程。', signal.map(item => item.id));
+  }
+  if (schema.id === '05') {
+    const uc1 = valueOf('UCQ1'), uc2 = valueOf('UCQ2');
+    if (Number.isFinite(uc1) && Number.isFinite(uc2) && Math.abs(uc1 - uc2) > 1.5) {
+      add('static', 'warn', '静态工作点左右不对称', '调节调零电位器 RP，使双端输出接近零后复测。', ['UCQ1', 'UCQ2'], `UCQ1 ${formatReading(uc1)} V · UCQ2 ${formatReading(uc2)} V`);
+    }
+    const poorKcmr = ['kcmr_tail', 'kcmr_current'].filter(id => Number.isFinite(valueOf(id)) && valueOf(id) < 30);
+    if (poorKcmr.length || [1, 3].some(config => Number.isFinite(valueOf(`uo_${config}`)) && Math.abs(valueOf(`uo_${config}`)) > .1)) {
+      add('gain', 'warn', '共模抑制偏低或共模输出偏大', '核对尾电流开关位置与共模输入短接方式。', [...poorKcmr, 'uo_1', 'uo_3']);
+    }
+  }
+  if (schema.id === '08') {
+    const saturated = results.filter(item => item.opampOutput && Number.isFinite(item.field.value) &&
+      Number.isFinite(item.reference?.value) && Math.abs(item.field.value) >= 10 && Math.abs(item.reference.value) < 8);
+    if (saturated.length) add('linear', 'fail', '运放输出进入饱和限幅', '检查 ±12 V 双电源、反馈电阻接线与输入幅值。', saturated.map(item => item.id));
+    const inaccurate = results.filter(item => !item.opampOutput && item.level === 'fail');
+    if (inaccurate.length) add('linear', 'warn', '运放比例误差偏大', '检查虚短、虚断与接地公共端。', inaccurate.map(item => item.id));
   }
   return cards;
 }
@@ -504,8 +535,8 @@ export function renderPrintAppendix(schema, state, courseTitle = schema.title) {
       <p>${escapeHtml(table.condition)}</p><table><thead><tr><th>测量量</th><th>仿真参照</th><th>现场实测</th><th>Δ</th><th>相对偏差</th><th>状态</th></tr></thead><tbody>
       ${results.filter(item => table.rows.some(row => row.id === item.id)).map(item => `<tr>
       <th scope="row">${escapeHtml(item.label)} · ${escapeHtml(item.unit)}${item.setting ? `<br><small>${escapeHtml(item.setting)}</small>` : ''}</th>
-      <td>${formatReading(item.reference?.value)}${item.reference ? `<br><small>${SOURCE_LABELS[item.reference.source]}</small>` : ''}</td>
-      <td>${escapeHtml(readingText(item.field, item.unit))}</td><td>${formatSigned(item.delta)}</td>
+      <td>${item.reference?.value === 'OL' ? 'OL' : formatReading(item.reference?.value)}${item.dbOf && Number.isFinite(item.reference?.value) && item.reference.value > 0 ? `<br>${formatReading(20 * Math.log10(Math.abs(item.reference.value)), 1)} dB` : ''}${item.reference ? `<br><small>${SOURCE_LABELS[item.reference.source]}</small>` : ''}</td>
+      <td>${escapeHtml(readingText(item.field, item.unit))}${item.dbOf && item.field.status === 'ok' && item.field.value > 0 ? `<br>${formatReading(20 * Math.log10(Math.abs(item.field.value)), 1)} dB` : ''}</td><td>${item.delta === null ? '—' : formatSigned(item.delta)}</td>
       <td>${item.percent === null ? '—' : `${formatSigned(item.percent, 1)}%`}</td><td>${REVIEW_LABELS[item.level]}</td></tr>`).join('')}
       </tbody></table>${table.id === 'sweep' ? `<figure>${renderSweepSvg(results)}<figcaption>青蓝实线 · 仿真　｜　琥珀虚线 · 实测</figcaption></figure>` : ''}</section>`).join('');
     const revisions = round.revisions.map(({ id, from, to, at }) => {

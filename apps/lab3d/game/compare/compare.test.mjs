@@ -22,11 +22,22 @@ const qpointCaptures = (uc = 7.9) => ({ captures: {
   'measure:0': [2.56], 'measure:1': [uc], 'measure:2': [1.9],
 } });
 
-test('only 02 and 09 are supported, with real physical report keys', () => {
+test('all five supported experiments expose the audited physical report mappings', () => {
   assert.deepEqual(Object.keys(COMPARE_SCHEMAS), ['01', '02', '05', '08', '09']);
   assert.equal(isCompareSupported('02'), true);
   assert.equal(isCompareSupported('09'), true);
-  assert.equal(isCompareSupported('01'), false);
+  for (const course of ['01', '02', '05', '08', '09']) assert.equal(isCompareSupported(course), true);
+  assert.deepEqual(getCompareSchema('01').tables[0].rows.slice(0, 6).map(item => [item.key, item.capture.key, item.capture.index]), [
+    ['1:4', 'signal:0', 0], ['1:3', 'signal:0', 1], ['1:5', 'signal:0', 2],
+    ['1:6', 'signal:0', 3], ['1:1', 'signal:0', 4], ['1:2', 'signal:0', 5],
+  ]);
+  assert.deepEqual(getCompareSchema('01').tables[1].rows.map(item => [item.key, item.capture.key]), [['1:28', 'device:0:1'], ['1:30', 'device:0:2']]);
+  assert.deepEqual(getCompareSchema('05').tables[0].rows.slice(0, 7).map(item => [item.key, item.capture.key]), [
+    ['1:0', 'measure:2'], ['1:1', 'measure:0'], ['1:2', 'measure:1'], ['1:3', 'measure:5'],
+    ['1:4', 'measure:3'], ['1:5', 'measure:4'], ['1:6', 'measure:6'],
+  ]);
+  assert.deepEqual(getCompareSchema('08').tables[0].rows.map(item => item.key), Array.from({ length: 24 }, (_, index) =>
+    `1:${Math.floor(index / 6) * 12 + Math.floor(index % 6 / 3) * 6 + index % 3 + 3}`));
   assert.equal(getCompareSchema('02').tables.find(table => table.id === 'qpoint').rows.map(item => item.key).join(','),
     '0:16,0:17,0:18,0:19,0:20');
   assert.deepEqual(getCompareSchema('09').tables[0].rows.map(item => item.frequency), SWEEP_FREQUENCIES);
@@ -154,6 +165,89 @@ test('abnormal comparisons never produce NaN or Infinity and zero-reference perc
   for (const row of evaluateRound(store.schema, store.getState().rounds[0])) {
     assert.ok(![row.delta, row.absolute, row.percent].some(value => !Number.isFinite(value) && value !== null));
   }
+});
+
+test('empty, abnormal, and missing-reference rows keep a null delta and print an em dash', () => {
+  const store = createCompareStore('02', { storage: null });
+  store.lockBaseline({ captures: { 'measure:0': [2.56] } });
+  store.setReading('UB', '', 'pending');
+  store.setReading('UC', 7.8);
+  store.setReading('UE', null, 'ol');
+  const results = evaluateRound(store.schema, store.getState().rounds[0]);
+  assert.equal(results.find(item => item.id === 'UB').delta, null);
+  assert.equal(results.find(item => item.id === 'UC').delta, null);
+  assert.equal(results.find(item => item.id === 'UE').delta, null);
+  const html = renderPrintHtml(store.schema, store.getState());
+  assert.match(html, /<td>—<\/td>/);
+  assert.doesNotMatch(html, /<td>0\.00<\/td>/);
+});
+
+test('diode OL readings match OL references as a normal result', () => {
+  const store = createCompareStore('01', { storage: null });
+  const snapshot = { captures: { 'device:0:2': ['OL'] } };
+  store.lockBaseline(snapshot);
+  store.setReading('diodeReverse', null, 'ol', snapshot);
+  const diode = evaluateRound(store.schema, store.getState().rounds[0]).find(item => item.id === 'diodeReverse');
+  assert.equal(diode.reference.value, 'OL');
+  assert.equal(diode.delta, 0);
+  assert.equal(diode.level, 'pass');
+});
+
+test('lab 01 merges Vpp, Vrms, and millivoltmeter consistency into one diagnosis', () => {
+  const store = createCompareStore('01', { storage: null });
+  store.lockBaseline({ captures: { 'signal:0': [1000, 1000, 2.26, .8, 1, .8] } });
+  store.setReading('0:vpp', 2.26);
+  store.setReading('0:vrms', .5);
+  store.setReading('0:meter', .8);
+  const cards = diagnoseRound(store.schema, evaluateRound(store.schema, store.getState().rounds[0]));
+  assert.equal(cards.filter(card => card.table === 'signal').length, 1);
+  assert.match(cards[0].advice, /探头倍率.*50Ω.*毫伏表量程/);
+});
+
+test('abnormal options are limited to the physical measurement type', () => {
+  const byId = Object.fromEntries(['01', '02', '05', '08', '09'].flatMap(course =>
+    getCompareSchema(course).tables.flatMap(table => table.rows)).map(item => [item.id, item]));
+  assert.deepEqual(byId.diodeReverse.abnormalOptions, ['ol', 'cannot-measure']);
+  assert.deepEqual(byId.UBQ1.abnormalOptions, ['ol', 'cannot-measure']);
+  assert.deepEqual(byId['sweep:800'].abnormalOptions, ['no-osc', 'unstable', 'ol']);
+  assert.deepEqual(byId.f0.abnormalOptions, ['no-osc', 'unstable', 'ol']);
+  assert.equal(byId.UBQ1.abnormalOptions.includes('no-osc'), false);
+});
+
+test('lab 05 derives KCMR from diff and common-mode gain rows', () => {
+  const store = createCompareStore('05', { storage: null });
+  const captures = {
+    'measure:7': [.8, .6, 1, .05], 'measure:8': [.01, .01, .005, 1],
+    'measure:9': [.8, .6, .7, .05], 'measure:10': [.001, .001, .004, 1],
+  };
+  store.lockBaseline({ captures });
+  for (const [id, value] of [['ui0', 50], ['uo_0', 1], ['uo1_0', .8], ['uo2_0', .6],
+    ['ui1', 1000], ['uo_1', .005], ['uo1_1', .01], ['uo2_1', .01],
+    ['ui2', 50], ['uo_2', .7], ['uo1_2', .8], ['uo2_2', .6],
+    ['ui3', 1000], ['uo_3', .004], ['uo1_3', .001], ['uo2_3', .001]]) store.setReading(id, value);
+  const results = evaluateRound(store.schema, store.getState().rounds[0]);
+  assert.equal(results.find(item => item.id === 'kcmr_tail').field.value, 4000);
+  assert.ok(Math.abs(results.find(item => item.id === 'kcmr_current').field.value - 3500) < 1e-9);
+  store.setReading('UCQ1', 5);
+  store.setReading('UCQ2', 8);
+  const cards = diagnoseRound(store.schema, evaluateRound(store.schema, store.getState().rounds[0]));
+  assert.match(cards.find(card => card.title.includes('不对称')).advice, /调零电位器 RP/);
+});
+
+test('lab 08 excludes all theoretical fields and diagnoses output saturation', () => {
+  const schema = getCompareSchema('08');
+  const editableKeys = schema.tables.flatMap(table => table.rows).map(item => item.key);
+  for (let table = 0; table < 4; table++) for (let row = 0; row < 2; row++) for (let column = 0; column < 3; column++) {
+    assert.equal(editableKeys.includes(`1:${table * 12 + row * 6 + column}`), false);
+  }
+  assert.deepEqual(editableKeys, Array.from({ length: 24 }, (_, index) =>
+    `1:${Math.floor(index / 6) * 12 + Math.floor(index % 6 / 3) * 6 + index % 3 + 3}`));
+  const store = createCompareStore('08', { storage: null });
+  const captures = Object.fromEntries(Array.from({ length: 24 }, (_, index) => [`measure:${index}`, [index === 2 ? 2 : 1]]));
+  store.lockBaseline({ captures });
+  store.setReading('m2', 11.5);
+  const cards = diagnoseRound(schema, evaluateRound(schema, store.getState().rounds[0]));
+  assert.match(cards.find(card => card.title.includes('饱和')).advice, /±12 V/);
 });
 
 test('near-identical sweep readings render clean zero deltas and percentages', () => {

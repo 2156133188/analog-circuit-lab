@@ -7,10 +7,13 @@ import {
 } from './store.js';
 
 const button = (action, label, glyph, options = {}) => `<button type="button" class="lab-btn lab-btn--sm ${options.primary ? 'lab-btn--primary' : 'lab-btn--neutral'}" data-action="${action}"${options.attributes ?? ''}>${glyph ? icon(glyph) : ''}${label}</button>`;
-const statusOptions = selected => Object.entries(FIELD_STATES).map(([key, label]) =>
-  `<option value="${key}"${key === selected ? ' selected' : ''}>${label}</option>`).join('');
+const abnormalLabel = status => status === 'ol' ? 'OL' : status === 'cannot-measure' ? '无法测出' : FIELD_STATES[status];
+const abnormalChoices = item => (item.abnormalOptions ?? ['ol', 'cannot-measure']).map(status => {
+  const label = status === 'ol' ? (item.diode ? 'OL（开路/反向截止）' : '超量程 (OL)') : abnormalLabel(status);
+  return `<button type="button" role="menuitem" data-abnormal-choice="${status}">${html(label)}</button>`;
+}).join('');
 const filters = { all: '全部', flagged: '仅异常', pending: '待测' };
-const flags = ['warn', 'fail', 'no-osc', 'unstable', 'ol'];
+const flags = ['warn', 'fail', 'no-osc', 'unstable', 'ol', 'cannot-measure'];
 const notePhrases = ['已核对公共地', '重新调节 RP1 偏置', '复测输出波形无削波', '检查选频 RC 元件与探头衰减'];
 const badge = level => `<span class="cmp-badge" data-level="${level}">${REVIEW_LABELS[level]}</span>`;
 const digitsFor = item => item.unit === 'Hz' || item.unit === 'Ω' ? 0 : 2;
@@ -54,11 +57,13 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
 
   function rowValues(item, blind) {
     const digits = digitsFor(item);
+    const withDb = value => item.dbOf && Number.isFinite(value) && value !== 0 ?
+      `${formatReading(value, digits)} · ${formatReading(20 * Math.log10(Math.abs(value)), 1)} dB` : formatReading(value, digits);
     return {
-      sim: blind ? '<span class="cmp-masked">已遮盖</span>' : `<strong>${formatReading(item.reference?.value, digits)}</strong>${item.reference ?
+      sim: blind ? '<span class="cmp-masked">已遮盖</span>' : `<strong>${item.reference?.value === 'OL' ? 'OL' : withDb(item.reference?.value)}</strong>${item.reference ?
         `<small class="cmp-source">${SOURCE_LABELS[item.reference.source]}</small>` : '<small class="cmp-muted">缺参照</small>'}`,
-      field: item.field.status === 'ok' ? formatReading(item.field.value, digits) : '—',
-      delta: blind ? '—' : formatSigned(item.delta, digits),
+      field: item.field.status === 'ok' ? withDb(item.field.value) : item.field.status === 'ol' ? 'OL' : '—',
+      delta: blind || item.delta === null ? '—' : formatSigned(item.delta, digits),
       percent: blind || item.percent === null ? '—' : `${formatSigned(item.percent, 1)}%`,
       level: badge(blind && item.field.status === 'ok' ? 'blind' : item.level),
     };
@@ -66,15 +71,16 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
 
   function measurement(item, blind) {
     const values = rowValues(item, blind);
-    const detail = item.formula || item.setting || (item.frequency ? '' : '对地电压');
+    const detail = item.formula || item.setting || (item.frequency ? '' : item.unit === 'Hz' ? '频率测量' : item.unit === 'μs' || item.unit === 'ms' ? '周期测量' : item.unit === 'V/V' ? '电压增益' : item.unit === 'kΩ' || item.unit === 'Ω' ? '电阻测量' : '对地 / 端电压');
     return `<tr data-reading="${item.id}"${item.formula ? ' class="cmp-derived"' : ''}>
       <th scope="row"><strong>${html(item.label)}</strong>${detail ? `<small>${html(detail)}</small>` : ''}</th>
       <td class="cmp-sim" data-label="仿真参照" data-value="sim">${values.sim}</td>
       <td class="cmp-field" data-label="现场实测">${item.formula ?
         `<div class="cmp-readonly"><strong data-value="field">${values.field}</strong><small>${item.unit} · 只读</small></div>` :
-        `<div class="cmp-entry"><label class="cmp-entry-box"><span class="sr-only">${html(item.label)}实测值（${item.unit}）</span>
+        `<div class="cmp-entry">${['ok', 'pending'].includes(item.field.status) ? `<label class="cmp-entry-box"><span class="sr-only">${html(item.label)}实测值（${item.unit}）</span>
           <input class="lab-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-input="${item.id}" value="${item.field.value ?? ''}" placeholder="—"><span aria-hidden="true">${item.unit}</span></label>
-          <select class="cmp-state-select lab-input" data-status="${item.id}" aria-label="${html(item.label)}读数状态">${statusOptions(item.field.status)}</select></div>`}</td>
+          <div class="cmp-abnormal-wrap"><button type="button" class="cmp-abnormal-trigger" data-abnormal-toggle="${item.id}" title="无法测出、超量程或异常现象时点此标记" aria-label="${html(item.label)}异常标记" aria-expanded="false">异常</button>
+            <div class="cmp-abnormal-menu" data-abnormal-menu="${item.id}" role="menu" hidden>${abnormalChoices(item)}</div></div>` : `<span class="cmp-state-badge" data-state="${item.field.status}" data-status="${item.id}">${html(abnormalLabel(item.field.status))}<button type="button" data-clear-status="${item.id}" aria-label="清除${html(abnormalLabel(item.field.status))}并恢复数字输入">×</button></span>`}</div>`}</td>
       <td data-label="差值 Δ" data-value="delta">${values.delta}</td><td data-label="相对偏差" data-value="percent">${values.percent}</td>
       <td data-label="复核状态" data-value="level">${values.level}</td></tr>`;
   }
@@ -385,13 +391,41 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
     }
     input.removeAttribute('aria-invalid');
     store.setReading(input.dataset.input, value, value ? 'ok' : 'pending', snapshot);
-    input.closest('tr').querySelector('[data-status]').value = value ? 'ok' : 'pending';
     updateValues();
     return true;
   }
 
   const listen = (event, callback) => root.addEventListener(event, callback, { signal: listeners.signal });
   listen('click', event => {
+    if (!event.target.closest('.cmp-abnormal-wrap')) {
+      root.querySelectorAll('[data-abnormal-menu]:not([hidden])').forEach(menu => { menu.hidden = true; });
+      root.querySelectorAll('[data-abnormal-toggle][aria-expanded="true"]').forEach(toggle => toggle.setAttribute('aria-expanded', 'false'));
+    }
+    const toggle = event.target.closest('[data-abnormal-toggle]');
+    if (toggle) {
+      const menu = rowNode(toggle.dataset.abnormalToggle)?.querySelector('[data-abnormal-menu]');
+      if (menu) {
+        menu.hidden = !menu.hidden;
+        toggle.setAttribute('aria-expanded', String(!menu.hidden));
+      }
+      return;
+    }
+    const choice = event.target.closest('[data-abnormal-choice]');
+    if (choice) {
+      const id = choice.closest('tr').dataset.reading;
+      store.setReading(id, null, choice.dataset.abnormalChoice, snapshot);
+      render();
+      rowNode(id)?.querySelector('[data-clear-status]')?.focus();
+      return;
+    }
+    const clear = event.target.closest('[data-clear-status]');
+    if (clear) {
+      const id = clear.dataset.clearStatus;
+      store.setReading(id, '', 'pending', snapshot);
+      render();
+      rowNode(id)?.querySelector('[data-input]')?.focus();
+      return;
+    }
     const action = event.target.closest('[data-action]');
     if (action) act(action.dataset.action).catch(error => {
       const feedback = node('.cmp-modal-feedback') ?? node('.cmp-paste-preview');
@@ -429,23 +463,16 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   listen('change', event => {
     const input = event.target;
     if (input.matches('[data-input]')) commitInput(input);
-    if (input.matches('[data-status]')) {
-      const reading = input.closest('tr').querySelector('[data-input]');
-      if (input.value === 'ok' && numberFrom(reading.value) === null) {
-        input.value = context().results.find(item => item.id === input.dataset.status).field.status;
-        reading.focus();
-        return;
-      }
-      if (input.value !== 'ok') reading.value = '';
-      reading.removeAttribute('aria-invalid');
-      store.setReading(input.dataset.status, reading.value, input.value, snapshot);
-      updateValues();
-    }
   });
   listen('keydown', event => {
     event.stopPropagation();
     if (event.isComposing) return;
     const input = event.target;
+    if (event.key === 'Escape' && root.querySelector('[data-abnormal-menu]:not([hidden])')) {
+      root.querySelectorAll('[data-abnormal-menu]').forEach(menu => { menu.hidden = true; });
+      root.querySelectorAll('[data-abnormal-toggle]').forEach(toggle => toggle.setAttribute('aria-expanded', 'false'));
+      return;
+    }
     if (event.key === 'Escape' && node('.cmp-modal').open) { event.preventDefault(); event.stopPropagation(); closeModal(); return; }
     if (input.matches('[data-point]') && ['Enter', ' '].includes(event.key)) { event.preventDefault(); disclose(input.dataset.point); return; }
     if (event.key !== 'Enter' || !input.matches('[data-input]')) return;
