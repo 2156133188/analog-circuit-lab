@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $rootPrefix = $root.TrimEnd('\') + '\'
 $listener = $null
@@ -25,17 +25,49 @@ Write-Host "实验台已启动： $url"
 Write-Host '保持此窗口打开；关闭窗口即可停止服务。'
 
 if ($env:MODIAN_SERVE_ONLY -ne '1') {
-    $edgeCandidates = @(
-        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
-        (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\Application\msedge.exe')
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+    $browserSpecs = @(
+        @{ Rel = 'Microsoft\Edge\Application\msedge.exe'; Profile = 'EdgeProfile' },
+        @{ Rel = 'Google\Chrome\Application\chrome.exe'; Profile = 'ChromeProfile' }
+    )
+    $launched = $false
+    foreach ($spec in $browserSpecs) {
+        $found = @(
+            (Join-Path ${env:ProgramFiles(x86)} $spec.Rel),
+            (Join-Path $env:ProgramFiles $spec.Rel),
+            (Join-Path $env:LOCALAPPDATA $spec.Rel)
+        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
 
-    if ($edgeCandidates) {
-        Start-Process -FilePath $edgeCandidates[0] -ArgumentList @(
-            '--no-first-run', '--use-angle=d3d11', '--no-proxy-server', "--app=$url"
-        )
-    } else {
+        if ($found) {
+            $profileDir = Join-Path $env:LOCALAPPDATA ("ModianWorkbench\" + $spec.Profile)
+            $prefsPath = Join-Path $profileDir 'Default\Preferences'
+            if (Test-Path -LiteralPath $prefsPath -PathType Leaf) {
+                try {
+                    $json = Get-Content -LiteralPath $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ($json.browser) {
+                        $changed = $false
+                        foreach ($prop in $json.browser.PSObject.Properties) {
+                            if ($prop.Name -eq 'window_placement' -or $prop.Name -like 'window_placement_*' -or $prop.Name -eq 'app_window_placement') {
+                                $wp = $prop.Value
+                                if ($wp -and $wp.PSObject.Properties['maximized'] -and $wp.maximized -ne $true) {
+                                    $wp.maximized = $true
+                                    $changed = $true
+                                }
+                            }
+                        }
+                        if ($changed) {
+                            $json | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $prefsPath -Encoding UTF8
+                        }
+                    }
+                } catch {}
+            }
+            Start-Process -FilePath $found -WindowStyle Maximized -ArgumentList @(
+                "--user-data-dir=$profileDir", '--no-first-run', '--use-angle=d3d11', '--no-proxy-server', '--start-maximized', "--app=$url"
+            )
+            $launched = $true
+            break
+        }
+    }
+    if (-not $launched) {
         Start-Process $url
     }
 }

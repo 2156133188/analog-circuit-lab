@@ -162,20 +162,36 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
     settings.clockHz=scale*(1+9*settings.clockDial);
   }
   function clockLabel(){return settings.clockHz?'连续脉冲 '+Math.round(settings.clockHz*10)/10+' Hz':'请选择一个有效频段';}
-  const setRot=(obj,org,axis,val)=>{if(obj)obj.rotation[axis]=org.rotation[axis]+val;};
-  const setPos=(obj,org,axis,val)=>{if(obj)obj.position[axis]=org.position[axis]+val;};
+  function movableOf(obj,names){
+    if(!obj||!names)return obj?[obj]:[];
+    const wanted=new Set(names),parts=[];
+    obj.traverse(n=>{if(n.isMesh&&wanted.has(n.material?.name))parts.push(n);});
+    return parts.length?parts:[obj];
+  }
+  const setRot=(obj,org,axis,val,names)=>{
+    const parts=movableOf(obj,names);
+    if(parts.length===1&&parts[0]===obj){if(obj)obj.rotation[axis]=org.rotation[axis]+val;return;}
+    for(const part of parts)part.rotation[axis]=val;
+  };
+  const setPos=(obj,org,axis,val,names)=>{
+    const parts=movableOf(obj,names);
+    if(parts.length===1&&parts[0]===obj){if(obj)obj.position[axis]=org.position[axis]+val;return;}
+    for(const part of parts)part.position[axis]=val;
+  };
+  const POM_TIP=['POM • markings and button tips'];
+  const SW_LEVER=['ABS • graphite sidewalls'];
   for(const spec of panel.controls){
     const k=spec.id;
-    if(k==='POWER')control(spec,box,boxNodes,(d,o,b)=>{settings.power=!settings.power;setRot(o,b,'x',settings.power?.28:0);},
+    if(k==='POWER')control(spec,box,boxNodes,(d,o,b)=>{settings.power=!settings.power;setRot(o,b,'x',settings.power?.28:0,POM_TIP);},
       'button',()=>settings.power?'实验箱电源 已开启':'实验箱电源 已关闭');
     else if(/^SW\d+$/.test(k)){
       const i=Number(k.slice(2))-1;
-      control(spec,box,boxNodes,(d,o,b)=>{settings.switches[i]=!settings.switches[i];setRot(o,b,'x',settings.switches[i]?-.52:0);},
+      control(spec,box,boxNodes,(d,o,b)=>{settings.switches[i]=!settings.switches[i];setRot(o,b,'x',settings.switches[i]?-.52:0,SW_LEVER);},
         'button',()=>k+' · '+(settings.switches[i]?'高电平':'低电平'));
     }else if(/^PULSE[12]$/.test(k)){
       const i=Number(k.slice(5))-1;
-      control(spec,box,boxNodes,(d,o,b)=>{settings.pulse[i]=true;pulsing[i]=.24;setPos(o,b,'y',-.0014);
-        resetPulse[i]=()=>setPos(o,b,'y',0);},'button',()=>k+' · 单次脉冲');
+      control(spec,box,boxNodes,(d,o,b)=>{settings.pulse[i]=true;pulsing[i]=.24;setPos(o,b,'y',-.0014,POM_TIP);
+        resetPulse[i]=()=>setPos(o,b,'y',0,POM_TIP);},'button',()=>k+' · 单次脉冲');
     }else if(k==='CLK.FREQ')control(spec,box,boxNodes,(d,o,b)=>{settings.clockDial=clamp(settings.clockDial+.025*d,0,1);
       oscillatorFrequency();setRot(o,b,'y',-4.5*(settings.clockDial-.25));},'dial',clockLabel);
     else if(/^CLK\.K[1-4]$/.test(k)){

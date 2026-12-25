@@ -1,0 +1,13 @@
+{
+  "version": 4,
+  "textures": {
+    "room_baked": {
+      "file": "room_baked.webp",
+      "colorSpace": "srgb"
+    },
+    "desk_ao": {
+      "file": "desk_ao.webp",
+      "colorSpace": "linear"
+    }
+  }
+}

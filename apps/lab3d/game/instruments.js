@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {stationAngle,worldPoint} from './layout.js';
 import {batchRigid} from './classroom.js';
+import {applyLabMaterialStyle} from './material-quality.js';
 
 // Model coordinates are metre-scale Blender geometry with the origin at the front of the case.
 const models={
@@ -117,6 +118,7 @@ export async function loadInstruments(loader){
       for(let n=node;n&&n!==group;n=n.parent)if(keepRoots.has(n))return true;
       return false;
     };
+    applyLabMaterialStyle(group,'instrument',keepRoots);
     batchRigid(group,preserve);
     group.traverse(o=>{
       if(o.isMesh&&!o.userData.pickOnly&&o.userData.instrumentVisual===undefined)o.userData.instrumentVisual=true;

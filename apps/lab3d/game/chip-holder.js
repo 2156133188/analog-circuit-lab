@@ -149,6 +149,13 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
   }
   return {
     get active(){return phase!=='parked';},get installed(){return installed;},get phase(){return phase;},
+    guideAnchor(){
+      const point=phase==='tool'?pocket:phase==='chip'||phase==='extract'?seat:home;
+      const lift=phase==='tool'?1.2:point===seat?1.4:phase==='return'?0:1.5;
+      const position=point.clone();
+      position.z+=lift;
+      return board.localToWorld(position);
+    },
     positions:{home:home.clone(),seat:seat.clone(),pocket:pocket.clone()},
     setInstalled(value){
       installed=!!value;animation=null;holder.position.copy(home);

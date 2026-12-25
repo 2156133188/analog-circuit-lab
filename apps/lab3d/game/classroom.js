@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {applyLabMaterialStyle} from './material-quality.js';
 
 const deskOrigin=[-.75,-.91,.784];
 // Blender exports metres, Y-up. The 0408 work surface uses centimetres, Z-up.
@@ -51,7 +52,7 @@ export function batchRigid(group, preserve = () => false, options = {}) {
       node.geometry.boundingBox.getCenter(center).applyMatrix4(node.matrixWorld);
       chunk=`/c${Math.floor(center.x/chunkSize)},${Math.floor(center.y/chunkSize)},${Math.floor(center.z/chunkSize)}`;
     }
-    const key=[node.material.uuid,!!node.geometry.index,
+    const key=[node.material.uuid,node.userData.classroomBakeRole??'',!!node.geometry.index,
       ...layout.map(([name,a])=>[name,a.itemSize,a.normalized,a.array.constructor.name].join(':'))].join('/')+chunk;
     const bucket=buckets.get(key) || [];
     bucket.push(node);
@@ -74,6 +75,8 @@ export function batchRigid(group, preserve = () => false, options = {}) {
     geometry.computeBoundingSphere();
     const mesh=new THREE.Mesh(geometry,nodes[0].material);
     mesh.name=nodes[0].name+' · batch';
+    const bakeRole=nodes[0].userData.classroomBakeRole;
+    if(bakeRole)mesh.userData.classroomBakeRole=bakeRole;
     mesh.frustumCulled=true;
     group.add(mesh);
     for(const node of nodes)node.removeFromParent();
@@ -81,12 +84,10 @@ export function batchRigid(group, preserve = () => false, options = {}) {
 }
 
 export async function loadRoom(loader) {
-  const asset=(await loader.loadAsync('game/assets/classroom/ENV_Classroom.glb')).scene;
-  const mat=asset.getObjectByName('benchmainesd_mat') ?? asset.getObjectByName('bench.main.esd_mat') ??
-    asset.getObjectByName('benchmainesdmat');
+  const asset=(await loader.loadAsync('game/assets/classroom/ENV_Classroom.glb?v=classroom-4')).scene;
 
   const placed=place(asset,[0,0,0],0,0,'room');
-  const root=asset.getObjectByName('ENV_Classroom');
+  applyLabMaterialStyle(placed,'room');
   batchRigid(placed);
   return placed;
 }

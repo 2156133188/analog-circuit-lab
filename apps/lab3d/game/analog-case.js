@@ -232,9 +232,34 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       default:return pending?'移到孔位接线 · 点击悬空接头取消':null;
     }
   }
+  const MOVABLE_MATERIALS={
+    'CE.BIAS':['黑色注塑','旋钮棱纹','深孔'],
+    'CE.BIAS2':['黑色注塑','旋钮棱纹','深孔'],
+    'POT2':['黑色注塑','旋钮棱纹','深孔'],
+    'POT.1K':['缎光铝','镀镍接线座'],
+    'POT.10K':['缎光铝','镀镍接线座'],
+    'POT.100K':['缎光铝','镀镍接线座'],
+    'POT.1M':['缎光铝','镀镍接线座'],
+    'DC.1':['压铸钢','缎光铝'],
+    'DC.2':['压铸钢','缎光铝'],
+    'DIFF.ZERO':['黄铜','孔壁'],
+    'CE.FEEDBACK':['缎光铝','切削亮边','旋钮棱纹'],
+    'DIFF.TAIL':['缎光铝','切削亮边','旋钮棱纹'],
+    'OTL.BOOT':['缎光铝','切削亮边','旋钮棱纹'],
+    'SW.FREE':['缎光铝','切削亮边','旋钮棱纹'],
+    'POWER':['旋钮棱纹','丝印 / 暖白']
+  };
   const visuals=[];
   for(const spec of geometry.controls){
-    const id=spec.id, obj=box.getObjectByName(spec.node), position=obj?.position.clone(), rotation=obj?.rotation.clone();
+    const id=spec.id, obj=box.getObjectByName(spec.node);
+    const allowed=MOVABLE_MATERIALS[id];
+    const movable=[];
+    if(obj&&allowed){
+      const wanted=new Set(allowed);
+      obj.traverse(node=>{if(node.isMesh&&wanted.has(node.material?.name))movable.push(node);});
+    }
+    const targets=movable.length?movable:(obj?[obj]:[]);
+    const origins=targets.map(part=>({part,position:part.position.clone(),rotation:part.rotation.clone()}));
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(spec.width*100,spec.height*100),
       new THREE.MeshBasicMaterial({color:0xffe5a4,transparent:true,opacity:0,visible:false,side:THREE.DoubleSide,depthWrite:false}));
     mesh.position.copy(world(spec));mesh.position.z+=.055;
@@ -246,12 +271,14 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       'CE.FEEDBACK':'ceFeedback','OTL.BOOT':'otlBootstrap','SW.FREE':'freeSwitch'}[id];
     const read=()=>key?(settings[key]??(isDial?.5:false)):settings.rotary[id];
     function view(){
-      if(!obj)return;
+      if(!origins.length)return;
       const value=read();
-      obj.position.copy(position);obj.rotation.copy(rotation);
-      if(isDial)obj.rotation.y+=(key?.startsWith('dc')?value/10:value-(key==='balance'?0:.5))*-4.6;
-      else if(spec.kind==='rocker')obj.rotation.x=value?.10:0;
-      else obj.position.x+=(value===true||value==='current')?-.0025:0;
+      for(const {part,position,rotation} of origins){
+        part.position.copy(position);part.rotation.copy(rotation);
+        if(isDial)part.rotation.y+=(key?.startsWith('dc')?value/10:value-(key==='balance'?0:.5))*-4.6;
+        else if(spec.kind==='rocker')part.rotation.x+=(value?.10:0);
+        else part.position.x+=(value===true||value==='current')?-.0025:0;
+      }
     }
     visuals.push(view);
     const label=()=>{
@@ -423,6 +450,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   board.add(pickSurface);
   const supports=[{x:center.x,y:center.y,width:extent.x,depth:extent.y,z:surface}];
   return {board,targets,controls,chipHolder,sockets:{},sharedGeometries,sharedMaterials,supports,surface,focusBounds:bounds,
+    chipAnchor:()=>chipHolder?.guideAnchor?.()??null,
     terminal,pickPatch,describePatch,patch,movePatch,cancelPatch,measure,equivalent,setPatch,setPower,
     stepPatch:dt=>cables.update(dt),
     patchAnchor(id){const port=byId.get(id);return port?atSocket(port):null;},

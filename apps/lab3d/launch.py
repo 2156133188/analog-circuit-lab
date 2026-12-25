@@ -1,6 +1,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import hashlib
+import json
 import os
 import socket
 import subprocess
@@ -49,27 +50,64 @@ def project_is_running(port):
         return False
 
 
+def _ensure_maximized_profile(profile):
+    prefs_path = profile / 'Default' / 'Preferences'
+    if not prefs_path.is_file():
+        return
+    try:
+        data = json.loads(prefs_path.read_text(encoding='utf-8'))
+        browser = data.get('browser')
+        if not isinstance(browser, dict):
+            return
+        changed = False
+        for key, value in browser.items():
+            if isinstance(value, dict) and (key == 'window_placement' or key.startswith('window_placement_') or key == 'app_window_placement'):
+                if value.get('maximized') is not True:
+                    value['maximized'] = True
+                    changed = True
+                if isinstance(value.get('work_area_right'), int) and isinstance(value.get('work_area_bottom'), int):
+                    if value.get('right') != value['work_area_right'] or value.get('bottom') != value['work_area_bottom']:
+                        value['left'] = value.get('work_area_left', 0)
+                        value['top'] = value.get('work_area_top', 0)
+                        value['right'] = value['work_area_right']
+                        value['bottom'] = value['work_area_bottom']
+                        changed = True
+        if changed:
+            prefs_path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    except (OSError, ValueError, TypeError):
+        pass
+
+
 def open_workbench(url):
     if os.environ.get('MODIAN_SERVE_ONLY') == '1':
         return
     local_app_data = os.environ.get('LOCALAPPDATA')
     if os.name == 'nt' and local_app_data:
-        for variable in ('ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA'):
-            parent = os.environ.get(variable)
-            if not parent:
-                continue
-            executable = Path(parent) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
-            if not executable.is_file():
-                continue
-            profile = Path(local_app_data) / 'ModianWorkbench' / 'EdgeProfile'
-            try:
-                subprocess.Popen([
-                    str(executable), f'--user-data-dir={profile}', '--no-first-run',
-                    '--use-angle=d3d11', '--no-proxy-server', f'--app={url}',
-                ])
-                return
-            except OSError as error:
-                print(f'无法打开实验台的 Edge 窗口（{error}）', flush=True)
+        candidates = (
+            ('Edge', ('Microsoft', 'Edge', 'Application', 'msedge.exe'), 'EdgeProfile'),
+            ('Chrome', ('Google', 'Chrome', 'Application', 'chrome.exe'), 'ChromeProfile'),
+        )
+        for label, rel_parts, profile_name in candidates:
+            for variable in ('ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA'):
+                parent = os.environ.get(variable)
+                if not parent:
+                    continue
+                executable = Path(parent).joinpath(*rel_parts)
+                if not executable.is_file():
+                    continue
+                profile = Path(local_app_data) / 'ModianWorkbench' / profile_name
+                _ensure_maximized_profile(profile)
+                startupinfo = subprocess.STARTUPINFO()
+                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                startupinfo.wShowWindow = 3  # SW_SHOWMAXIMIZED
+                try:
+                    subprocess.Popen([
+                        str(executable), f'--user-data-dir={profile}', '--no-first-run',
+                        '--use-angle=d3d11', '--no-proxy-server', '--start-maximized', f'--app={url}',
+                    ], startupinfo=startupinfo)
+                    return
+                except OSError as error:
+                    print(f'无法打开实验台的 {label} 窗口（{error}）', flush=True)
     print('正在用系统浏览器打开实验台。', flush=True)
     webbrowser.open(url)
 

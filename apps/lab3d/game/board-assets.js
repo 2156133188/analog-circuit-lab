@@ -70,10 +70,20 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     root.add(mesh);
     controls.push({key,label,kind,mesh,execute:(direction)=>{fn(item,direction);notify(label());}});
   }
+  function rotateParts(rootObj,angle,materialNames){
+    if(!rootObj)return;
+    const wanted=new Set(materialNames),parts=[];
+    rootObj.traverse(n=>{if(n.isMesh&&wanted.has(n.material?.name))parts.push(n);});
+    if(parts.length){for(const part of parts)part.rotation.y=angle;}
+    else rootObj.rotation.y=angle;
+  }
+  const RP_MOVABLE=['ABS','housing','ivory'];
+  const K_MOVABLE=['ABS'];
+  const K8_MOVABLE=['black','housing'];
   if(course.id==='02'){
     control('RP1','bias',()=> 'RP1  '+Math.round(state.bias/1000)+' kΩ',(knob,dir)=>{
       state.bias=THREE.MathUtils.clamp(state.bias+dir*2500,0,100000);
-      knob.rotation.y=state.bias/100000*4.7-2.35;
+      rotateParts(knob,state.bias/100000*4.7-2.35,RP_MOVABLE);
     },'dial');
     control('RL','loadResistor',()=>state.load===1e9?'RL 已拔出（空载）':'RL '+state.load/1000+' kΩ',(part)=>{
       state.load=state.load===2400?5100:state.load===5100?1e9:2400;
@@ -98,11 +108,11 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
   if(course.id==='05'){
     control('K','tail',()=>state.tail==='current'?'K · 恒流支路':'K · 尾电阻支路',(lever)=>{
       state.tail=state.tail==='current'?'resistor':'current';
-      lever.rotation.y=state.tail==='current'?-.45:0;
+      rotateParts(lever,state.tail==='current'?-.45:0,K_MOVABLE);
     });
     control('RP','zero',()=> 'RP 调零 '+Math.round(state.balance*100)+'%',(knob,dir)=>{
       state.balance=THREE.MathUtils.clamp(state.balance+dir*.05,-1,1);
-      knob.rotation.y=state.balance*2.3;
+      rotateParts(knob,state.balance*2.3,RP_MOVABLE);
     },'dial');
   }
   if(course.id==='09'){
@@ -112,14 +122,14 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     });
     control('RP','feedback',()=> 'RP 反馈 '+Math.round(state.feedback*100)+'%',(knob,dir)=>{
       state.feedback=THREE.MathUtils.clamp(state.feedback+dir*.05,0,1);
-      knob.rotation.y=4.6*state.feedback-2.3;
+      rotateParts(knob,4.6*state.feedback-2.3,RP_MOVABLE);
     },'dial');
   }
   if(course.id==='08'){
     for(const key of ['K1','K2']){
       control(key,key,()=>key+(state[key]?' 闭合':' 断开'),(part)=>{
         state[key]=!state[key];
-        part.rotation.y=state[key]?.04:0;
+        rotateParts(part,state[key]?.04:0,K8_MOVABLE);
       });
     }
   }

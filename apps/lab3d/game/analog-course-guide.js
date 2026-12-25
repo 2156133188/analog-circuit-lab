@@ -189,7 +189,7 @@ export function createAnalogCourseGuide(course){
       {automation:{type:'casePower',enabled:false}});
     if(course.id==='08'){
       add('chip','把 µA741 装进第二组 8P','从实验箱旁拿起芯片夹，夹取 µA741 并移到第二组 8P 插座。缺口会自动对齐，插入后把夹具放回架上。',
-        {type:'port',id:terminal('KIT.INV'),station:'board'},caseSettings.chip===true,{automation:{type:'chip'}});
+        {type:'chip',station:'board'},caseSettings.chip===true,{portName:'第二组 8P 插座',automation:{type:'chip'}});
     }
     remove.forEach(pair=>patch(pair,false));
     setup.forEach(pair=>patch(pair,true));
