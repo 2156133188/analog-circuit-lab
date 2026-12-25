@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>仿真与实测对照 · 演示预览</title>
+  <link rel="stylesheet" href="./game/compare/compare.css">
+  <style>
+    :root { font-size: 15px; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI", sans-serif; color-scheme: light; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas, #f5f5f7); }
+    .cmp-demo-banner { display: flex; justify-content: center; min-height: 2.2rem; padding: .4rem 1rem; background: #e8f2f5; color: #15576d; font-size: .76rem; text-align: center; }
+    .cmp-demo-banner span { display: inline-flex; align-items: center; gap: .38rem; }
+    .cmp-demo-banner strong { padding: .13rem .47rem; border: 1px solid #b9d6df; border-radius: 999px; background: #fff; font-size: .68rem; font-weight: 700; }
+    #compare-app { min-height: calc(100vh - 2.2rem); }
+    .cmp-demo-tools { display: flex; align-items: center; gap: .38rem; max-width: 92rem; margin: .65rem auto 0; padding-inline: clamp(1rem, 2vw, 2rem); }
+    .cmp-demo-tools > span { margin-inline-end: .3rem; color: #5c626b; font-size: .72rem; }
+    .cmp-demo-tools button { min-height: 2rem; padding: .25rem .64rem; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.78); color: #484c52; cursor: pointer; font: inherit; font-size: .7rem; }
+    .cmp-demo-tools button[aria-pressed="true"] { border-color: #116b87; background: #e1f2f7; color: #0b607b; font-weight: 600; }
+    @media (max-width: 700px) { .cmp-demo-tools { padding-inline: .55rem; } .cmp-demo-banner { font-size: .69rem; } }
+  </style>
+</head>
+<body>
+  <div class="cmp-demo-banner"><span><strong>演示数据</strong>　用于界面与交互验收 · 与课堂实测记录无关</span></div>
+  <nav class="cmp-demo-tools" aria-label="切换演示实验">
+    <span>演示样本</span>
+    <button type="button" data-demo="02" aria-pressed="true">02 静态工作点</button>
+    <button type="button" data-demo="09" aria-pressed="false">09 RC 扫频</button>
+  </nav>
+  <main id="compare-app"></main>
+  <script type="module">
+    import { createCompareWorkspace } from './game/compare/view.js';
+
+    const qPointCapture = {
+      'measure:0': [2.56], 'measure:1': [7.9], 'measure:2': [1.9],
+      'measure:3': [.03, .72], 'measure:4': [.05, 1.18], 'measure:5': [.07, 1.63],
+      'measure:6': [.07, 1.59], 'measure:10': [.1, .065], 'measure:11': [.07, 1.03],
+    };
+    const sweepCapture = Object.fromEntries([800, 900, 950, 1000, 1050, 1100, 1200, 1300].map(frequency => {
+      const deviation = Math.abs(frequency - 1000) / 500;
+      return [`sweep:${frequency}`, [frequency, 3, Math.max(.15, 1.32 - deviation * .8), deviation * 18]];
+    }));
+    const samples = {
+      '02': {
+        captures: qPointCapture,
+        reportValues: { '0:16': '2.56', '0:17': '7.90', '0:18': '1.90' },
+      },
+      '09': {
+        captures: {
+          ...sweepCapture,
+          oscillator: [998, 1.25], feedbackResistance: [18_200],
+          feedbackInput: [.08, .96], feedbackUf: [.012],
+        },
+        reportValues: { '0:6': '3.00', '0:15': '1000', '1:6': '1.25', '1:7': '998', '1:20': '18200' },
+      },
+    };
+    let workspace;
+    let activeCourse = '02';
+    const banner = document.querySelector('.cmp-demo-banner');
+    const app = document.querySelector('#compare-app');
+
+    function mount(courseId) {
+      activeCourse = courseId;
+      workspace?.dispose();
+      for (const button of document.querySelectorAll('[data-demo]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.demo === courseId));
+      }
+      workspace = createCompareWorkspace({
+        container: app,
+        courseId,
+        courseTitle: courseId === '02' ? '单级共射放大电路' : 'RC 正弦波振荡电路',
+        getSimSnapshot: () => structuredClone(samples[courseId]),
+        onJumpToField: ({ page, field, label }) => {
+          const note = document.querySelector('.cmp-feedback');
+          if (note) note.textContent = `演示定位：${label} · 原表 ${page + 1} 页 · 字段 ${field + 1}`;
+        },
+      });
+      seed(courseId);
+      banner.dataset.course = courseId;
+    }
+
+    function seed(courseId) {
+      const note = app.querySelector('[data-note]');
+      note.value = courseId === '02' ? '检查参考地与 +12 V 电源，调整 RP1 后复测，观察输出下沿。' :
+        '逐点复测 1100 Hz 幅值峰，核对选频 RC 支路与 RP 调节位置。';
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+      if (courseId === '02') {
+        const qPoint = { UB: 4.28, UC: 4.2, UE: 3.6 };
+        for (const [id, value] of Object.entries(qPoint)) {
+          app.querySelector(`[data-input="${id}"]`).value = String(value);
+          app.querySelector(`[data-input="${id}"]`).dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } else {
+        const rows = app.querySelectorAll('tr[data-reading]');
+        for (const [index, frequency] of [800, 900, 950, 1000, 1050, 1100, 1200, 1300].entries()) {
+          const value = Math.max(.1, 1.32 - Math.abs(frequency - 1000) / 500 * .8);
+          const input = app.querySelector(`[data-input="sweep:${frequency}"]`);
+          input.value = String(Number((frequency === 1100 ? 1.55 : value).toPrecision(4)));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          if (index === 0) app.querySelector(`[data-status="sweep:${frequency}"]`).value = 'ok';
+        }
+        workspace.focusField(0, 7);
+        rows[0]?.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    document.querySelector('.cmp-demo-tools').addEventListener('click', event => {
+      const button = event.target.closest('[data-demo]');
+      if (button && button.dataset.demo !== activeCourse) mount(button.dataset.demo);
+    });
+    mount('02');
+  </script>
+</body>
+</html>
