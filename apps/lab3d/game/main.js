@@ -15,6 +15,7 @@ import { applyMaterialQuality,registerBakedAsset,isSharedBakedMaterial } from '.
 import { worldPoint,stationAngle,modelPlacement } from './layout.js';
 import { instrumentFace,loadInstruments } from './instruments.js';
 import {createCourseGuide} from './guide-course.js';
+import {createLab00Guide,lab00Connections} from './guide-lab00.js';
 import {createGuide} from './guide.js';
 import {createViewTravel} from './bench-camera.js';
 import {createDemoCursor} from './demo-cursor.js';
@@ -284,8 +285,22 @@ let course, state, lessonRoot, lessonDisposers=[], guide, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
 const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',research:'实验研究手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
 const instrumentStations=new Set(['scope','gen','psu','negPsu','dmm','millivolt']);
-function tutorialEvent(type){
-  if(playing&&!transitioning&&!guide?.demoLocked)window.dispatchEvent(new CustomEvent('lab:tutorial-event',{detail:{type}}));
+function tutorialEvent(type,station){
+  if(!playing||transitioning||guide?.demoLocked)return;
+  if(course.id!=='00'){
+    window.dispatchEvent(new CustomEvent('lab:tutorial-event',{detail:{type,station}}));
+    return;
+  }
+  if(guide?.operationLocked)return;
+  const view=state.lab00;
+  const step=guide?.step?.id;
+  let flag;
+  if(step==='intro:view'&&['move','camera'].includes(type))flag=type;
+  if(step==='intro:focus'&&['gen','scope'].includes(station)){
+    if(type==='focus'&&focused===station)flag=station+'Focus';
+    if(type==='escape'&&focused===null&&view[station+'Focus'])flag=station+'Esc';
+  }
+  if(flag&&!view[flag]){view[flag]=true;guide.refresh();}
 }
 window.addEventListener('lab:reader-toggle',event=>{
   if(!event.detail.open||!playing)return;
@@ -433,7 +448,7 @@ function focusStation(station){
   shiftForGuidePanel(goalFov);
   setFocused(station);
   beginCloseView();
-  show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
+  if(course?.id!=='00')show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
   return true;
 }
 // 自动演示 / 帮我做这一步：接线时镜头框住电路箱与该线的两个端点（含停在桌上的表笔/探头），
@@ -684,7 +699,7 @@ canvas.addEventListener('pointerup',event=>{
  }else if(pressed.hit?.type==='scene'&&hit.type==='scene'&&pressed.hit.station===hit.station){
    if(hit.station==='lamp')toggleLamp();
    else if(focused&&(!hit.station||!names[hit.station]))goHome();
-   else if(focusStation(hit.station)&&(instrumentStations.has(hit.station)||hit.station==='board'))tutorialEvent('focus');
+   else if(focusStation(hit.station)&&(instrumentStations.has(hit.station)||hit.station==='board'))tutorialEvent('focus',hit.station);
  }
  pendingHover=event;
 });
@@ -727,7 +742,8 @@ window.addEventListener('keydown',event=>{
   if(!event.repeat&&key==='t'){openTask?.();return;}
   if(key==='escape'){
     event.preventDefault();leads?.cancel();hardware?.chipHolder?.cancel();hardware?.cancelPatch?.();
-    research?.close();goHome();showTip('');return;
+    const station=focused;
+    research?.close();goHome();showTip('');tutorialEvent('escape',station);return;
   }
   shiftHeld=!!event.shiftKey;
   if(event.target.closest?.('.lab-guide'))return;
@@ -1005,7 +1021,7 @@ export function pause(){
   hardware?.chipHolder?.cancel();
 }
 
-export async function enter(nextCourse){
+export async function enter(nextCourse,onIntroComplete){
   if(transitioning)throw new Error('上一课正在加载');
   if(gl.isContextLost())throw new Error('显卡连接尚未恢复，请稍候重试。');
   if(lessonRoot&&nextCourse.id===course.id&&nextCourse.mode===course.mode&&nextCourse.guided===course.guided){
@@ -1015,12 +1031,15 @@ export async function enter(nextCourse){
   const nextRoot=new THREE.Group();
   nextRoot.name='当前实验 · '+nextCourse.id;
   const nextDisposers=[];
+  const intro=nextCourse.id==='00';
+  const benchCourse=intro?{...nextCourse,id:'01',meter:false,introChip:true}:nextCourse;
   const nextState=Object.assign(BenchSim.initial(),{
     scopeRunning:true,ch1On:true,ch2On:true,timebase:.0002,scale1:.01,scale2:.5,
     negativeVoltage:12,negOn:false,meterRange:6,tail:'resistor',balance:0,
     bias:50000,load:2400,loop:true,feedback:.5,K1:false,K2:false,patches:{}
   });
   if(nextCourse.id==='01')nextState.vpp=2.263;
+  if(intro)Object.assign(nextState,{waveform:'sine',frequency:1000,vpp:1,genOn:false,ch2On:false,scale1:.2,dmmMode:'V',lab00:{}});
   if(nextCourse.id==='09')nextState.vpp=1;
   if(nextCourse.dual)Object.assign(nextState.leads,{negMinus:null,negCommon:null});
   if(nextCourse.meter)Object.assign(nextState.leads,{meterTip:null,meterGnd:null});
@@ -1041,7 +1060,7 @@ export async function enter(nextCourse){
         refresh();
       }
     };
-    const args={loader,root:nextRoot,course:nextCourse,caseModel,state:nextState,notify,redraw,
+    const args={loader,root:nextRoot,course:benchCourse,caseModel,state:nextState,notify,redraw,
       sound:kind=>feedback.play(kind),
       onReading:()=>{if(hardware===nextHardware&&hardware)refresh();}};
     nextHardware=await (nextCourse.mode==='case'?loadAnalogCase:loadBoard)(args);
@@ -1053,6 +1072,7 @@ export async function enter(nextCourse){
     const boardBounds=new THREE.Box3().setFromObject(nextHardware.board);
     boardBounds.surface=nextHardware.surface??(nextCourse.id==='05'?5.8:2.1);
     boardBounds.supports=nextHardware.supports;
+    if(intro)documents.reportSourceUrl=null;
     const nextReport=createOriginalReport({scene:nextRoot,course:nextCourse,redraw,documents,onSave:()=>guide?.reportChanged?.()});
     nextDisposers.push(nextReport.dispose);
     const nextTask=createOriginalHandout(nextCourse,documents);
@@ -1060,13 +1080,13 @@ export async function enter(nextCourse){
     nextDisposers.push(nextTask.dispose);
     nextTask.onEscape(()=>goHome());
     nextReport.open.onEscape(()=>goHome());
-    const nextDevices=createDevices({scene:nextRoot,controlSource:model,state:nextState,course:nextCourse,extraControls:nextHardware.controls,instruments,redraw,
+    const nextDevices=createDevices({scene:nextRoot,controlSource:model,state:nextState,course:benchCourse,extraControls:nextHardware.controls,instruments,redraw,
       onChange:(_state,key)=>{
         if(moving&&down?.device?.key===key)tutorialEvent('control');
         feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();
       }});
     nextDisposers.push(nextDevices.disposeHighlights);
-    const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,lowPower:()=>resolvedQuality==='low',extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets,...instruments.dmm.sockets},
+    const nextLeads=createLeads({scene:nextRoot,course:benchCourse,courseTargets:nextHardware.targets,boardBounds,lowPower:()=>resolvedQuality==='low',extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets,...instruments.dmm.sockets},
 
       onInteraction:()=>guide?.refresh?.(),
       onConnect:(id,point)=>{
@@ -1076,6 +1096,12 @@ export async function enter(nextCourse){
         refresh();
       }});
 
+    if(intro){
+      for(const [id,port] of Object.entries(lab00Connections(nextHardware.terminal))){
+        if(!nextLeads.setConnection(id,port,false))throw new Error('实验 00 预接端点不可用：'+id);
+        nextState.leads[id]=port;
+      }
+    }
     clearPointer();
     hardware?.cancelPatch?.();
     if(lessonRoot)releaseLesson(lessonRoot,lessonDisposers,hardware);
@@ -1084,11 +1110,11 @@ export async function enter(nextCourse){
     hardware=nextHardware;course=nextCourse;state=nextState;
     devices=nextDevices;leads=nextLeads;report=nextReport;openTask=nextTask;
     lessonDisposers.push(hardware.dispose);
-    positive.visible=course.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
+    positive.visible=benchCourse.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
     scene.add(lessonRoot);
     registerVisual(lessonRoot,true);
     if(course.guided){
-      guide=prepareGuide(handout);
+      guide=prepareGuide(handout,onIntroComplete);
       const thisGuide=guide;
       nextTask.onClose(()=>thisGuide.taskRead?.());
       lessonDisposers.push(thisGuide.dispose);
@@ -1112,7 +1138,7 @@ export async function enter(nextCourse){
     navMode.classList.toggle('lab-badge--accent',Boolean(course.guided));
     navMode.classList.toggle('lab-badge--neutral',!course.guided);
     courseNavigation.querySelector('#nav-timeline-toggle').hidden=!course.guided;
-    if(course.guided)show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
+    if(course.guided&&!intro)show('点击仪器靠近 · 左键拖动 · J 记录表 · T 实验讲义',5500);
     else hint.classList.add('hidden');
     if(!roomPromise)roomPromise=prepareRoom();
     const activeRoot=lessonRoot, activeHardware=hardware;
@@ -1124,7 +1150,7 @@ export async function enter(nextCourse){
           return;
         }
         activeRoot.add(prop);registerVisual(prop,false);registerBackground(prop);redraw();
-      },nextCourse);
+      },benchCourse);
     }).catch(error=>console.warn('实验陈设加载失败',error));
   }catch(error){
     releaseLesson(nextRoot,nextDisposers,nextHardware);
@@ -1134,7 +1160,7 @@ export async function enter(nextCourse){
 }
 
 
-function prepareGuide(handout){
+function prepareGuide(handout,onIntroComplete){
   const ports=new Map(hardware.targets.map(port=>[port.id,port]));
   const bounds=new THREE.Box3(),cueRay=new THREE.Raycaster(),direction=new THREE.Vector3();
   let traceTimer;
@@ -1177,15 +1203,20 @@ function prepareGuide(handout){
         case 'adjust':return devices.step(command.key,command.direction??1);
         case 'device':return devices.step(command.key,command.direction??1);
         case 'chip':return hardware.installChip?.();
+        case 'lab00View':
+          if(!state.lab00)return false;
+          Object.assign(state.lab00,command.stage==='view'?{move:true,camera:true}:{genFocus:true,scopeFocus:true,genEsc:true,scopeEsc:true});
+          return true;
         default:return false;
       }
     }
   }:null;
   const assistant=createGuide({
     camera,canvas,report,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
-    lesson:course.id==='01'?undefined:createCourseGuide(course),
+    lesson:course.id==='00'?createLab00Guide():course.id==='01'?undefined:createCourseGuide(course),onIntroComplete,
     read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
+      solverReady:hardware.solverReady,chipPhase:hardware.chipHolder?.phase,deviceState:devices.snapshotGuide(),
       portLabel:id=>ports.get(id)?.label??id,
       leadName:id=>leads.info[id]?.name??'表笔',
       controlLabel:id=>{const control=devices.controls.get(id);const label=control?.label;return typeof label==='function'?label():label??id;}}),

@@ -8,6 +8,27 @@ import {createChipHolder} from './chip-holder.js';
 import {createPatchCables} from './patch-cables.js';
 
 const path='game/assets/analog-v2/';
+const slideTravel=.003616;
+const slideStartsRight=new Set(['CE.FEEDBACK','SW.FREE']);
+const slideIds=new Set([...slideStartsRight,'DIFF.TAIL','OTL.BOOT']);
+
+function splitSliderBody(mesh){
+  const geometry=mesh.geometry;
+  const positions=geometry.attributes.position;
+  const fixed=[],moving=[];
+  for(let index=0;index<(geometry.index?.count??positions.count);index+=3){
+    const triangle=[index,index+1,index+2].map(offset=>geometry.index?.getX(offset)??offset);
+    const target=triangle.every(vertex=>positions.getY(vertex)>.0034)?moving:fixed;
+    target.push(...triangle);
+  }
+  const body=mesh.clone();
+  mesh.geometry=geometry.clone().setIndex(fixed);
+  body.geometry=geometry.clone().setIndex(moving);
+  body.name=mesh.name+' · slider';
+  mesh.parent.add(body);
+  return body;
+}
+
 let assetPromise;
 async function json(url){
   const response=await fetch(url);
@@ -59,12 +80,18 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   const samples=kit.components.filter(part=>course.id==='01'||['Cdiff','RCparallel'].includes(part.ref));
   if(samples.length)addCaseComponents(board,{assigned,parts:samples.map(part=>({...part,nets:part.terminals.split('|')}))},byId);
   let chipHolder;
-  if(course.id==='08'){
-    const {scene:chip}=await loader.loadAsync(kit.chip.asset);
-    const seat=geometry.sockets.find(socket=>socket.u===497&&socket.v===609);
-    chipHolder=createChipHolder({board,chip,box,surface,installedPosition:new THREE.Vector3(seat.x,.05635,seat.z),
-      rotation:0,socketName:'第二组 8P',powered:()=>settings.power||state.psuOn||state.negOn,
-      notify,redraw,changed(message){settings.chip=chipHolder.installed;changed(message);}});
+  if(course.id==='08'||course.introChip){
+    try{
+      const chipSpec=course.introChip?(await json('game/assets/real-case/kits/08.json')).chip:kit.chip;
+      const {scene:chip}=await loader.loadAsync(chipSpec.asset);
+      const seat=geometry.sockets.find(socket=>socket.u===497&&socket.v===609);
+      chipHolder=createChipHolder({board,chip,box,surface:box.position.z,installedPosition:new THREE.Vector3(seat.x,.05635,seat.z),
+        rotation:0,socketName:'第二组 8P',powered:()=>settings.power||state.psuOn||state.negOn,
+        notify,redraw,changed(message){settings.chip=chipHolder.installed;changed(message);}});
+    }catch(error){
+      if(!course.introChip)throw error;
+      notify('夹片暂不可用，可继续入门练习。');
+    }
   }
   const deckBounds=new THREE.Box3().setFromObject(box);
   const cables=createPatchCables(board,surface,deckBounds);
@@ -244,10 +271,10 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     'DC.1':['压铸钢','缎光铝'],
     'DC.2':['压铸钢','缎光铝'],
     'DIFF.ZERO':['黄铜','孔壁'],
-    'CE.FEEDBACK':['缎光铝','切削亮边','旋钮棱纹'],
-    'DIFF.TAIL':['缎光铝','切削亮边','旋钮棱纹'],
-    'OTL.BOOT':['缎光铝','切削亮边','旋钮棱纹'],
-    'SW.FREE':['缎光铝','切削亮边','旋钮棱纹'],
+    'CE.FEEDBACK':['旋钮棱纹'],
+    'DIFF.TAIL':['旋钮棱纹'],
+    'OTL.BOOT':['旋钮棱纹'],
+    'SW.FREE':['旋钮棱纹'],
     'POWER':['旋钮棱纹','丝印 / 暖白']
   };
   const visuals=[];
@@ -255,9 +282,15 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     const id=spec.id, obj=box.getObjectByName(spec.node);
     const allowed=MOVABLE_MATERIALS[id];
     const movable=[];
+    const isSlide=slideIds.has(id);
     if(obj&&allowed){
       const wanted=new Set(allowed);
       obj.traverse(node=>{if(node.isMesh&&wanted.has(node.material?.name))movable.push(node);});
+      if(isSlide){
+        let body;
+        obj.traverse(node=>{if(node.isMesh&&node.material?.name==='黑色注塑')body=node;});
+        if(body)movable.push(splitSliderBody(body));
+      }
     }
     const targets=movable.length?movable:(obj?[obj]:[]);
     const origins=targets.map(part=>({part,position:part.position.clone(),rotation:part.rotation.clone()}));
@@ -276,8 +309,15 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       for(const {part,position,rotation} of origins){
         part.position.copy(position);part.rotation.copy(rotation);
         if(isDial)part.rotation.y+=(key?.startsWith('dc')?value/10:value-(key==='balance'?0:.5))*-4.6;
-        else if(spec.kind==='rocker')part.rotation.x+=(value?.10:0);
-        else part.position.x+=(value===true||value==='current')?-.0025:0;
+        else if(spec.kind==='rocker'&&value){
+          const angle=.22,pivot=.0048;
+          part.rotation.x+=angle;
+          part.position.y+=pivot*(1-Math.cos(angle));
+          part.position.z-=pivot*Math.sin(angle);
+        }else if(isSlide){
+          const engaged=value===true||value==='current';
+          part.position.x+=slideTravel*(Number(engaged)-Number(slideStartsRight.has(id)));
+        }
       }
     }
     visuals.push(view);

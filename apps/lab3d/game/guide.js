@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
-import {createTimeline,createTimelineTools,timelineIndex,timelineEntries} from './guide-timeline.js';
+import {buildQuestNodes,createTimeline,createTimelineTools,timelineIndex,timelineEntries} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
 import { icon } from './ui/icons.js';
 
@@ -9,7 +9,7 @@ const lab01Phases=['领任务','并联接线','测量并记录','器件测试','
 const stationNames={board:'实验箱',scope:'GDS-1102A-U 示波器',gen:'AFG-2005 函数发生器',
   dmm:'万用表',millivolt:'交流毫伏表',psu:'直流电源',negPsu:'负电源'};
 const actionLabels={task:'打开讲义',capture:'确认读数',report:'在记录表填写',submit:'提交报告',
-  result:'查看结果',advance:'完成这一步',openReport:'打开记录表'};
+  result:'查看结果',advance:'完成这一步',openReport:'打开记录表填写'};
 const completionLabels={task:'查阅并关闭讲义',capture:'读数稳定后，点击「确认读数」',
   report:'填写并保存记录表中的对应数据',openReport:'打开记录表，填写并保存所需数据',
   submit:'核对数据后，点击「提交报告」',result:'报告已提交，可查看核对结果',advance:'操作完成后，点击「完成这一步」'};
@@ -19,7 +19,8 @@ function overlapArea(a,b){
     Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 }
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor,onFrame}){
+export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onIntroComplete}){
+  const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
   const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
   const root=document.createElement('aside');
@@ -49,6 +50,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
           <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-peek hidden><span></span></button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-auto hidden>帮我做</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-record hidden>记录到报告</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-skip-chip hidden>略过夹片</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm guide-reset-step" data-reset-step hidden>${icon('rotate-ccw',{size:13})} 重置本步</button>
           <section class="guide-principle" hidden>
             <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-more aria-controls="guide-principle-copy" aria-expanded="false">为什么这样做</button>
             <p class="guide-details" id="guide-principle-copy" hidden></p>
@@ -66,11 +69,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
         </header>
         <section class="quest-canvas-stage" aria-label="任务拓扑画布">
           <div class="quest-canvas-viewport"><div class="quest-node-layer"></div></div>
-          <div class="quest-canvas-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-out aria-label="缩小">${icon('zoom-out',{size:14})}</button><span data-zoom-reset>100%</span><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-in aria-label="放大">${icon('zoom-in',{size:14})}</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-center-current>${icon('target',{size:14})} 定位当前</button></div>
+          <div class="quest-canvas-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-out aria-label="缩小">${icon('zoom-out',{size:14})}</button><span data-zoom-reset>100%</span><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-in aria-label="放大">${icon('zoom-in',{size:14})}</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-center-current>${icon('target',{size:14})} 定位当前</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm quest-reset" data-reset-experiment hidden>${icon('rotate-ccw',{size:14})}<span>重置实验</span></button></div>
           <span class="quest-canvas-progress" aria-live="polite"></span>
         </section>
         <aside class="quest-inspector">
-          <header class="quest-inspector-head"><span class="quest-inspector-code"></span><span class="quest-inspector-phase"></span><h3 class="quest-inspector-title"></h3><p class="quest-inspector-count"></p><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-node-jump hidden>跳到此节点</button></header>
+          <header class="quest-inspector-head"><span class="quest-inspector-code"></span><span class="quest-inspector-phase"></span><h3 class="quest-inspector-title"></h3><p class="quest-inspector-count"></p><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-node-jump hidden></button></header>
           <div class="guide-timeline-frame"><p class="guide-search-results" role="status" hidden></p><ol class="guide-timeline" aria-label="实验步骤" tabindex="0"></ol><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-search-more hidden>显示更多结果</button></div>
           <div class="guide-drawer-tools"><div class="guide-timeline-controls"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-back>${icon('chevron-left',{size:13})} 上一步</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-current>回到当前</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-forward>下一步 ${icon('chevron-right',{size:13})}</button></div></div>
           <div class="guide-scratch" hidden></div>
@@ -102,13 +105,17 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
         </div>
       </header>
       <div class="guide-diagnostics"></div>
-      <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--primary lab-btn--md">返回实验台</button></footer>
+      <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--secondary lab-btn--md">返回实验台</button><button type="button" class="lab-btn lab-btn--primary lab-btn--md" data-intro-complete hidden>已完成入门，前往实验 01 →</button></footer>
     </dialog>`;
   document.body.append(root);
   const card=root.querySelector('.guide-card'),heading=card.querySelector('h2');
   const drawer=root.querySelector('.guide-drawer'),drawerToggle=card.querySelector('[data-drawer-toggle]');
   const shade=root.querySelector('.guide-shade'),closeDrawer=drawer.querySelector('[data-drawer-close]');
   const search=drawer.querySelector('.guide-search input');
+  const resetExperimentButton=drawer.querySelector('[data-reset-experiment]');
+  const resetStepButton=card.querySelector('[data-reset-step]');
+  const skipChip=card.querySelector('[data-skip-chip]');
+  let resetTimer;
   const navigation=document.getElementById('course-nav');
   const navToggle=navigation?.querySelector('#nav-timeline-toggle');
   const navProgress=navToggle?.querySelector('.nav-progress');
@@ -119,11 +126,14 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const summary=card.querySelector('.guide-summary');
   let activeStep=null,connectionBusy=false;
   const orderOf=current=>lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
-  const timelineCount=(lesson?.timeline??timelineEntries).length;
+  const entries=lesson?.timeline??timelineEntries;
+  const timelineCount=entries.length;
   const updateTimeline=createTimeline(drawer,lesson?.timeline,{
     phases,
+    allowFuture:!intro,
+    onReset:index=>void rewind(index),
     onJump(index,entry){
-      if(!helper||helper.locked||navigating)return;
+      if(!helper||helper.locked||helper.busy||navigating||(intro&&index>activeIndex()))return;
       setDrawer(false);
       void jumpToTimeline(index,entry?.[0]);
     },
@@ -165,7 +175,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       const collapsed=card.classList.contains('collapsed');
       (drawerTrigger===drawerToggle&&collapsed?collapseButton:drawerTrigger)?.focus({preventScroll:true});
     }
-    if(!open)drawerTrigger=null;
+    if(!open){drawerTrigger=null;disarmReset();}
   }
   function toggleDrawer(event){setDrawer(drawer.hidden,event.currentTarget);}
   function closeOnEscape(event){
@@ -231,6 +241,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     updateReaderClearance();
   };
   const receipt=root.querySelector('dialog');
+  const introComplete=receipt.querySelector('[data-intro-complete]');
+  introComplete.onclick=()=>{receipt.close();onIntroComplete?.();};
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
   let step,taken=false,active=false,captures={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
   let reaction=null,flashUntil=0,keySignature='',lastFrame=0,guideStatus='';
@@ -257,13 +269,19 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     save();
   }
   function exitBrowse(){refresh();}
+  function disarmReset(){
+    clearTimeout(resetTimer);
+    delete resetExperimentButton.dataset.armed;
+    resetExperimentButton.querySelector('span').textContent='重置实验';
+  }
   if(assist){
     helper=createGuideAssist({lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
       focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
       getIndex:current=>orderOf(current),isBrowsing:()=>false,exitBrowse,
       getCaptures:()=>captures,openHandout:()=>task(),markTaskRead:taskRead,
-      skipStep:markStepSkipped,submitNow,showResults
+      skipStep:markStepSkipped,submitNow,showResults,
+      checkpointStarts:new Set([0,...buildQuestNodes(entries,phases).map(node=>node.startIndex)])
       });
     timelineTools=createTimelineTools(drawer,{
       onAuto:()=>helper.auto(),onRecord:()=>helper.recordCurrent(),onDemoToggle:()=>helper.toggle(),
@@ -271,7 +289,16 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     });
     panelAuto.onclick=()=>helper.auto();
     panelRecord.onclick=()=>helper.recordCurrent();
+    resetStepButton.hidden=resetExperimentButton.hidden=false;
+    resetStepButton.onclick=()=>void resetCurrentStep();
+    resetExperimentButton.onclick=()=>{
+      if(resetExperimentButton.dataset.armed){disarmReset();void resetExperiment();return;}
+      resetExperimentButton.dataset.armed='true';
+      resetExperimentButton.querySelector('span').textContent='确认重置？';
+      resetTimer=setTimeout(disarmReset,4000);
+    };
   }
+  skipChip.onclick=()=>{if(!skipChip.disabled&&!skipChip.hidden)markStepSkipped({id:'chip'});};
   try {
     const saved=JSON.parse(localStorage.getItem(progressKey));
     if(saved){
@@ -279,6 +306,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       skippedRows=new Set(saved.skippedRows??[]);skippedFields=new Set(saved.skippedFields??[]);skippedSteps=new Set(saved.skippedSteps??[]);
     }
   } catch {}
+  helper?.resume();
   function save(){
     try{
       localStorage.setItem(progressKey,JSON.stringify({taken,captures,submitted,
@@ -289,6 +317,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   function showResults(){
     const result=submitted;
     if(!result||receipt.open)return;
+    introComplete.hidden=!(intro&&result.correct===2&&result.errors.length===0);
     const groups=new Map();
     for(const item of result.errors){
       const separator=item.label.indexOf('·');
@@ -389,7 +418,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       if(!activeStep||activeStep.id==='done')break;
       const idx=activeIndex(),exact=orderOf(activeStep);
       if(targetId&&activeStep.id===targetId)break;
-      if(exact>=0&&exact>=target)break;
+      if(idx>=target)break;
       if(exact>=0)helper?.saveCheckpoint(exact);
       const current=activeStep;
       if(current.id===lastId)stuck++;else{lastId=current.id;stuck=0;waited=0;}
@@ -426,17 +455,13 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     refresh();
   }
   async function jumpToTimeline(target,targetId=null){
-    if(!helper||navigating||helper.locked)return;
+    if(!helper||navigating||helper.locked||helper.busy)return;
     target=THREE.MathUtils.clamp(Number(target)||0,0,timelineCount-1);
     navStatus='';linger=null;refresh();
-    const currentIndex=orderOf(activeStep??{});
+    const currentIndex=activeIndex();
+    if(intro&&target>currentIndex)return;
     if(targetId?activeStep?.id===targetId:target===currentIndex){refresh();return;}
-    if(target<currentIndex&&currentIndex>=0){
-      if(helper.canReturn(target)){
-        if(!helper.returnTo(target))navStatus='现在无法回到这一步。';
-      }else navStatus='这一步还没有保存的现场，先从当前步骤继续。';
-      refresh();return;
-    }
+    if(target<currentIndex&&currentIndex>=0)return rewind(target);
     navigating=true;card.dataset.navigating='true';refresh();
     try{await runForward(target,targetId);}finally{navigating=false;delete card.dataset.navigating;refresh();}
     if(!navStatus){
@@ -445,6 +470,20 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       else if(station&&station!=='task')focus(station);
     }
   }
+  async function rewind(target){
+    if(!helper||helper.locked||helper.busy||navigating||target<0||target>activeIndex())return;
+    navigating=true;navStatus='';linger=null;
+    try{
+      const start=helper.returnTo(target);
+      if(start<target)await runForward(target);
+    }finally{
+      navigating=false;
+      refresh();
+      updateTimeline.centerCurrent();
+    }
+  }
+  function resetExperiment(){return rewind(0);}
+  function resetCurrentStep(){return rewind(activeIndex());}
   function describeObject(current,data){
     const ref=current.anchor;
     const expected=current.expected;
@@ -472,7 +511,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     return completionLabels[current.action]??'仪表或接线达到本步要求后自动推进';
   }
   function refresh(){
-    if(!active)return step;
+    if(!active||helper?.restoring)return step;
     wake();
     const sandbox=helper?.sandbox;
     const values=sandbox?.values??viewValues();
@@ -485,7 +524,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const previous=step;
     step=next;
     if(step.anchor.type==='chip')layoutDirty=true;
-    updateTimeline(activeStep,index,{locked:helper?.locked||navigating});
+    const operationsLocked=Boolean(helper?.locked||helper?.busy||navigating);
+    updateTimeline(activeStep,index,{locked:operationsLocked});
+    resetStepButton.disabled=resetExperimentButton.disabled=skipChip.disabled=operationsLocked;
+    skipChip.hidden=!(intro&&step.id==='chip'&&step.automation?.type==='chip');
     if(!navigating&&changed&&previous&&!linger&&!previous.waiting&&!step.alert&&!step.wrong&&
         orderOf(step)>orderOf(previous)&&!bubble.hidden){
       linger={anchor:previous.anchor,end:performance.now()+490};
@@ -610,11 +652,14 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function submitNow(){
     submitted=lesson?.score?.({captures,values:report.values})??scoreLab01(captures,report.values);
+    if(intro&&submitted.correct===2&&submitted.errors.length===0){
+      try{localStorage.setItem('lab3d.tutorial.done','1');}catch{}
+    }
     save();refresh();
     showResults();
   }
   function taskRead(){
-    if(!taken&&!helper?.locked){navStatus='';taken=true;lesson?.advance?.();save();refresh();}
+    if(!taken&&!helper?.locked&&(!intro||activeStep?.id==='handout')){navStatus='';taken=true;lesson?.advance?.();save();refresh();}
   }
   function markStepSkipped(current){
     if(!current)return;
@@ -856,6 +901,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   return {
     get step(){return step;},
     get demoLocked(){return !!helper?.locked;},
+    get operationLocked(){return Boolean(helper?.locked||helper?.busy||navigating);},
     stopDemo(){if(helper?.locked)helper.end();},
     refresh,
     frame,
@@ -879,7 +925,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       }
     },
     reportChanged(){
-      if(submitted)submitted=null;
+      if(helper?.restoring)return;
+      if(submitted&&(!intro||!submitted.errors.length))submitted=null;
       const values=report.values??{};
       for(const key of [...skippedFields])if(String(values[key]??'').trim())skippedFields.delete(key);
       for(const key of [...skippedRows]){
@@ -890,6 +937,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     },
     get cardInset(){return 0;},
     dispose(){
+      clearTimeout(resetTimer);
       helper?.dispose();
       resizeObserver.disconnect();
       window.removeEventListener('keydown',closeOnEscape,true);

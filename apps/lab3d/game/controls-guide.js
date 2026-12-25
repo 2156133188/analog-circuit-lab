@@ -72,7 +72,7 @@ export function createControlsGuide({onRestart} = {}) {
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
   });
 
-  return { open, dispose: () => dialog.remove() };
+  return {open,setIntro:intro=>{dialog.querySelector('.controls-guide-restart').hidden=intro||!onRestart;},dispose:()=>dialog.remove()};
 }
 
 const tutorialKey = 'lab3d.tutorial.done';

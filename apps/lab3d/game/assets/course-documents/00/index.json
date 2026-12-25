@@ -1,0 +1,12 @@
+{
+  "handout": [],
+  "report": [{
+    "file": "report-1.svg",
+    "width": 600,
+    "height": 420,
+    "fields": [
+      {"label": "频率 Hz", "box": [250, 155, 200, 40]},
+      {"label": "峰峰值 V", "box": [250, 230, 200, 40]}
+    ]
+  }]
+}

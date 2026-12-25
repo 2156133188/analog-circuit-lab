@@ -374,6 +374,16 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
   }
   return Object.assign(open,{
     values,
+    snapshotValues:()=>structuredClone(values),
+    restoreValues(nextValues){
+      const restored=structuredClone(nextValues);
+      for(const key of Object.keys(values))delete values[key];
+      Object.assign(values,restored);
+      try{localStorage.setItem(key,JSON.stringify(values));}
+      catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
+      if(reader.open)draw(true);
+      onSave?.();
+    },
     setFields(fields){
       for(const {page,field,value} of fields){
         if(!pages[page]?.fields?.[field]||value===undefined||value===null)continue;
@@ -486,6 +496,8 @@ export function createOriginalReport({scene,course,redraw,documents,onSave}){
       if(course.id!=='01')return open.values;
       return Object.fromEntries([...guideFields].map(([key,index])=>[key,open.values['1:'+index]]));
     },
+    snapshotValues:open.snapshotValues,
+    restoreValues:open.restoreValues,
     openGuide(page,row,col){
       if(course.id!=='01')open.openField(page,row);
       else open.openField(1,guideFields.get(page+'/'+row+'/'+(col??1)));

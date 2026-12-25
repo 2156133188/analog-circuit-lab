@@ -86,6 +86,7 @@ const displayText = text => text.replace(/(\d) +(?=(?:[kMGmµμ]?(?:Hz|V|A|Ω|F|
 export function buildQuestNodes(entries, phases) {
   const nodes = [],
     lab01 = entries === steps,
+    intro = entries[0]?.[0] === "intro:view",
     add = (title, phaseLabel, glyph, indices, branch = null) => {
       if (!indices.length) return;
       const i = nodes.length;
@@ -137,6 +138,18 @@ export function buildQuestNodes(entries, phases) {
       ),
     );
     add("核对与提交报告", "报告提交", "award", [entries.length - 1]);
+  } else if (intro) {
+    phases.forEach((phase, phaseIndex) => {
+      const indices = entries.flatMap((entry, index) =>
+        Number(entry[5]) === phaseIndex + 1 ? [index] : [],
+      );
+      add(
+        phase,
+        phase,
+        phaseIndex === 0 ? 'eye' : phaseIndex === 1 ? 'cable' : 'activity',
+        indices,
+      );
+    });
   } else {
     const groups = [];
     phases.forEach((phase, p) => {
@@ -227,7 +240,7 @@ export function buildQuestNodes(entries, phases) {
 export function createTimeline(
   panel,
   entries = steps,
-  { onJump = () => {}, onCurrent = () => {}, phases = [] } = {},
+  { onJump = () => {}, onReset = () => {}, onCurrent = () => {}, phases = [], allowFuture = true } = {},
 ) {
   const list = panel.querySelector(".guide-timeline"),
     search = panel.querySelector(".guide-search input"),
@@ -251,7 +264,6 @@ export function createTimeline(
     locked = false,
     opened = false,
     selected = nodes[0],
-    fitScale = 1,
     query = "",
     matches = [],
     rendered = 0,
@@ -279,7 +291,8 @@ export function createTimeline(
         "translate(" + x + "px," + y + "px) scale(" + scale + ")";
       if (zoomLabel) zoomLabel.textContent = Math.round(scale * 100) + "%";
     },
-    fitView = (initial = false) => {
+    clampScale = (value) => Math.min(2.2, Math.max(0.45, value)),
+    fitView = () => {
       if (!nodes.length || !view.clientWidth || !view.clientHeight) return;
       const minX = Math.min(...nodes.map((n) => n.x)),
         maxX = Math.max(...nodes.map((n) => n.x + nodeWidth)),
@@ -289,17 +302,17 @@ export function createTimeline(
         gh = Math.max(nodeHeight, maxY - minY),
         vw = view.clientWidth,
         vh = Math.max(180, view.clientHeight - 54);
-      fitScale = Math.min(1, Math.min((vw - 48) / gw, (vh - 44) / gh));
-      scale = fitScale;
+      scale = clampScale(Math.min((vw - 48) / gw, (vh - 44) / gh));
       x = (vw - gw * scale) / 2 - minX * scale;
       y = (vh - gh * scale) / 2 - minY * scale + 6;
       transform();
     },
     center = () => {
-      if (selected) {
-        scale = 1;
-        x = view.clientWidth / 2 - selected.x - nodeWidth / 2;
-        y = Math.max(24, (view.clientHeight - 54) / 2 - selected.y - nodeHeight / 2);
+      if (selected && view.clientWidth && view.clientHeight) {
+        const comfy = Math.min(1.65, Math.max(1.15, Math.min(view.clientWidth / 820, view.clientHeight / 540)));
+        scale = clampScale(comfy);
+        x = view.clientWidth / 2 - (selected.x + nodeWidth / 2) * scale;
+        y = view.clientHeight / 2 - (selected.y + nodeHeight / 2) * scale;
         transform();
       }
     },
@@ -387,18 +400,24 @@ export function createTimeline(
       head.querySelector(".quest-inspector-count").textContent =
         "已完成 " + count + " / " + selected.totalCount + " 步";
       const jump = head.querySelector("[data-node-jump]");
-      jump.hidden =
-        locked ||
-        (!done && cursor >= selected.startIndex && cursor <= selected.endIndex);
-      jump.onclick = () =>
-        onJump(selected.startIndex, entries[selected.startIndex]);
+      const future = !done && cursor < selected.startIndex;
+      jump.hidden = future && !allowFuture;
+      jump.disabled = locked;
+      jump.textContent = future ? '跳到此节点' : '重练此节点';
+      jump.onclick = () => future
+        ? onJump(selected.startIndex, entries[selected.startIndex])
+        : onReset(selected.startIndex);
     }
   }
   function paintRow(r) {
     const st =
       done || r.index < cursor ? "done" : r.index === cursor ? "now" : "todo";
     r.item.dataset.state = st;
-    r.button.disabled = locked;
+    r.button.disabled = locked || (!allowFuture && st === 'todo');
+    r.button.setAttribute('aria-current', st === 'now' ? 'step' : 'false');
+    r.retry.hidden = st === 'todo';
+    r.retry.style.display = r.retry.hidden ? 'none' : 'inline-flex';
+    r.retry.disabled = locked;
     r.state.textContent =
       st === "done" ? "已完成" : st === "now" ? "当前步骤" : "待完成";
   }
@@ -417,10 +436,16 @@ export function createTimeline(
       title.textContent = displayText(e[1]);
       desc.textContent = displayText(e[2] ?? "");
       b.onclick = () => onJump(i, e);
-      const r = { index: i, item: li, button: b, state };
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'lab-btn lab-btn--toolbar lab-btn--sm quest-step-retry';
+      retry.innerHTML = `${icon('rotate-ccw',{size:12})} 重练此步`;
+      retry.setAttribute('aria-label', '重练此步 · '+e[1]);
+      retry.onclick = () => onReset(i);
+      const r = { index: i, item: li, button: b, state, retry };
       rows.push(r);
       paintRow(r);
-      li.append(b);
+      li.append(b,retry);
       frag.append(li);
     }
     rendered = rows.length;
@@ -495,24 +520,23 @@ export function createTimeline(
     "wheel",
     (e) => {
       e.preventDefault();
-      scale = Math.max(
-        Math.min(0.65, fitScale),
-        Math.min(1.35, scale * Math.exp(-e.deltaY * 0.001)),
-      );
-      transform();
+      const rect = view.getBoundingClientRect();
+      zoomAt(scale * Math.exp(-e.deltaY * 0.001), e.clientX-rect.left, e.clientY-rect.top);
     },
     { passive: false },
   );
-  panel.querySelector("[data-zoom-in]").onclick = () => {
-    scale = Math.min(1.35, scale + 0.1);
+  function zoomAt(value, anchorX=view.clientWidth/2, anchorY=view.clientHeight/2) {
+    const nextScale=clampScale(value), ratio=nextScale/scale;
+    x=anchorX+(x-anchorX)*ratio;
+    y=anchorY+(y-anchorY)*ratio;
+    scale=nextScale;
     transform();
-  };
-  panel.querySelector("[data-zoom-out]").onclick = () => {
-    scale = Math.max(0.55, scale - 0.1);
-    transform();
-  };
-  panel.querySelector("[data-zoom-reset]").onclick = () => fitView(true);
-  panel.querySelector("[data-center-current]").onclick = () => {
+  }
+  panel.querySelector("[data-zoom-in]").onclick = () => zoomAt(scale+0.1);
+  panel.querySelector("[data-zoom-out]").onclick = () => zoomAt(scale-0.1);
+  panel.querySelector("[data-zoom-reset]").onclick = fitView;
+  function centerCurrent() {
+    if (!opened) return;
     selected = current();
     search.value = "";
     query = "";
@@ -520,7 +544,8 @@ export function createTimeline(
     render();
     paint();
     center();
-  };
+  }
+  panel.querySelector("[data-center-current]").onclick = centerCurrent;
   search.oninput = () => {
     query = search.value.trim().normalize("NFKC").toLowerCase();
     if (clearBtn) clearBtn.hidden = !search.value.length;
@@ -539,18 +564,15 @@ export function createTimeline(
   more.onclick = () => append(80);
   back.onclick = () => {
     onCurrent();
-    selected = current();
-    search.value = "";
-    query = "";
-    render();
-    paint();
+    centerCurrent();
   };
   prev.onclick = () => {
     if (cursor > 0) onJump(cursor - 1, entries[cursor - 1]);
   };
   next.onclick = () => {
-    if (cursor < entries.length - 1) onJump(cursor + 1, entries[cursor + 1]);
+    if (allowFuture && cursor < entries.length - 1) onJump(cursor + 1, entries[cursor + 1]);
   };
+  next.hidden = !allowFuture;
   function update(step, at, { locked: isLocked = false } = {}) {
     at = at ?? timelineIndex(step);
     if (!Number.isInteger(at) || at < 0 || at >= entries.length) return;
@@ -581,10 +603,11 @@ export function createTimeline(
     paint();
     render();
     if (entering) {
-      if (view.clientWidth > 0) fitView(true);
-      else requestAnimationFrame(() => fitView(true));
+      if (view.clientWidth > 0) center();
+      else requestAnimationFrame(() => { if(opened)center(); });
     }
   };
+  update.centerCurrent = centerCurrent;
   return update;
 }
 export function createTimelineTools(

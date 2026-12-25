@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>实验 00 入门讲义</title>
+<style>body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.65 system-ui,sans-serif;color:#192b3a}svg{display:block;width:100%;height:auto}</style></head>
+<body><article>
+<h1>实验 00 入门讲义</h1>
+<p>认识两条测量路径。交流路径用示波器看正弦波，直流路径用万用表看旋钮设定产生的电压。</p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 228" role="img" aria-labelledby="intro-diagram-title" style="width:100%;height:auto">
+  <title id="intro-diagram-title">发生器经分立孔接到示波器 CH1，直流可调 1 接到万用表，两路共地</title>
+  <defs><marker id="intro-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#187085"/></marker></defs>
+  <rect width="720" height="228" rx="18" fill="#edf5fa"/>
+  <g fill="#fff" stroke="#637c8f">
+    <rect x="26" y="26" width="170" height="46" rx="8"/><rect x="274" y="26" width="172" height="46" rx="8"/><rect x="524" y="26" width="170" height="46" rx="8"/>
+    <rect x="26" y="108" width="170" height="46" rx="8"/><rect x="524" y="108" width="170" height="46" rx="8"/>
+  </g>
+  <g fill="none" stroke="#187085" stroke-width="2.5" marker-end="url(#intro-arrow)"><path d="M204 49h62"/><path d="M454 49h62"/><path d="M204 131h312"/></g>
+  <path d="M110 174v15h500v-15M360 189v12m-12 0h24m-19 6h14m-10 6h6" fill="none" stroke="#637c8f" stroke-width="2"/>
+  <g fill="#192b3a" font-family="system-ui, sans-serif" font-size="19" text-anchor="middle">
+    <text x="111" y="56">函数发生器</text><text x="360" y="56">分立器件区接线孔</text><text x="609" y="56">示波器 CH1</text>
+    <text x="111" y="138">直流可调 1</text><text x="609" y="138">万用表</text><text x="402" y="215" font-size="16">共地</text>
+  </g>
+</svg>
+<h2>接线与安全</h2>
+<ul><li>发生器、示波器与万用表的地线接到实验箱的共地端。</li><li>改线前先关闭发生器 OUTPUT 和电源。芯片只能断电插拔。</li><li>在箱面加一根跳线时依次点击两个接线孔。</li></ul>
+<h2>读数与交卷</h2>
+<p>频率以 Hz 表示，即每秒重复的周期数。Vpp 是波形最高点与最低点的电压差。确认示波器读数后按 J，把频率和峰峰值填入体验卡，关闭记录表后提交。</p>
+</article></body>
+</html>

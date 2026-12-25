@@ -241,9 +241,6 @@ body:has(.lab-settings[open], .controls-guide[open]) .guide-stack { visibility: 
   box-shadow: var(--shadow-contact);
   transition: transform var(--dur-base) var(--ease-press), box-shadow var(--dur-base);
 }
-@media (min-width: 821px) {
-  .course-card:nth-child(4) { grid-column: 2 / span 2; }
-}
 @supports (corner-shape: squircle) {
   .course-card { corner-shape: squircle; }
 }
@@ -426,6 +423,7 @@ body:has(.lab-guide:not([hidden])) #hint {
   font: 400 13px/1.4 var(--font-sans);
   color: var(--text-primary);
 }
+.lab-guide:has(.guide-drawer:not([hidden])) { z-index: calc(var(--z-reader) + 3); }
 
 .guide-stack {
   position: absolute;
@@ -434,6 +432,8 @@ body:has(.lab-guide:not([hidden])) #hint {
   display: grid;
   justify-items: center;
 }
+
+.guide-stack:has(.guide-drawer:not([hidden])) { z-index: 6; }
 
 .guide-card, .guide-drawer {
   box-sizing: border-box;
@@ -527,7 +527,8 @@ body:has(.lab-guide:not([hidden])) #hint {
   justify-content: flex-end;
   align-items: center;
   gap: 7px;
-  max-width: 420px;
+  max-width: none;
+  flex-wrap: nowrap;
   padding-left: 12px;
   border-left: 1px solid var(--border-subtle);
 }
@@ -589,7 +590,7 @@ body:has(.lab-guide:not([hidden])) #hint {
 .guide-shade {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 4;
   background: rgba(15, 28, 38, .21);
   backdrop-filter: blur(3px);
   pointer-events: auto;
@@ -778,14 +779,15 @@ body:has(.lab-guide:not([hidden])) #hint {
 /* ---------- PCB blueprint quest book ---------- */
 .guide-drawer {
   position: fixed;
-  z-index: 4;
-  top: 50%;
-  left: 50%;
-  width: min(1400px, calc(100vw - 40px));
-  height: min(750px, 86dvh);
-  max-height: calc(100dvh - 32px);
-  transform: translate(-50%, -50%);
-  grid-template: "head head" auto "canvas inspector" minmax(0, 1fr) / minmax(0, 1fr) clamp(340px, 28vw, 430px);
+  z-index: 6;
+  inset: .75rem;
+  width: calc(100vw - 1.5rem);
+  height: calc(100vh - 1.5rem);
+  height: calc(100dvh - 1.5rem);
+  max-width: none;
+  max-height: none;
+  transform: none;
+  grid-template: "head head" auto "canvas inspector" minmax(0, 1fr) / minmax(0, 1fr) clamp(24rem, 29vw, 34rem);
   gap: 0;
   overflow: hidden;
   padding: 0;
@@ -799,7 +801,7 @@ body:has(.lab-guide:not([hidden])) #hint {
 .quest-book-head {
   grid-area: head;
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(240px, 360px) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 22.5rem) auto;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -916,13 +918,28 @@ body:has(.lab-guide:not([hidden])) #hint {
 .quest-inspector .guide-timeline-frame { grid-area: auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0 12px; }
 .quest-inspector .guide-timeline { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0; }
 .quest-inspector .quest-step-row { display: grid; grid-template: "number name state" auto "number description description" auto / 30px minmax(0, 1fr) auto; align-items: start; gap: 4px 6px; width: 100%; padding: 10px 8px; border: 0; border-radius: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
+.quest-inspector .guide-timeline li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.quest-inspector .guide-timeline li { gap: .5rem; }
+.quest-inspector .quest-step-retry {
+  width: auto;
+  height: auto;
+  min-height: 1.75rem;
+  padding: .2rem .6rem;
+  align-self: center;
+  justify-self: end;
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-right: .5rem;
+  border-radius: var(--radius-pill);
+  font: 500 .7rem/1.25 var(--font-sans);
+}
 
 .quest-inspector .guide-timeline li { flex: none; }
 .quest-step-row:hover:not(:disabled), .quest-step-row[aria-current="step"] { background: var(--accent-soft); }
-.quest-step-row .guide-step-number { grid-area: number; background: none; font: 500 12px/1.4 var(--font-mono); }
+  .quest-step-row .guide-step-number { grid-area: number; background: none; font: 500 1rem/1.5 var(--font-mono); }
 .quest-step-row .guide-step-name {
   grid-area: name;
-  font: 600 15px/1.45 var(--font-sans);
+  font: 600 1.125rem/1.5 var(--font-sans);
   text-wrap: balance;
   white-space: normal;
   overflow: visible;
@@ -931,7 +948,7 @@ body:has(.lab-guide:not([hidden])) #hint {
   grid-area: description;
   display: block;
   overflow: visible;
-  font: 400 14px/1.6 var(--font-sans);
+  font: 400 1rem/1.65 var(--font-sans);
   text-wrap: pretty;
   color: #3F444B;
   font-variant-numeric: tabular-nums;
@@ -1789,11 +1806,10 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
 
 
   .guide-spec-list { font-size: 12px; }
-  .guide-drawer { width: calc(100vw - 24px); height: min(680px, 84dvh); grid-template: "head" auto "canvas" minmax(125px, .8fr) "inspector" minmax(0, 1.2fr) / minmax(0, 1fr); }
-  .quest-book-head { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 8px 10px; }
-  .quest-book-head > div { grid-column: 1 / -1; }
-  .quest-book-head .guide-search { grid-column: 1; }
-  .quest-book-head [data-drawer-close] { grid-column: 2; grid-row: 2; }
+  .guide-drawer { inset: .5rem; width: calc(100vw - 1rem); height: calc(100vh - 1rem); height: calc(100dvh - 1rem); grid-template: "head" auto "canvas" minmax(0, .8fr) "inspector" minmax(0, 1.2fr) / minmax(0, 1fr); }
+  .quest-book-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: .375rem; padding: .5rem .625rem; }
+  .quest-book-title { min-width: 0; white-space: nowrap; }
+  .quest-book-head .guide-search { min-width: 0; }
   .quest-canvas-controls, .quest-canvas-progress { bottom: 6px; }
   .quest-canvas-controls { left: 6px; }
   .quest-canvas-progress { right: 6px; }
@@ -1955,9 +1971,6 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
 .guide-nav-status { right: .625rem; max-width: calc(100% - 1.25rem); padding: .25rem .5625rem; font-size: .75rem; }
 
 .guide-drawer {
-  width: min(92vw, 82rem);
-  height: min(86vh, 52rem);
-  max-height: calc(100dvh - 2rem);
   border-radius: var(--radius-window);
 }
 
@@ -2007,8 +2020,8 @@ body:has(.original-reader[open]) .lab-guide { z-index: calc(var(--z-reader) + 1)
   .guide-card .lab-btn { font-size: .75rem; }
   .guide-card [data-locate] svg { width: .875rem; }
   .guide-spec-list { font-size: .75rem; }
-  .guide-drawer { width: calc(100vw - 1.5rem); height: min(42.5rem, 84dvh); grid-template: "head" auto "canvas" minmax(7.8125rem, .8fr) "inspector" minmax(0, 1.2fr) / minmax(0, 1fr); }
-  .quest-book-head { grid-template-columns: minmax(0, 1fr) auto; gap: .375rem; padding: .5rem .625rem; }
+  .guide-drawer { grid-template: "head" auto "canvas" minmax(0, .8fr) "inspector" minmax(0, 1.2fr) / minmax(0, 1fr); }
+  .quest-book-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: .375rem; padding: .5rem .625rem; }
   .quest-inspector { border-top: 1px solid var(--separator); border-left: 0; }
   .guide-result .guide-result-overview { grid-template-columns: 4.375rem minmax(0, 1fr); gap: .5rem; }
 }

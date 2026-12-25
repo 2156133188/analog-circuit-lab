@@ -1,5 +1,5 @@
-import {courses} from './courses.js?v=labcase-1';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-10';
+import {courses} from './courses.js?v=ui-11';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-11';
 
 import { icon } from './ui/icons.js';
 
@@ -15,10 +15,9 @@ const cover=document.getElementById('cover');
 const selection=document.getElementById('selection');
 const navigation=document.getElementById('course-nav');
 const linkBack=navigation.querySelector('a');
-const tutorialLink=document.getElementById('selection-tutorial');
 const tutorial=createLabTutorial();
 const controlsGuide=createControlsGuide({onRestart:()=>{
-  if(navigation.hidden)enterTutorial();
+  if(navigation.hidden)void open(names.get('00'));
   else tutorial.start();
 }});
 document.getElementById('cover-help').addEventListener('click',()=>controlsGuide.open());
@@ -50,6 +49,7 @@ guidance.addEventListener('change',event=>{
 let mode='case';
 function tutorialOption(){return new URLSearchParams(location.search).get('tutorial');}
 function lessonUrl(id){
+  if(id==='00')return '?lab=00&mode=case&guide=1';
   const option=tutorialOption();
   return '?lab='+id+(mode==='case'?'&mode=case':'')+'&guide='+(guided?'1':'0')+
     (option==='0'||option==='1'?'&tutorial='+option:'');
@@ -59,6 +59,7 @@ clearTimeout(window.menuBootTimeout);
 let runtime, ready=false, pending=false;
 
 const courseTopics={
+  '00':['2–3 分钟 · 接线到交卷'],
   '01':['信号测量','器件测量'],
   '02':['静态工作点','输入与输出电阻'],
   '05':['差模与共模','共模抑制比'],
@@ -106,17 +107,9 @@ for(const [id,definition] of Object.entries(courses).sort(([a],[b])=>a.localeCom
     void open(names.get(id));
   });
 }
-function enterTutorial(){
-  const query=new URL(tutorialLink.href).searchParams;
-  void open(names.get(query.get('lab')),{mode:'case',guided:false,tutorial:query.get('tutorial')});
-}
-tutorialLink.addEventListener('click',event=>{
-  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-  event.preventDefault();
-  enterTutorial();
-});
 function showMenu(select=true){
   tutorial.hide();
+  controlsGuide.setIntro(false);
   runtime?.pause();
   menu.hidden=false;
   cover.hidden=select;
@@ -132,20 +125,22 @@ function setLoading(message){
   loading.querySelector('button')?.remove();
 }
 async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
-  const course={...definition,mode:options.mode,guided:options.guided};
+  const intro=definition.id==='00';
+  const course={...definition,mode:intro?'case':options.mode,guided:intro||options.guided};
   if(pending)return;
   pending=true;
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=ui-10');
-    await runtime.enter(course);
+    if(intro)tutorial.hide();
+    runtime=await import('./runtime.js?v=ui-11');
+    await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
     url.searchParams.delete('preview');
     url.searchParams.set('mode',course.mode);
     url.searchParams.set('guide',course.guided?'1':'0');
-    if(options.tutorial==='0'||options.tutorial==='1')url.searchParams.set('tutorial',options.tutorial);
+    if(!intro&&(options.tutorial==='0'||options.tutorial==='1'))url.searchParams.set('tutorial',options.tutorial);
     else url.searchParams.delete('tutorial');
     url.hash='';
     if(url.href!==location.href)history.pushState({},'',url);
@@ -154,7 +149,8 @@ async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
     menu.hidden=true;
     navigation.hidden=false;
     linkBack.href=menuUrl();
-    tutorial.enter(options.tutorial);
+    controlsGuide.setIntro(intro);
+    if(!intro&&options.tutorial==='1')tutorial.enter('1');else tutorial.hide();
   }catch(error){
     console.error(error);
     showMenu();

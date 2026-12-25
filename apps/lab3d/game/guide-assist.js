@@ -9,28 +9,63 @@ const ABORT=Symbol('abort');
 // The demonstration uses the same scene and solver with a temporary set of
 // readings. Restoring the scene never writes to the original report.
 export function createGuideAssist({lesson,assist,report,cursor,point,refresh,focus,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
-  getCaptures,openHandout,markTaskRead,skipStep,submitNow,showResults}){
+  getCaptures,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
   const completed=new Map();
   const initial=assist.snapshot();
   let demo='idle',sandbox=null,timer=null,status='',busy=false,queued=false,runUntil=null,attempts=0,lastStep='',runToken=0;
   const courseId=()=>lesson?.id??'01';
+  const checkpointKey='lab3d-checkpoints-v1-'+courseId()+'-'+(lesson?.mode??'case');
+  let latest=null,restoring=false;
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(checkpointKey));
+    for(const [index,entry] of saved?.nodes??[]){
+      if(checkpointStarts.has(index)&&entry?.bench?.state&&entry.progress&&entry.reportValues)completed.set(index,entry);
+    }
+    if(saved?.latest?.entry?.bench?.state&&Number.isInteger(saved.latest.index))latest=saved.latest;
+  }catch{}
+
+  function persistCheckpoints(){
+    try{
+      sessionStorage.setItem(checkpointKey,JSON.stringify({latest,nodes:[...completed].filter(([index])=>checkpointStarts.has(index))}));
+    }catch{}
+  }
 
   function saveCheckpoint(index){
-    if(!sandbox&&!completed.has(index)&&!assist.busy){
-      completed.set(index,{bench:assist.snapshot(),progress:persistent()});
-    }
+    if(!Number.isInteger(index)||index<0||sandbox||restoring||assist.busy)return;
+    if(completed.has(index))return;
+    const entry=index===0?initialCheckpoint():{bench:assist.snapshot(),progress:persistent(),reportValues:report.snapshotValues()};
+    completed.set(index,entry);
+    if(!latest||index>=latest.index)latest={index,entry};
+    if(checkpointStarts.has(index)||latest.index===index)persistCheckpoints();
+  }
+  function initialCheckpoint(){
+    return {bench:initial,progress:{taken:false,captures:{},submitted:null},reportValues:{}};
   }
   function returnTo(index){
-    const saved=completed.get(index);
-    if(!saved||sandbox||busy||assist.busy)return false;
-    for(const key of completed.keys())if(key>index)completed.delete(key);
-    busy=true;
-    onReset(saved.progress);
-    assist.restore(saved.bench);
-    busy=false;
-    status='已回到这一步的接线与仪器状态。记录表保留。';
-    refresh();
-    return true;
+    const start=index===0?0:Math.max(0,...[...completed.keys()].filter(key=>key<=index));
+    const saved=start===0?initialCheckpoint():completed.get(start);
+    for(const key of completed.keys())if(key>start)completed.delete(key);
+    completed.set(start,saved);
+    latest={index:start,entry:saved};
+    restoring=true;
+    try{
+      assist.restore(saved.bench);
+      report.restoreValues(saved.reportValues);
+      onReset(saved.progress);
+      persistCheckpoints();
+    }finally{restoring=false;}
+    status='';
+    return start;
+  }
+  function resume(){
+    if(!latest||latest.index===0)return;
+    completed.set(latest.index,latest.entry);
+    restoring=true;
+    try{
+      assist.restore(latest.entry.bench);
+      report.restoreValues(latest.entry.reportValues);
+      onReset(latest.entry.progress);
+    }finally{restoring=false;}
   }
   function entriesFor(step){
     return (step?.record??[]).filter(entry=>entry.value!==null&&entry.value!==undefined&&
@@ -151,6 +186,7 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
 
   // ---------- 报告步骤：把当前这一格 / 整张表填好（仅点「帮我做这一步」时触发） ----------
   async function completeReport(step){
+    if(courseId()==='00'){record(step,true);return true;}
     const startId=step.id;
     const now=()=>{refresh();return getStep();};
     const moved=()=>{const s=now();return !s||s.id!==startId;};
@@ -201,6 +237,20 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     let s=live();
     if(!s)return 'moved';
 
+    if(s.automation?.type==='lab00View'){
+      if(s.automation.stage==='focus'){
+        for(const station of ['gen','scope']){
+          await aim({anchor:{station}},p,token);
+          focus('home');
+          await settleView(p,token);
+        }
+      }else{
+        focus('home');
+        await settleView(p,token);
+      }
+      return apply(s)&&moved()?'moved':'blocked';
+    }
+
     // 打开讲义
     if(s.action==='task'){
       const pt=locate({type:'task',station:'task'});
@@ -226,6 +276,7 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     }
     if(s.action==='result'){showResults?.();return 'manual';}
     if(s.action==='submit'){
+      if(courseId()==='00')return 'manual';
       const pt=locate(s.anchor);
       if(c){
         c.show?.();await cursorMove(pt,p,token);await cursorRing(0,pt);
@@ -597,14 +648,15 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     else start();
   }
   return {
-    auto,recordCurrent,capture,start,toggle,end,stepDemo,saveCheckpoint,returnTo,
-    canReturn:index=>completed.has(index),
+    auto,recordCurrent,capture,start,toggle,end,stepDemo,saveCheckpoint,returnTo,resume,
+    get restoring(){return restoring;},
+    get busy(){return busy||assist.busy;},
     get sandbox(){return sandbox;},
     get locked(){return !!sandbox;},
     get status(){return status;},
     get demo(){return demo;},
     view(step){
-      return {canAuto:true,canRecord:entriesFor(step).length>0&&!isBrowsing(),demo,
+      return {canAuto:courseId()!=='00'||step?.action!=='submit',canRecord:courseId()!=='00'&&entriesFor(step).length>0&&!isBrowsing(),demo,
         busy:busy||assist.busy,running:busy,
         status:status||(sandbox?'演示使用独立读数，退出后恢复工作台。':'')};
     },

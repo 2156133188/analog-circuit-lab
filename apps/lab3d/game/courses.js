@@ -1,5 +1,8 @@
 const commonGround={'port.0V':'gnd','port.+V':'vcc','port.-V':'vee','port.OUT':'out'};
 export const courses = {
+ '00':{title:'认识实验室',titleShort:'认识实验室',image:'cover',
+  task:['接一根信号线，分别开启箱上总电源与发生器 OUTPUT，读取示波器并提交体验卡。'],
+  tables:[['体验卡',['频率 Hz','峰峰值 V'],[]]]},
  '01':{title:'常用电子仪器的使用', image:'01', titleShort:'仪器使用', meter:true,
   ports:{'port.SIG':'in','port.COM':'gnd','port.BNC_IN':'in','port.A':'A','port.B':'B','port.004':'1','port.005':'2','port.006':'3','tp.CAL':'in'},
   task:['信号源探头接 SIG，地夹接 COM。示波器 CH1 探头也接 SIG，地夹接 COM。','选择正弦波，幅度设为约 2.263 Vpp。逐次改变频率并按示波器 AUTO，记录周期与幅度。','毫伏表测量夹接 SIG，地夹接 COM。分别试量程并读指针。万用表切到二极管档，比较 A/B 的正、反向，以及 1、2、3 的不同组合。'],
