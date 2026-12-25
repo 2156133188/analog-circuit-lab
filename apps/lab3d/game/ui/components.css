@@ -114,9 +114,9 @@ body { text-autospace: normal; }
   --button-fg: var(--text-on-accent);
 }
 
-.lab-btn--sm { --button-size: var(--control-size-sm); --button-padding: 12px; font-size: 14px; }
-.lab-btn--md { --button-size: var(--control-size-md); --button-padding: 16px; font-size: 14.5px; }
-.lab-btn--lg { --button-size: var(--control-size-lg); --button-padding: 26px; font-size: 16px; font-weight: 600; }
+.lab-btn--sm { --button-size: var(--control-size-sm); --button-padding: .75rem; font-size: .875rem; }
+.lab-btn--md { --button-size: var(--control-size-md); --button-padding: 1rem; font-size: .90625rem; }
+.lab-btn--lg { --button-size: var(--control-size-lg); --button-padding: 1.625rem; font-size: 1rem; font-weight: 600; }
 .lab-btn--icon { inline-size: var(--button-size); block-size: var(--button-size); padding: 0; }
 
 .lab-btn:not(:disabled, [aria-disabled="true"]):hover {
@@ -246,13 +246,13 @@ body { text-autospace: normal; }
   justify-content: center;
   min-inline-size: var(--space-5);
   min-block-size: max(var(--space-5), .9em);
-  padding-inline: 5px;
+  padding-inline: .3125rem;
   border: var(--line-width) solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--kbd-bg);
   box-shadow: var(--kbd-shadow);
   color: var(--text-primary);
-  font: var(--weight-medium) 12px/1.4 var(--font-mono);
+  font: var(--weight-medium) .75rem/1.4 var(--font-mono);
   white-space: nowrap;
 }
 
@@ -326,9 +326,9 @@ dialog.lab-dialog { position: fixed; }
   border-radius: var(--radius-group);
   background: var(--surface);
 }
-.lab-dialog__row { padding-block: 14px; }
+.lab-dialog__row { padding-block: .875rem; }
 .lab-dialog__row + .lab-dialog__row { border-top: 1px solid var(--separator); }
-.lab-dialog__footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lab-dialog__footer { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 
 .lab-divider {
   block-size: var(--line-width);

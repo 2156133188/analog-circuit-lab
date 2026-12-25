@@ -1,4 +1,8 @@
 /* Global palette and scales */
+html {
+  font-size: clamp(14.5px, min(1.12vw, 1.78vh), 28px);
+}
+
 :root {
   color-scheme: light;
   text-autospace: normal;
@@ -16,14 +20,14 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
-  --type-display: 48px;
-  --type-large-title: 32px;
-  --type-title: 24px;
-  --type-headline: 18px;
-  --type-body: 15px;
-  --type-control: 14px;
-  --type-caption: 13px;
-  --type-footnote: 12px;
+  --type-display: 3rem;
+  --type-large-title: 2rem;
+  --type-title: 1.5rem;
+  --type-headline: 1.125rem;
+  --type-body: .9375rem;
+  --type-control: .875rem;
+  --type-caption: .8125rem;
+  --type-footnote: .75rem;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -37,34 +41,34 @@
   --font-size-xs: var(--type-footnote);
   --font-size-sm: var(--type-caption);
   --font-size-base: var(--type-control);
-  --font-size-md: 16px;
-  --font-size-lg: 20px;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
   --font-weight-medium: var(--weight-medium);
   --font-weight-semibold: var(--weight-semibold);
   --leading-tight: var(--leading-title);
   --leading-normal: var(--leading-body);
 
-  --radius-control: 10px;
-  --radius-group: 16px;
-  --radius-card: 20px;
-  --radius-panel: 24px;
-  --radius-window: 28px;
+  --radius-control: .625rem;
+  --radius-group: 1rem;
+  --radius-card: 1.25rem;
+  --radius-panel: 1.5rem;
+  --radius-window: 1.75rem;
   --ease-press: cubic-bezier(.2,.8,.2,1.25);
   --ease-select: cubic-bezier(.22,.85,.25,1.05);
   --ease-present: cubic-bezier(.16,1,.3,1);
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-12: 48px;
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --radius-xs: .25rem;
+  --radius-sm: .375rem;
+  --radius-md: .5rem;
+  --radius-lg: .75rem;
   --radius-pill: 999px;
   --line-width: 1px;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -176,10 +180,10 @@
 
 /* Component tokens */
 :root {
-  --control-size-sm: 36px;
-  --control-size-md: 40px;
-  --control-size-lg: 48px;
-  --control-size-input: 40px;
+  --control-size-sm: 2.25rem;
+  --control-size-md: 2.5rem;
+  --control-size-lg: 3rem;
+  --control-size-input: 2.5rem;
   --control-radius: var(--radius-control);
   --control-hover: rgba(0,0,0,0.055);
   --control-toplight: rgba(255,255,255,.22);
@@ -205,22 +209,22 @@
   --surface-highlight: var(--control-inset);
   --surface-radius: var(--radius-card);
 
-  --icon-size-sm: 15px;
-  --icon-size: 17px;
-  --icon-size-lg: 20px;
-  --focus-width: 2px;
-  --focus-offset: 2px;
-  --segment-inset: 3px;
-  --switch-width: 36px;
-  --switch-height: 22px;
-  --switch-thumb: 16px;
-  --switch-inset: 2px;
-  --range-thumb: 18px;
-  --range-track: 4px;
-  --progress-height: 5px;
+  --icon-size-sm: .9375rem;
+  --icon-size: 1.0625rem;
+  --icon-size-lg: 1.25rem;
+  --focus-width: .125rem;
+  --focus-offset: .125rem;
+  --segment-inset: .1875rem;
+  --switch-width: 2.25rem;
+  --switch-height: 1.375rem;
+  --switch-thumb: 1rem;
+  --switch-inset: .125rem;
+  --range-thumb: 1.125rem;
+  --range-track: .25rem;
+  --progress-height: .3125rem;
   --floating-max: 24rem;
-  --optical-size: 38px;
-  --optical-inner-size: 8px;
-  --optical-line-width: 1.5px;
+  --optical-size: 2.375rem;
+  --optical-inner-size: .5rem;
+  --optical-line-width: .09375rem;
   --optical-ink: var(--accent);
 }
