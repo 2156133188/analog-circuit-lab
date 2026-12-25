@@ -286,6 +286,14 @@ let course, state, lessonRoot, lessonDisposers=[], guide, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
 const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',research:'实验研究手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
 const instrumentStations=new Set(['scope','gen','psu','negPsu','dmm','millivolt']);
+function tutorialEvent(type){
+  if(playing&&!transitioning&&!guide?.demoLocked)window.dispatchEvent(new CustomEvent('lab:tutorial-event',{detail:{type}}));
+}
+window.addEventListener('lab:reader-toggle',event=>{
+  if(!event.detail.open||!playing)return;
+  clearPointer(true);
+  tutorialEvent('document');
+});
 const focusPill=document.getElementById('focus-pill');
 const focusLabel=focusPill.querySelector('[role="status"]');
 function setFocused(station){
@@ -433,6 +441,7 @@ function focusStation(station){
   setFocused(station);
   beginCloseView();
   show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
+  return true;
 }
 // 自动演示 / 帮我做这一步：接线时镜头框住电路箱与该线的两个端点（含停在桌上的表笔/探头），
 // 既能看清孔位，也不会把万用表或探头甩出画面。
@@ -497,6 +506,7 @@ function rotate(dx,dy){
   manualDirection.copy(base).sub(camera.position);
   manualSpherical.setFromCartesianCoords(manualDirection.x,manualDirection.z,manualDirection.y);
   const sensitivity=.0021*Math.sqrt(camera.fov/38)*viewSettings.orbit;
+  const phi=manualSpherical.phi;
   manualSpherical.theta+=dx*sensitivity;
   manualSpherical.phi=THREE.MathUtils.clamp(manualSpherical.phi+dy*sensitivity,.07,Math.PI-.16);
   manualDirection.setFromSpherical(manualSpherical);
@@ -511,6 +521,8 @@ function rotate(dx,dy){
   }
   updateBackgroundVisibility();
   redraw();
+  if((dx||manualSpherical.phi!==phi)&&
+      (!down?.hit||(down.hit.type==='scene'&&!names[down.hit.station])))tutorialEvent('camera');
 }
 const tablePlane=new THREE.Plane(new THREE.Vector3(0,0,1),-.24);
 const tablePoint=new THREE.Vector3();
@@ -594,7 +606,7 @@ function updateHover(){
 }
 canvas.addEventListener('contextmenu',event=>event.preventDefault());
 canvas.addEventListener('pointerdown',event=>{
- if(!playing || !leads || event.button!==0)return;
+ if(!playing || !leads || event.button!==0||document.querySelector('dialog[open]'))return;
  if(guide?.demoLocked)return;
  feedback.unlock();setRay(event);
  const hit=event.button===0 && !leads.held ? hitScene():null;
@@ -657,7 +669,10 @@ canvas.addEventListener('pointerup',event=>{
  }
  const hit=hitScene();
  if(pressed.device){
-   if(hit.type==='device'&&hit.target.key===pressed.device.key){devices.release(pressed.device);showControlTip(pressed.device);}
+   if(hit.type==='device'&&hit.target.key===pressed.device.key){
+     if(devices.release(pressed.device))tutorialEvent('control');
+     showControlTip(pressed.device);
+   }
    else devices.cancel();
  } else if(pressed.hit?.type==='report'&&hit.type==='report'){
    report.open();
@@ -668,7 +683,7 @@ canvas.addEventListener('pointerup',event=>{
  }else if(pressed.hit?.type==='scene'&&hit.type==='scene'&&pressed.hit.station===hit.station){
    if(hit.station==='lamp')toggleLamp();
    else if(focused&&(!hit.station||!names[hit.station]))goHome();
-   else focusStation(hit.station);
+   else if(focusStation(hit.station)&&(instrumentStations.has(hit.station)||hit.station==='board'))tutorialEvent('focus');
  }
  pendingHover=event;
 });
@@ -704,9 +719,11 @@ canvas.addEventListener('wheel',event=>{
     goalFov=Math.max(next,51);
   }
   redraw();
+  tutorialEvent('camera');
 },{passive:false});
 window.addEventListener('keydown',event=>{
-  if(!playing||document.querySelector('dialog[open]')||event.target.matches?.('input,textarea,select'))return;
+  if(!playing||event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||
+      document.querySelector('dialog[open]')||event.target.closest?.('input,textarea,select,[contenteditable]'))return;
   const key=event.key.toLowerCase();
   if(guide?.demoLocked){
     if(key==='escape'){event.preventDefault();guide.stopDemo();goHome();}
@@ -724,7 +741,8 @@ window.addEventListener('keydown',event=>{
   updateHover();
   const isArrow=['arrowup','arrowright','arrowdown','arrowleft'].includes(key);
   if(isArrow&&hoverControl){
-    event.preventDefault();devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1);
+    event.preventDefault();
+    if(devices.step(hoverControl,['arrowup','arrowright'].includes(key)?1:-1))tutorialEvent('control');
     showControlTip(hoverControl);
     return;
   }
@@ -982,12 +1000,13 @@ async function prepareRoom(){
 
 export function pause(){
   playing=false;
+  for(const reader of document.querySelectorAll('.original-reader[open]'))reader.close();
   setFocused(focused);
   if(rafId){cancelAnimationFrame(rafId);rafId=0;}
   guide?.stopDemo?.();
   demoCursor.hide();
   guide?.setActive(false);
-  clearPointer();
+  clearPointer(true);
   leads?.cancel();
   hardware?.cancelPatch?.();
   hardware?.chipHolder?.cancel();
@@ -1022,7 +1041,13 @@ export async function enter(nextCourse){
       await Promise.race([roomTask,new Promise(resolve=>setTimeout(resolve,650))]);
       if(!roomReady)ensureFallbackDesk();
     }
-    const notify=message=>{feedback.play('button');show(message,2800);if(hardware===nextHardware&&hardware)refresh();};
+    const notify=message=>{
+      feedback.play('button');show(message,2800);
+      if(hardware===nextHardware&&hardware){
+        if(moving&&down?.device?.execute)tutorialEvent('control');
+        refresh();
+      }
+    };
     const args={loader,root:nextRoot,course:nextCourse,caseModel,state:nextState,notify,redraw,
       sound:kind=>feedback.play(kind),
       onReading:()=>{if(hardware===nextHardware&&hardware)refresh();}};
@@ -1043,7 +1068,10 @@ export async function enter(nextCourse){
     nextTask.onEscape(()=>goHome());
     nextReport.open.onEscape(()=>goHome());
     const nextDevices=createDevices({scene:nextRoot,controlSource:model,state:nextState,course:nextCourse,extraControls:nextHardware.controls,instruments,redraw,
-      onChange:()=>{feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();}});
+      onChange:(_state,key)=>{
+        if(moving&&down?.device?.key===key)tutorialEvent('control');
+        feedback.play((down?.device||hoverControl)?.kind==='dial'?'dial':'button');refresh();
+      }});
     const nextLeads=createLeads({scene:nextRoot,course:nextCourse,courseTargets:nextHardware.targets,boardBounds,lowPower:()=>resolvedQuality==='low',extraSockets:{...nextHardware.sockets,...instruments.gen.sockets,...instruments.scope.sockets,...instruments.dmm.sockets},
 
       onInteraction:()=>guide?.refresh?.(),
@@ -1240,7 +1268,9 @@ function moveWithKeys(dt){
     const dx=goalTarget.x-focusAnchor.target.x,dy=goalTarget.y-focusAnchor.target.y;
     if(dx*dx+dy*dy>22*22)detachFocus();
   }
-  return dxMove!==0||dyMove!==0;
+  const moved=dxMove!==0||dyMove!==0;
+  if(moved&&(keys.has('w')||keys.has('a')||keys.has('s')||keys.has('d')))tutorialEvent('move');
+  return moved;
 }
 
 function updateCamera(dt){

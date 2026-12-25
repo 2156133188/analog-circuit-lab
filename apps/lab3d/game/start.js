@@ -1,5 +1,5 @@
 import {courses} from './courses.js?v=labcase-1';
-import {createControlsGuide} from './controls-guide.js?v=ui-1';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-10';
 
 import { icon } from './ui/icons.js';
 
@@ -15,14 +15,13 @@ const cover=document.getElementById('cover');
 const selection=document.getElementById('selection');
 const navigation=document.getElementById('course-nav');
 const linkBack=navigation.querySelector('a');
-const controlsGuide=createControlsGuide();
-document.getElementById('cover-help').addEventListener('click',()=>{
-  const start=document.querySelector('.controls-guide-start');
-  const label=start.innerHTML;
-  start.textContent='完成';
-  start.closest('dialog').addEventListener('close',()=>{start.innerHTML=label;},{once:true});
-  controlsGuide.open();
-});
+const tutorialLink=document.getElementById('selection-tutorial');
+const tutorial=createLabTutorial();
+const controlsGuide=createControlsGuide({onRestart:()=>{
+  if(navigation.hidden)enterTutorial();
+  else tutorial.start();
+}});
+document.getElementById('cover-help').addEventListener('click',()=>controlsGuide.open());
 navigation.querySelector('#controls-help').addEventListener('click',()=>controlsGuide.open());
 window.addEventListener('keydown',event=>{
   if(event.key!=='?'||event.repeat||event.defaultPrevented||navigation.hidden||pending||
@@ -49,7 +48,12 @@ guidance.addEventListener('change',event=>{
   history.replaceState({},'',menuUrl());
 });
 let mode='case';
-function lessonUrl(id){return '?lab='+id+(mode==='case'?'&mode=case':'')+(guided?'&guide=1':'');}
+function tutorialOption(){return new URLSearchParams(location.search).get('tutorial');}
+function lessonUrl(id){
+  const option=tutorialOption();
+  return '?lab='+id+(mode==='case'?'&mode=case':'')+'&guide='+(guided?'1':'0')+
+    (option==='0'||option==='1'?'&tutorial='+option:'');
+}
 function menuUrl(){return (mode==='case'?'?mode=case':'?mode=teaching')+(guided?'&guide=1':'&guide=0')+'#experiments';}
 clearTimeout(window.menuBootTimeout);
 let runtime, ready=false, pending=false;
@@ -102,7 +106,17 @@ for(const [id,definition] of Object.entries(courses).sort(([a],[b])=>a.localeCom
     void open(names.get(id));
   });
 }
+function enterTutorial(){
+  const query=new URL(tutorialLink.href).searchParams;
+  void open(names.get(query.get('lab')),{mode:'case',guided:false,tutorial:query.get('tutorial')});
+}
+tutorialLink.addEventListener('click',event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  enterTutorial();
+});
 function showMenu(select=true){
+  tutorial.hide();
   runtime?.pause();
   menu.hidden=false;
   cover.hidden=select;
@@ -117,20 +131,22 @@ function setLoading(message){
   loading.dataset.state='loading';
   loading.querySelector('button')?.remove();
 }
-async function open(definition){
-  const course={...definition,mode,guided};
+async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
+  const course={...definition,mode:options.mode,guided:options.guided};
   if(pending)return;
   pending=true;
   const wasReady=ready;
   setLoading('正在准备实验 '+course.id+'…');
   try{
-    runtime=await import('./runtime.js?v=ui-9');
+    runtime=await import('./runtime.js?v=ui-10');
     await runtime.enter(course);
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
     url.searchParams.delete('preview');
-    if(course.mode==='case')url.searchParams.set('mode','case');else url.searchParams.delete('mode');
+    url.searchParams.set('mode',course.mode);
     url.searchParams.set('guide',course.guided?'1':'0');
+    if(options.tutorial==='0'||options.tutorial==='1')url.searchParams.set('tutorial',options.tutorial);
+    else url.searchParams.delete('tutorial');
     url.hash='';
     if(url.href!==location.href)history.pushState({},'',url);
     document.title=course.title+' · 模拟电子技术实验室';
@@ -138,7 +154,7 @@ async function open(definition){
     menu.hidden=true;
     navigation.hidden=false;
     linkBack.href=menuUrl();
-    if(course.guided)controlsGuide.showFirstVisit();
+    tutorial.enter(options.tutorial);
   }catch(error){
     console.error(error);
     showMenu();

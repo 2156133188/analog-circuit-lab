@@ -169,7 +169,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   function toggleDrawer(event){setDrawer(drawer.hidden,event.currentTarget);}
   function closeOnEscape(event){
-    if(drawer.hidden||root.hidden||document.querySelector('dialog[open]'))return;
+    if(drawer.hidden||root.hidden||document.querySelector('dialog:modal, dialog[open]:not(.original-reader)'))return;
     if(event.key==='Escape'){
       event.preventDefault();event.stopPropagation();setDrawer(false);return;
     }
@@ -190,12 +190,45 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   closeDrawer.onclick=()=>setDrawer(false);
   shade.onclick=()=>setDrawer(false);
   window.addEventListener('keydown',closeOnEscape,true);
-  collapseButton.onclick=()=>{
-    const collapsed=card.classList.toggle('collapsed');
+  const openReaders=new Set();
+  let restoreGuideAfterReading=false;
+  function setCollapsed(collapsed){
+    card.classList.toggle('collapsed',collapsed);
     collapseButton.textContent=collapsed?'展开':'收起';
     collapseButton.setAttribute('aria-expanded',String(!collapsed));
     if(collapsed){detailsOpen=false;refresh();}
     layoutDirty=true;wake();
+  }
+  function updateReaderClearance(){
+    if(!root.hidden&&openReaders.size){
+      const bounds=card.getBoundingClientRect();
+      const top=Math.min(bounds.top,collapseButton.getBoundingClientRect().top);
+      document.body.style.setProperty('--reader-guide-clearance',(innerHeight-top)+'px');
+    }else document.body.style.removeProperty('--reader-guide-clearance');
+  }
+  function onReaderToggle(event){
+    const {open,kind}=event.detail;
+    if(open){
+      const first=openReaders.size===0;
+      openReaders.add(kind);
+      if(first&&!card.classList.contains('collapsed')){
+        restoreGuideAfterReading=true;
+        setCollapsed(true);
+      }
+    }else{
+      openReaders.delete(kind);
+      if(!openReaders.size&&restoreGuideAfterReading){
+        restoreGuideAfterReading=false;
+        setCollapsed(false);
+      }
+    }
+    updateReaderClearance();
+  }
+  window.addEventListener('lab:reader-toggle',onReaderToggle);
+  collapseButton.onclick=()=>{
+    restoreGuideAfterReading=false;
+    setCollapsed(!card.classList.contains('collapsed'));
+    updateReaderClearance();
   };
   const receipt=root.querySelector('dialog');
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
@@ -207,7 +240,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const wake=()=>onFrame?.();
   syncBook();
-  const resizeObserver=new ResizeObserver(()=>{layoutDirty=true;if(active)wake();});
+  const resizeObserver=new ResizeObserver(()=>{
+    layoutDirty=true;
+    if(openReaders.size)updateReaderClearance();
+    if(active)wake();
+  });
   resizeObserver.observe(card);
   if(navigation)resizeObserver.observe(navigation);
   function persistProgress(){
@@ -826,6 +863,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       active=value;layoutDirty=true;root.hidden=!value;
       if(value)refresh();
       else {setDrawer(false);linger=null;reaction=null;hideCues();}
+      if(openReaders.size)updateReaderClearance();
     },
     taskRead,
     connected(id,port){
@@ -855,6 +893,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       helper?.dispose();
       resizeObserver.disconnect();
       window.removeEventListener('keydown',closeOnEscape,true);
+      window.removeEventListener('lab:reader-toggle',onReaderToggle);
+      if(openReaders.size)document.body.style.removeProperty('--reader-guide-clearance');
       navToggle?.removeEventListener('click',toggleDrawer);
       root.remove();
     }

@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>模拟电子技术实验室</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="game/ui/tokens.css?v=ui-8">
-<link rel="stylesheet" href="game/ui/components.css?v=ui-8">
-<link rel="stylesheet" href="game/style.css?v=ui-8">
-<link rel="stylesheet" href="game/controls-guide.css?v=ui-8">
+<link rel="icon" href="favicon.ico?v=gdpu-1" sizes="any">
+<link rel="icon" type="image/png" href="game/assets/gdpu-emblem.png?v=gdpu-1" sizes="256x256">
+<link rel="apple-touch-icon" href="game/assets/gdpu-emblem.png?v=gdpu-1">
+<link rel="stylesheet" href="game/ui/tokens.css?v=ui-9">
+<link rel="stylesheet" href="game/ui/components.css?v=ui-9">
+<link rel="stylesheet" href="game/style.css?v=ui-10">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-10">
 </head>
 <body>
 <div id="view"></div>
@@ -43,7 +45,10 @@
   </section>
   <section id="selection" hidden>
     <header class="selection-header lab-glass-regular">
-      <a class="selection-back lab-btn lab-btn--toolbar lab-btn--md" href="#"><span data-icon="arrow-left"></span> 返回封面</a>
+      <div class="selection-links">
+        <a class="selection-back lab-btn lab-btn--toolbar lab-btn--md" href="#"><span data-icon="arrow-left"></span> 返回封面</a>
+        <a id="selection-tutorial" class="lab-btn lab-btn--secondary lab-btn--sm" href="?lab=01&amp;mode=case&amp;guide=0&amp;tutorial=1"><span data-icon="compass"></span> 认识实验室</a>
+      </div>
       <h1>选择实验</h1>
       <fieldset id="guide-choice" class="lab-segmented" aria-label="实验模式">
         <label class="lab-segmented__item"><input type="radio" name="guidance" value="guided" class="sr-only" checked><span data-icon="compass"></span> 引导模式</label>
@@ -93,7 +98,7 @@
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=ui-9"></script>
+<script type="module" src="game/start.js?v=ui-10"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>

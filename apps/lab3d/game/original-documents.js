@@ -1,5 +1,6 @@
 
 import * as THREE from 'three';
+import {icon} from './ui/icons.js';
 
 const DIR='game/assets/course-documents/';
 
@@ -11,7 +12,7 @@ export async function loadCourseDocuments(id) {
   for(const page of manifest.report)page.url=folder+page.file;
   manifest.reportUrl=folder+'report-print.html';
   manifest.reportSourceUrl=folder+'report-original.pdf';
-  manifest.handoutUrl=folder+'handout-reflow.html?rev=clean-typeset-1';
+  manifest.handoutUrl=folder+'handout-reflow.html?rev=clean-typeset-2';
   manifest.handoutScans=[...new Map(manifest.handout.map(page=>[page.file,{
     ...page,url:folder+page.file
   }])).values()];
@@ -19,17 +20,25 @@ export async function loadCourseDocuments(id) {
 }
 
 function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUrl,sourceUrl}){
+  const kind=originalUrl?'report':'handout';
+  const wideViewport=matchMedia('(min-width: 980px)');
   const reader=document.createElement('dialog');
   reader.className='original-reader';
   reader.setAttribute('aria-label',title);
   reader.innerHTML=
     '<header class="original-toolbar"><h2></h2><div class="original-controls">'+
+    '<div class="original-layout lab-segmented" role="group" aria-label="页面布局">'+
+    '<button type="button" class="lab-segmented__item" data-spread="1">单页</button>'+
+    '<button type="button" class="lab-segmented__item" data-spread="2">双页</button></div>'+
     '<button type="button" data-prev>上一页</button><output data-page></output>'+
     '<button type="button" data-next>下一页</button><button type="button" data-less aria-label="缩小">−</button>'+
     '<button type="button" data-fit title="恢复适合窗口宽度">100%</button>'+
     '<button type="button" data-more aria-label="放大">＋</button>'+
     '<button type="button" class="original-close">返回实验台</button></div></header>'+
+    '<div class="original-viewport">'+
+    '<button type="button" class="original-nav-btn original-nav-prev lab-glass-regular" aria-label="上一页">'+icon('chevron-left')+'</button>'+
     '<div class="original-scroll" tabindex="0"><div class="original-paper"></div></div>'+
+    '<button type="button" class="original-nav-btn original-nav-next lab-glass-regular" aria-label="下一页">'+icon('chevron-right')+'</button></div>'+
     '<p class="original-status" aria-live="polite"></p>';
   const $=selector=>reader.querySelector(selector);
   $('h2').textContent=title;
@@ -54,8 +63,18 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     const saved=JSON.parse(localStorage.getItem(key));
     if(saved&&typeof saved==='object'&&!Array.isArray(saved))values=saved;
   }catch{}
-  let pageIndex=0,zoom=1,pending,returnFocus;
+  const prevButtons=reader.querySelectorAll('[data-prev], .original-nav-prev');
+  const nextButtons=reader.querySelectorAll('[data-next], .original-nav-next');
+  const layoutButtons=reader.querySelectorAll('[data-spread]');
+  let pageIndex=0,zoom=1,preferredSpread=1,pending,returnFocus,announcedOpen=false;
   let showScans=false,scanPageIndex=0;
+  let fieldToFocus;
+  const currentPages=()=>showScans?scans:pages;
+  const spread=()=>wideViewport.matches&&currentPages().length>1?preferredSpread:1;
+  const firstPage=()=>{
+    const index=showScans?scanPageIndex:pageIndex;
+    return index-index%spread();
+  };
   if(scans.length){
     const switchMode=document.createElement('button');
     switchMode.type='button';
@@ -66,23 +85,45 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
       showScans=!showScans;
       switchMode.textContent=showScans?'返回电子讲义':'查看原始扫描';
       switchMode.setAttribute('aria-pressed',String(showScans));
-      draw();
+      draw(true);
+      if(!showScans&&!pages.length)loadHandout();
     };
   }
   const reportPages=new Map();
+  function announce(open){
+    if(announcedOpen===open)return;
+    announcedOpen=open;
+    window.dispatchEvent(new CustomEvent('lab:reader-toggle',{detail:{open,kind}}));
+  }
   function showReader(){
     if(reader.open)return;
     returnFocus=document.activeElement;
-    if(originalUrl)reader.show();
-    else reader.showModal();
+    reader.show();
     $('.original-close').focus();
+    announce(true);
   }
-  function reportPage(page){
+  function reportPage(page,index){
     if(!reportPages.has(page.url)){
       const request=fetch(page.url).then(async response=>{
         if(!response.ok)throw new Error('报告页请求失败');
         const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml').documentElement;
         if(svg.localName!=='svg')throw new Error('报告页格式错误');
+        // PDF exports reuse fragment IDs across pages. Scope glyphs and clip paths to this sheet.
+        const ids=new Map();
+        for(const element of svg.querySelectorAll('[id]')){
+          const id=element.id;
+          const scoped=key+'-page-'+index+'-'+id;
+          ids.set(id,scoped);
+          element.id=scoped;
+        }
+        for(const element of svg.querySelectorAll('*'))for(const attribute of element.attributes){
+          const value=attribute.value;
+          if(attribute.localName==='href'&&value.startsWith('#')&&ids.has(value.slice(1))){
+            attribute.value='#'+ids.get(value.slice(1));
+          }else if(value.includes('url(#')){
+            attribute.value=value.replace(/url\(#([^)]*)\)/g,(reference,id)=>ids.has(id)?'url(#'+ids.get(id)+')':reference);
+          }
+        }
         return svg;
       }).catch(error=>{
         reportPages.delete(page.url);
@@ -98,15 +139,15 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     catch{status.textContent='本机存储不可用。请保持本页打开，直至复制或整理完本次记录。';}
     onSave?.();
   }
-  function addField(field,i,page) {
+  function addField(sheet,field,i,page,index) {
     const {width,height}=page;
     const [x,y,w,h]=field.box;
-    const id=pageIndex+':'+i;
+    const id=index+':'+i;
     const element=document.createElement(field.multiline?'textarea':'input');
     if(!field.multiline)element.type='text';
     element.className='original-field';
     element.dataset.field=i;
-    element.setAttribute('aria-label',field.label??('第 '+(pageIndex+1)+' 页填写区 '+(i+1)));
+    element.setAttribute('aria-label',field.label??('第 '+(index+1)+' 页填写区 '+(i+1)));
     element.autocomplete='off';
     element.spellcheck=false;
     element.value=typeof values[id]==='string'?values[id]:'';
@@ -124,10 +165,10 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     };
     fitText();
     element.addEventListener('input',()=>{write(id,element.value);fitText();});
-    paper.append(element);
+    sheet.append(element);
   }
-  function addSketch(field,i,page) {
-    const [x,y,w,h]=field.box,id=pageIndex+':'+i;
+  function addSketch(sheet,field,i,page,index) {
+    const [x,y,w,h]=field.box,id=index+':'+i;
     const area=document.createElementNS('http://www.w3.org/2000/svg','svg');
     area.classList.add('original-sketch');
     area.dataset.field=i;
@@ -142,96 +183,112 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
       line.setAttribute('points',points.join(' '));area.append(line);return line;
     }
     strokes.forEach(render);
-    let stroke=null,line=null;
+    let stroke=null,line=null,pointerId=null;
     function point(event){
       const r=area.getBoundingClientRect();
       return [(event.clientX-r.left)*w/r.width,(event.clientY-r.top)*h/r.height].map(v=>v.toFixed(2)).join(',');
     }
     area.addEventListener('pointerdown',event=>{
       if(event.button!==0||stroke)return;
-      stroke=[point(event)];line=render(stroke);area.setPointerCapture(event.pointerId);
+      pointerId=event.pointerId;
+      stroke=[point(event)];line=render(stroke);area.setPointerCapture(pointerId);
     });
     area.addEventListener('pointermove',event=>{
-      if(!stroke)return;
+      if(event.pointerId!==pointerId)return;
       stroke.push(point(event));line.setAttribute('points',stroke.join(' '));
     });
-    function saveStroke(){
-      if(!stroke)return;
+    function saveStroke(event){
+      if(event.pointerId!==pointerId)return;
       if(stroke.length>1){strokes.push(stroke);write(id,strokes);}
       else line.remove();
-      stroke=null;line=null;
+      stroke=null;line=null;pointerId=null;
     }
     area.addEventListener('pointerup',saveStroke);
     area.addEventListener('pointercancel',saveStroke);
+    area.addEventListener('lostpointercapture',saveStroke);
     const undo=document.createElement('button');undo.type='button';undo.className='original-undo';
     undo.textContent='撤销一笔';
     undo.style.left=(x+w)/page.width*100+'%';undo.style.top=y/page.height*100+'%';
-    undo.onclick=()=>{if(strokes.length){strokes.pop();area.lastElementChild?.remove();write(id,strokes.length?strokes:null);}};
-    paper.append(area,undo);
+    undo.onclick=()=>{if(!stroke&&strokes.length){strokes.pop();area.lastElementChild?.remove();write(id,strokes.length?strokes:null);}};
+    sheet.append(area,undo);
   }
-  function draw(){
+  function renderPage(page,index){
     if(showScans){
-      const scan=scans[scanPageIndex];
-      const quarterTurn=Math.abs(scan.turn)===90;
+      const quarterTurn=Math.abs(page.turn)===90;
       const image=document.createElement('img');
       const sheet=document.createElement('div');
-      image.alt='原始讲义扫描，第 '+(scanPageIndex+1)+' 张';
-      image.src=scan.url;
-      image.style.width=(quarterTurn?scan.height/scan.width*100:100)+'%';
-      image.style.transform='translate(-50%,-50%) rotate('+scan.turn+'deg)';
+      image.alt='原始讲义扫描，第 '+(index+1)+' 张';
+      image.src=page.url;
+      image.style.width=(quarterTurn?page.height/page.width*100:100)+'%';
+      image.style.transform='translate(-50%,-50%) rotate('+page.turn+'deg)';
       sheet.className='original-scan';
-      sheet.style.aspectRatio=scan.width+'/'+scan.height;
+      sheet.style.aspectRatio=page.width+'/'+page.height;
       sheet.append(image);
-      paper.classList.remove('typeset-handout');
-      paper.replaceChildren(sheet);
-      status.textContent='';
-      updatePager();
-      return;
+      return sheet;
     }
-    const page=pages[pageIndex];
-    if(!page){paper.replaceChildren();updatePager();return;}
-    paper.replaceChildren();
-    if(loadPages){
-      paper.classList.add('typeset-handout');
-      paper.append(page.cloneNode(true));
-      updatePager();
-      return;
-    }
+    if(loadPages)return page.cloneNode(true);
+    const sheet=document.createElement('div');
+    sheet.className='original-sheet';
+    sheet.style.aspectRatio=page.width+'/'+page.height;
     const print=document.createElement('div');
     print.className='original-print';
-    print.style.aspectRatio=page.width+'/'+page.height;
-    print.setAttribute('aria-label',title+' 第 '+(pageIndex+1)+' 页');
-    paper.append(print);
-    status.textContent='';
-    reportPage(page).then(svg=>{
-      if(!print.isConnected)return;
+    print.setAttribute('aria-label',title+' 第 '+(index+1)+' 页');
+    sheet.append(print);
+    reportPage(page,index).then(svg=>{
+      if(!sheet.isConnected)return;
       print.replaceChildren(document.importNode(svg,true));
-      page.fields?.forEach((field,i)=>field.sketch?addSketch(field,i,page):addField(field,i,page));
+      page.fields?.forEach((field,i)=>{
+        if(field.sketch)addSketch(sheet,field,i,page,index);
+        else addField(sheet,field,i,page,index);
+      });
       focusField();
     }).catch(()=>{
-      if(!print.isConnected)return;
+      if(!sheet.isConnected)return;
       print.textContent='本页加载失败。';
       status.textContent='请重新打开本页，或用上方「打开打印版」阅读。';
     });
-    updatePager();
+    return sheet;
   }
-  let fieldToFocus;
+  function draw(reset=false){
+    const start=firstPage(),end=Math.min(start+spread(),currentPages().length);
+    if(reset){paper.replaceChildren();status.textContent='';}
+    paper.classList.toggle('typeset-handout',!!loadPages&&!showScans);
+    paper.dataset.spread=spread();
+    for(const child of [...paper.children]){
+      const index=Number(child.dataset.pageIndex);
+      if(index<start||index>=end)child.remove();
+    }
+    for(let index=start;index<end;index++){
+      const child=paper.children[index-start];
+      if(Number(child?.dataset.pageIndex)===index)continue;
+      const sheet=renderPage(currentPages()[index],index);
+      sheet.dataset.pageIndex=index;
+      paper.insertBefore(sheet,child??null);
+    }
+    updatePager();
+    if(reset)scroll.scrollTo(0,0);
+    focusField();
+  }
   function focusField(){
     if(fieldToFocus===undefined||!reader.open)return;
-    const input=paper.querySelector('[data-field="'+fieldToFocus+'"]');
+    const {page,field}=fieldToFocus;
+    const input=paper.querySelector(`[data-page-index="${page}"] [data-field="${field}"]`);
+    if(!input)return;
     fieldToFocus=undefined;
-    if(input){
-      input.focus({preventScroll:true});
-      input.scrollIntoView({block:'center'});
-    }
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'center',inline:'nearest'});
   }
   function updatePager(){
-    const index=showScans?scanPageIndex:pageIndex;
-    const count=showScans?scans.length:pages.length;
-    $('[data-page]').value=count?(index+1)+' / '+count:'';
-    $('[data-prev]').disabled=index===0;
-    $('[data-next]').disabled=index+1>=count;
-    scroll.scrollTo(0,0);
+    const start=firstPage(),count=currentPages().length;
+    const end=Math.min(start+spread(),count);
+    $('[data-page]').value=count?`${start+1}${end>start+1?'–'+end:''} / ${count}`:'';
+    for(const button of prevButtons)button.disabled=start===0;
+    for(const button of nextButtons)button.disabled=end>=count;
+    for(const button of layoutButtons){
+      const value=Number(button.dataset.spread);
+      button.setAttribute('aria-pressed',String(value===spread()));
+      button.disabled=value===2&&(!wideViewport.matches||count<2);
+    }
   }
   function resize(next){
     zoom=Math.max(.75,Math.min(3,next));
@@ -239,55 +296,83 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
     $('[data-fit]').textContent=Math.round(zoom*100)+'%';
   }
   function turnPage(direction){
-    const index=showScans?scanPageIndex:pageIndex;
-    const count=showScans?scans.length:pages.length;
-    const next=index+direction;
-    if(next<0||next>=count)return;
+    const next=firstPage()+direction*spread();
+    if(next<0||next>=currentPages().length)return;
     fieldToFocus=undefined;
     if(showScans)scanPageIndex=next;
     else pageIndex=next;
     draw();
+    scroll.scrollTo(0,0);
   }
-  $('[data-prev]').onclick=()=>turnPage(-1);
-  $('[data-next]').onclick=()=>turnPage(1);
+  for(const button of prevButtons)button.onclick=()=>turnPage(-1);
+  for(const button of nextButtons)button.onclick=()=>turnPage(1);
+  for(const button of layoutButtons)button.onclick=()=>{
+    preferredSpread=Number(button.dataset.spread);
+    draw();
+    scroll.scrollTo(0,0);
+  };
+  function onViewportChange(){
+    if(!reader.open)return;
+    const focusedSheet=document.activeElement?.closest('.original-sheet');
+    if(paper.contains(focusedSheet))pageIndex=Number(focusedSheet.dataset.pageIndex);
+    draw();
+  }
+  wideViewport.addEventListener('change',onViewportChange);
   $('[data-more]').onclick=()=>resize(zoom+.25);
   $('[data-less]').onclick=()=>resize(zoom-.25);
   $('[data-fit]').onclick=()=>resize(1);
   $('.original-close').onclick=()=>reader.close();
   reader.addEventListener('close',()=>{
-    if(originalUrl&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
+    if(reader.open)return;
     fieldToFocus=undefined;
+    announce(false);
+    if(!document.querySelector('dialog[open]')&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
   });
-  reader.addEventListener('keydown',event=>{
-    if(originalUrl&&event.key==='Escape'){
+  function onReaderKey(event){
+    if(!reader.open||event.defaultPrevented)return;
+    const activeReader=event.target.closest?.('.original-reader[open]');
+    if(event.key==='Escape'&&(!activeReader||activeReader===reader)&&
+        !document.querySelector('dialog:modal')){
       event.preventDefault();
-      event.stopPropagation();
       if(reader.dispatchEvent(new Event('cancel',{cancelable:true})))reader.close();
       return;
     }
-    if(event.target.matches('input,textarea'))return;
-    if(event.key==='PageDown'||event.key==='PageUp'){
-      event.preventDefault();$('[data-'+(event.key==='PageDown'?'next':'prev')+']').click();
-    }
-  });
+    if(activeReader!==reader||event.target.closest('input,textarea,select,[contenteditable]')||
+        event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const previous=event.key==='ArrowLeft'||event.key==='PageUp';
+    const next=event.key==='ArrowRight'||event.key==='PageDown';
+    if(!previous&&!next)return;
+    event.preventDefault();
+    turnPage(previous?-1:1);
+  }
+  window.addEventListener('keydown',onReaderKey,true);
   document.body.append(reader);
-  $('[data-prev]').disabled=true;
-  $('[data-next]').disabled=true;
-  return Object.assign(()=>{
-    if(reader.open)return;
-    showReader();
-    if(originalUrl){draw();return;}
-    if(loadPages&&!pending&&!pages.length){
-      status.textContent='正在加载电子讲义…';
+  updatePager();
+  function loadHandout(){
+    if(!pending){
       pending=loadPages().then(loaded=>{
         pages=loaded;
-        status.textContent='';
-        draw();
+        if(!showScans){status.textContent='';draw();}
       }).catch(()=>{
         if(!showScans)status.textContent='电子讲义加载失败。可查看原始扫描，或关闭后重新打开。';
       }).finally(()=>{pending=null;});
     }
-  },{
+    status.textContent='正在加载电子讲义…';
+  }
+  function open(page,field){
+    if(pages[page]?.fields?.[field]){
+      pageIndex=page;
+      fieldToFocus={page,field};
+      showReader();
+      draw(true);
+      return;
+    }
+    if(reader.open)return;
+    showReader();
+    draw(true);
+    if(loadPages&&!showScans&&!pages.length)loadHandout();
+  }
+  return Object.assign(open,{
     values,
     setFields(fields){
       for(const {page,field,value} of fields){
@@ -297,21 +382,23 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,originalUr
       if(!fields.length)return;
       try{localStorage.setItem(key,JSON.stringify(values));}
       catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
-      if(reader.open)draw();
+      if(reader.open)draw(true);
       onSave?.();
     },
-    openField(page,field){
-      pageIndex=page;fieldToFocus=field;
-      showReader();draw();
+    openField:open,
+    dispose(){
+      wideViewport.removeEventListener('change',onViewportChange);
+      window.removeEventListener('keydown',onReaderKey,true);
+      reader.remove();
+      announce(false);
     },
-    dispose:()=>reader.remove(),
     onClose:handler=>reader.addEventListener('close',handler),
     onEscape:handler=>reader.addEventListener('cancel',handler)
   });
 }
 
 export function createOriginalHandout(course,documents) {
-  return originalReader({title:'实验讲义 · '+course.title,async loadPages(){
+  return originalReader({title:'实验讲义 · '+course.title,scans:documents.handoutScans,async loadPages(){
     const response=await fetch(documents.handoutUrl);
     if(!response.ok)throw new Error('无法读取电子讲义');
     const handout=new DOMParser().parseFromString(await response.text(),'text/html');
