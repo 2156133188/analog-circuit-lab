@@ -1,6 +1,6 @@
 import {appendStroke,hasLegacySketchAxes,sketchInk,svgNS} from './report-print.js';
 
-const channels=[1,2];
+const channelsFor=courseId=>courseId==='00'?[1]:[1,2];
 
 function dualSlots(box,[shiftX,shiftY,scaleX,scaleY],[origin,end,upperAxis,lowerAxis,halfHeight,division]){
   const [left,top,width,height]=box;
@@ -16,6 +16,8 @@ function dualSlots(box,[shiftX,shiftY,scaleX,scaleY],[origin,end,upperAxis,lower
 
 const box02=[51,77,232,169],box08=[49,560,190,225];
 const targets={
+  '00':{page:0,field:2,label:'体验卡 · CH1 波形',box:[60,315,480,180],viewBox:[30,275,540,245],
+    slots:[{id:'main',label:'CH1 波形',destination:'CH1 波形区',xStart:.04,xEnd:.96,axisY:.5,amp:.42,minY:0,maxY:1}]},
   '02':{page:1,field:0,label:'输入与输出波形',box:box02,viewBox:[37,53,495,216],
     slots:dualSlots(box02,[51.12,72.59999,.120000008,.12000001],[155,1696,402.5,1139.5,295,753.5])},
   '08':{page:1,field:48,label:'积分电路波形图',box:box08,viewBox:[37,538,208,268],
@@ -30,10 +32,10 @@ export const waveformUnavailable='请先开启信号源并让示波器显示波�
 const format=value=>Number(value.toPrecision(4));
 const voltageLabel=value=>value>=1?`${format(value)} V`:`${format(value*1000)} mV`;
 
-export function waveformChannels({reading,state}){
+export function waveformChannels({reading,state},courseId){
   const duration=reading?.time?.at(-1);
   const windowDuration=state.timebase*10;
-  return channels.map(channel=>{
+  return channelsFor(courseId).map(channel=>{
     const data=reading?.['ch'+channel],scale=state['scale'+channel];
     const vpp=reading?.['vpp'+channel];
     const available=state['ch'+channel+'On']&&duration>0&&windowDuration>0&&scale>0&&
@@ -80,7 +82,7 @@ export function replaceWaveformSlot(target,strokes,slot,trace){
 }
 
 export function captureWaveformSlot(target,courseId,scope,channel,slot,strokes){
-  const trace=projectTrace(waveformChannels(scope).find(signal=>signal.channel===channel),slot,courseId);
+  const trace=projectTrace(waveformChannels(scope,courseId).find(signal=>signal.channel===channel),slot,courseId);
   return trace?replaceWaveformSlot(target,strokes,slot,trace):null;
 }
 
@@ -95,7 +97,7 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
   panel.setAttribute('aria-label','波形入表报告节选');
   panel.innerHTML=`<header><div><h2></h2><p class="scope-wave-settings"></p></div><button type="button" data-close aria-label="关闭波形入表">关闭</button></header>
     <div class="scope-wave-channels lab-segmented" role="group" aria-label="录入通道"></div>
-    <div class="scope-wave-paper"><img alt="广药原版报告节选"><div class="scope-wave-target">
+    <div class="scope-wave-paper"><img alt="报告节选"><div class="scope-wave-target">
       <svg class="scope-wave-saved" aria-hidden="true"></svg>
     </div></div><footer><div class="scope-wave-slot-status"></div><p role="status"></p></footer>`;
   const $=selector=>panel.querySelector(selector);
@@ -109,9 +111,26 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
   });
   savedSvg.setAttribute('viewBox',`0 0 ${width} ${height}`);
   $('h2').textContent=label;
-  let imageUrl,loading,disposed=false,lastSaved,selected,activeSlot;
+  let imageUrl,loading,disposed=false,lastSaved,selected,activeSlot,demoValues;
+  const strokes=()=> (demoValues??report.values)[fieldKey];
+  function save(value){
+    if(demoValues)demoValues[fieldKey]=value;
+    else report.setFields([{page,field,value}]);
+  }
+  function capture(channel,slotId){
+    if(panel.hidden)return false;
+    const slot=slots.find(item=>item.id===slotId);
+    const next=captureWaveformSlot(target,courseId,getState(),channel,slot,strokes());
+    if(!next)return false;
+    selected=channel;
+    activeSlot=slot.id;
+    save(next);
+    update();
+    $('[role="status"]').textContent=`已将 CH${channel} 填入${slot.destination}`;
+    return true;
+  }
 
-  const channelButtons=channels.map(channel=>{
+  const channelButtons=channelsFor(courseId).map(channel=>{
     const button=document.createElement('button');
     button.type='button';
     button.className='lab-segmented__item';
@@ -139,20 +158,14 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
     const hint=hotspot.querySelector('p'),paste=hotspot.querySelector('button');
     hotspot.addEventListener('pointerenter',()=>{activeSlot=slot.id;update();});
     hotspot.addEventListener('focusin',()=>{activeSlot=slot.id;update();});
-    paste.onclick=()=>{
-      const next=captureWaveformSlot(target,courseId,getState(),selected,slot,report.values[fieldKey]);
-      if(!next)return;
-      report.setFields([{page,field,value:next}]);
-      update();
-      $('[role="status"]').textContent=`已将 CH${selected} 填入${slot.destination}`;
-    };
+    paste.onclick=()=>capture(selected,slot.id);
     $('.scope-wave-target').append(hotspot);
     const record=document.createElement('div');
     record.innerHTML='<span></span><button type="button" data-clear></button>';
     const stateLabel=record.querySelector('span'),clear=record.querySelector('button');
     clear.textContent=slot.id==='main'?'清空':`清空${slot.label.split(' · ')[0]}`;
     clear.onclick=()=>{
-      report.setFields([{page,field,value:replaceWaveformSlot(target,report.values[fieldKey],slot,null)}]);
+      save(replaceWaveformSlot(target,strokes(),slot,null));
       update();
       $('[role="status"]').textContent=`已清空${slot.destination}`;
     };
@@ -163,7 +176,7 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
   function update(){
     if(panel.hidden)return;
     const scope=getState(),{reading,state}=scope;
-    const signals=waveformChannels(scope);
+    const signals=waveformChannels(scope,courseId);
     if(!signals.find(signal=>signal.channel===selected)?.available)selected=signals.find(signal=>signal.available)?.channel;
     const active=signals.find(signal=>signal.channel===selected);
     const divisions=signals.filter(({channel})=>state['ch'+channel+'On']).map(({channel,scale})=>`CH${channel} ${voltageLabel(scale)}/div`);
@@ -177,7 +190,7 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
       button.setAttribute('aria-pressed',String(channel===selected));
       button.querySelector('span').textContent=level;
     });
-    const saved=report.values[fieldKey]??[];
+    const saved=strokes()??[];
     const savedKey=JSON.stringify(saved);
     if(savedKey!==lastSaved){
       savedSvg.replaceChildren();
@@ -210,7 +223,11 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
     image.src=imageUrl;
     await image.decode();
   }
-  function open(){
+  function open(values){
+    if(demoValues!==values){
+      demoValues=values;
+      $('[role="status"]').textContent='';
+    }
     if(panel.hidden){panel.hidden=false;onToggle?.(true);}
     update();
     loading??=loadExcerpt().catch(()=>{
@@ -222,11 +239,13 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
   function close(){
     if(panel.hidden)return;
     panel.hidden=true;
+    demoValues=undefined;
+    $('[role="status"]').textContent='';
     onToggle?.(false);
   }
   $('[data-close]').onclick=close;
   document.body.append(panel);
-  return {element:panel,open,close,update,dispose(){
+  return {element:panel,open,close,update,capture,dispose(){
     disposed=true;
     if(imageUrl)URL.revokeObjectURL(imageUrl);
     panel.remove();

@@ -133,6 +133,8 @@ html {
   --accent-active: var(--accent-pressed);
   --accent-soft: #E1F2F7;
   --accent-soft-hover: #CEEAF3;
+  --spatial-accent: #0ea5c6;
+  --spatial-ring: rgba(14,165,198,.55);
   --accent-ring: rgba(17,107,135,.24);
   --text-accent: var(--accent-primary);
   --focus-color: var(--accent-hover);

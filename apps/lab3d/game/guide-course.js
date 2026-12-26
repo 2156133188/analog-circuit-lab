@@ -1,4 +1,4 @@
-import {createAnalogCourseGuide} from './analog-course-guide.js';
+import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
 
 const reportSweepFrequencies=[800,900,950,1000,1050,1100,1200,1300];
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
@@ -72,7 +72,6 @@ function experiment09Steps(data={}){
     portLabel=id=>id,submitted}=data;
   const leads=state.leads??{};
   const scope=result?.scope;
-  const port=id=>({type:'port',id:terminal(id),station:'board'});
   const control=(id,station)=>({type:'control',id,station});
   const display=station=>({type:'display',station});
   const steps=[];
@@ -108,8 +107,10 @@ function experiment09Steps(data={}){
   }
   function patch(id,a,b,connected,title,text,ends){
     const first=terminal(a),second=terminal(b);
-    add(id,title,text,port(a),(connected||!data.patchConnected?equivalent(first,second):data.patchConnected(first,second))===connected,{automation:{type:'patch',a:first,b:second,connected},
-      secondary:port(b),portName:portLabel(second),detail:ends});
+    const {anchor,text:instruction,...cue}=patchCue(first,second,connected,data.patchOrigin,portLabel,text);
+    const linked=connected||!data.patchConnected?equivalent(first,second):data.patchConnected(first,second);
+    add(id,title,instruction,anchor,linked===connected,
+      {automation:{type:'patch',a:first,b:second,connected},...cue,detail:ends??(!connected?text:undefined)});
   }
   function scopeReady(prefix,ch2=false){
     set(prefix+'-ch1','显示示波器 CH1','打开 CH1，观察当前测量信号。','scope','ch1On',true,'ch1');
@@ -284,10 +285,12 @@ function experiment09Steps(data={}){
     const reverse=[equivalent(live[0],live[3]),equivalent(live[1],live[2])];
     const reversed=reverse.every(Boolean)||(!forward.some(Boolean)&&reverse.some(Boolean));
     const [a,b,x,y]=reversed?[row.ends[0],row.ends[1],row.ends[3],row.ends[2]]:row.ends;
+    const firstPair=portLabel(terminal(a))+' ↔ '+portLabel(terminal(x));
+    const secondPair=portLabel(terminal(b))+' ↔ '+portLabel(terminal(y));
     const connected=equivalent(terminal(a),terminal(x))&&equivalent(terminal(b),terminal(y));
     if(!connected)casePower('sub-power-off:'+row.id,'关电后改变阻容','关闭实验箱电源后再改接本组。',false);
-    patch('sub-wire:'+row.id+':1',a,x,true,row.title+'：接第一端','把本次并入元件的第一端接到原器件的一端。',noteSource);
-    patch('sub-wire:'+row.id+':2',b,y,true,row.title+'：接第二端','把并入元件的另一端接到原器件的另一端。',noteSource);
+    patch('sub-wire:'+row.id+':1',a,x,true,row.title+'：接 '+firstPair,'把本次并入元件的第一端接到原器件的一端。',noteSource);
+    patch('sub-wire:'+row.id+':2',b,y,true,row.title+'：接 '+secondPair,'把并入元件的另一端接到原器件的另一端。',noteSource);
     casePower('sub-power-on:'+row.id,'打开蓝箱电源','完成本组并联接线后开启实验箱电源。',true);
     adjustRp('sub-rp:'+row.id,'观察本组振荡','观察改变阻容后的波形，必要时微调 RP，使输出适合测量。');
     scopeScale('sub-scale:'+row.id);
@@ -303,8 +306,8 @@ function experiment09Steps(data={}){
       (data.patchConnected?data.patchConnected(terminal(a),terminal(x))||data.patchConnected(terminal(b),terminal(y)):
         forward.some(Boolean)||reverse.some(Boolean));
     if(removeConnected)casePower('sub-remove-power:'+row.id,'关电后拆下本组并联元件','关闭实验箱电源，再拆除本组的两根导线。',false);
-    patch('sub-remove:'+row.id+':1',a,x,false,'拔下本组的第一端','拆下本组并联元件的一端，恢复原来的选频网络。');
-    patch('sub-remove:'+row.id+':2',b,y,false,'拔下本组的第二端','拆下另一端，下一组从原电路开始。');
+    patch('sub-remove:'+row.id+':1',a,x,false,'拆下 '+firstPair,'拆下本组并联元件的一端，恢复原来的选频网络。');
+    patch('sub-remove:'+row.id+':2',b,y,false,'拆下 '+secondPair,'拆下另一端，下一组从原电路开始。');
   }
 
   phase=6;
@@ -467,11 +470,11 @@ function scoreExperiment09({captures,values}){
   return {score:Math.round(100*score/total),correct,total,errors};
 }
 
-export function createCourseGuide(course){
+export function createCourseGuide(course,board){
   if(course.mode==='case'&&course.id!=='09')return createAnalogCourseGuide(course);
   if(course.id==='09'){
     const phases=['领任务','测选频网络','测静态工作点','闭环起振','改变阻容','测负反馈','填写报告','提交实验'];
-    const timeline=experiment09Steps().map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]);
+    const timeline=experiment09Steps(board).map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]);
     const order=new Map(timeline.map(([id],index)=>[id,index]));
     const timelineIndex=step=>{
       const known=order.get(step.id);

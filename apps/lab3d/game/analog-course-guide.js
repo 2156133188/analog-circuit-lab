@@ -153,6 +153,24 @@ const control=(id,station='board')=>({type:'control',id,station});
 const task={id:'task',phase:1,title:'打开实验讲义',text:'对照原理图与报告，找到模电箱上本实验的分区。',
   anchor:{type:'task',station:'task'},action:'task'};
 
+// 起点只改变当前提示，自动接线仍使用原来的端点顺序。
+export function patchCue(first,second,connected,origin,portLabel,text){
+  const socket=id=>({type:'port',id,station:'board',patch:true});
+  const instruction=connected?text:
+    '找到 '+portLabel(first)+' 与 '+portLabel(second)+' 之间的跳线，点击彩色线身直接拔出，或依次点击两端孔位拆除。';
+  const initial={anchor:socket(first),secondary:socket(second),text:instruction};
+  if(origin==null)return initial;
+  if(origin!==first&&origin!==second){
+    if(!connected)return {...initial,alert:true,text:'先点击悬空接头（或按 Esc）取消当前接线。'+instruction};
+    return {...initial,alert:true,text:'当前从其他孔位拉出的跳线不符合本步，点击悬空接头（或按 Esc）取消后，再点击 '+portLabel(first)+' 插入第一端。'};
+  }
+  const destination=origin===first?second:first;
+  const portName=portLabel(destination);
+  return {anchor:socket(destination),secondary:socket(origin),portName,aim:true,
+    text:connected?'将悬空接头移到 '+portName+'，等孔位亮起后点击接入。':
+      '已选中一端，点击另一端 '+portName+' 即可拔出这根跳线。'};
+}
+
 export function createAnalogCourseGuide(course){
   const recipes=stages[course.id];
   const phases=['读讲义',...new Set(recipes.map(recipe=>recipe.phase)),'填写报告'];
@@ -160,7 +178,7 @@ export function createAnalogCourseGuide(course){
   const allPairs=[...new Map(recipes.flatMap(r=>r.patches??[]).map(pair=>[keyOf(pair),pair])).values()];
   function recipeSteps(recipe,index,data){
     const {state={},caseSettings={},casePower,terminal=id=>id,portLabel=id=>id,
-      patchConnected=()=>false,equivalent=(a,b)=>a===b,result,held}=data;
+      patchOrigin,patchConnected=()=>false,equivalent=(a,b)=>a===b,result,held}=data;
     const acOn=!!recipe.leads.genTip, prefix='measure:'+index, phase=phases.indexOf(recipe.phase)+1;
     const steps=[];
     function add(id,title,text,anchor,complete,extra={}){
@@ -175,10 +193,10 @@ export function createAnalogCourseGuide(course){
       const title=(connected?'接通 ':'拆下 ')+left+' ↔ '+right;
       const instruction=connected
         ?'点击 '+left+' 插入第一端，拖着悬空接头移到 '+right+'，等孔位亮起后点击接入。已有跳线时可叠插。'
-        :'找到 '+left+' 与 '+right+' 之间的跳线，点击任一端的彩色接头外壳拔出。';
-      add((connected?'on:':'off:')+keyOf([a,b]),title,instruction,
-        {type:'port',id:first,station:'board',patch:true},patchConnected(a,b)===connected,
-        {automation:{type:'patch',a,b,connected},secondary:{type:'port',id:second,station:'board',patch:true}});
+        :undefined;
+      const {anchor,text,...cue}=patchCue(first,second,connected,patchOrigin,portLabel,instruction);
+      add((connected?'on:':'off:')+keyOf([a,b]),title,text,anchor,patchConnected(a,b)===connected,
+        {automation:{type:'patch',a,b,connected},...cue});
     }
     const expectedPairs=new Set((recipe.patches??[]).map(keyOf));
     const remove=allPairs.filter(pair=>!expectedPairs.has(keyOf(pair)));

@@ -1,5 +1,5 @@
-import {courses} from './courses.js?v=ui-13';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-13';
+import {courses} from './courses.js?v=ui-19';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-19';
 
 import { icon } from './ui/icons.js';
 
@@ -133,7 +133,7 @@ async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
   setLoading('正在准备实验 '+course.id+'…');
   try{
     if(intro)tutorial.hide();
-    runtime=await import('./runtime.js?v=ui-13');
+    runtime=await import('./runtime.js?v=ui-19');
     await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);

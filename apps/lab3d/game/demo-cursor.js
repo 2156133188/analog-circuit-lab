@@ -8,6 +8,7 @@ export function createDemoCursor({camera,canvas,getRect,onActivity}){
   root.className='demo-cursor-layer';
   root.setAttribute('aria-hidden','true');
   root.innerHTML=`<svg class="demo-cursor-wire" xmlns="http://www.w3.org/2000/svg"><path d=""/></svg>
+    <svg class="demo-cursor-trail" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="demo-cursor-ring" data-slot="0"></div>
     <div class="demo-cursor-ring" data-slot="1"></div>
     <div class="demo-cursor-arrow"><svg viewBox="0 0 28 32" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 2.4 L2.2 25.6 L8.6 19.8 L12.9 29.2 L17.4 27.2 L13.0 17.9 L21.6 17.9 Z" fill="#ffffff" stroke="#0c1a33" stroke-width="2.2" stroke-linejoin="round"/></svg></div>`;
@@ -19,6 +20,46 @@ export function createDemoCursor({camera,canvas,getRect,onActivity}){
   let shown=false,x=innerWidth*.55,y=innerHeight*.6,motion=null,wireWorld=null,wireOn=false;
   const v=new THREE.Vector3();
   let W=innerWidth,H=innerHeight;
+  const trail=root.querySelector('.demo-cursor-trail');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const samples=[];
+  const lifetime=560;
+  const segments=Array.from({length:31},()=>{
+    const path=document.createElementNS(trail.namespaceURI,'path');
+    trail.append(path);
+    return path;
+  });
+  function clearTrail(){
+    samples.length=0;
+    trail.style.display='none';
+    for(const path of segments)path.removeAttribute('d');
+  }
+  reduced.addEventListener('change',clearTrail);
+  clearTrail();
+  function sample(now){
+    if(wireOn||reduced.matches)return;
+    const last=samples.at(-1);
+    if(last&&Math.hypot(x-last.x,y-last.y)<4)return;
+    if(samples.length===32)samples.shift();
+    samples.push({x,y,t:now});
+  }
+  function drawTrail(now){
+    if(!samples.length)return;
+    while(samples.length&&now-samples[0].t>=lifetime)samples.shift();
+    if(!samples.length){clearTrail();return;}
+    trail.style.display=samples.length>1?'':'none';
+    for(let i=0;i<segments.length;i++){
+      const path=segments[i],a=samples[i],b=samples[i+1];
+      if(!b){
+        if(path.hasAttribute('d'))path.removeAttribute('d');
+        continue;
+      }
+      const strength=Math.min(1,1-(now-b.t)/lifetime);
+      path.setAttribute('d',`M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
+      path.setAttribute('opacity',(.72*strength).toFixed(3));
+      path.setAttribute('stroke-width',(1.5+3*strength).toFixed(2));
+    }
+  }
   function resize(){
     const r=measure();
     if(r.width&&r.height){W=r.width;H=r.height;}
@@ -60,6 +101,7 @@ export function createDemoCursor({camera,canvas,getRect,onActivity}){
     shown=true;resize();root.classList.add('on');place();
   }
   function hide(){
+    clearTrail();
     shown=false;root.classList.remove('on');
     if(motion){const m=motion;motion=null;m.resolve?.();}
     ringWorld[0]=ringWorld[1]=null;
@@ -70,9 +112,8 @@ export function createDemoCursor({camera,canvas,getRect,onActivity}){
     show();
     const t=proj(world);
     const dist=Math.hypot(t.x-x,t.y-y);
-    let dur=duration;
-    if(dist<26)dur=Math.min(duration,110);
-    else dur=Math.max(80,duration*Math.min(1,Math.max(.4,dist/460)));
+    const dur=dist<26?Math.min(duration,160):Math.max(220,duration*Math.min(1.15,Math.max(.55,dist/420)));
+    sample(performance.now());
     return new Promise(resolve=>{
       if(motion){const m=motion;motion=null;m.resolve?.();}
       motion={world:world.clone?world.clone():world,fromX:x,fromY:y,start:performance.now(),duration:dur,resolve};
@@ -109,13 +150,14 @@ export function createDemoCursor({camera,canvas,getRect,onActivity}){
   function tick(now=performance.now()){
     if(!shown)return false;
     if(motion){
-      const t=proj(motion.world),k=Math.min(1,(now-motion.start)/motion.duration),ease=k*k*(3-2*k);
+      const t=proj(motion.world),k=Math.max(0,Math.min(1,(now-motion.start)/motion.duration)),ease=k*k*(3-2*k);
       x=motion.fromX+(t.x-motion.fromX)*ease;y=motion.fromY+(t.y-motion.fromY)*ease;
-      place();
+      place();sample(now);
       if(k>=1){const m=motion;motion=null;m.resolve?.();}
     }
     renderRings();renderWire();
-    return !!motion;
+    drawTrail(now);
+    return !!motion||samples.length>0;
   }
   return {show,hide,moveTo,setRing,clearRings,press,release,wireFrom,wireEnd,flash,tick,
     get visible(){return shown},get position(){return {x,y}}};

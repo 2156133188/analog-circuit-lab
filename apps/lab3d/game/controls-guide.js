@@ -2,6 +2,10 @@ import { icon } from './ui/icons.js';
 
 const sections = [
   {
+    symbol: 'eye', title: '快捷开关提示', keys: ['右键'],
+    body: '在实验台画布上点鼠标右键，可快速隐藏或恢复详细引导提示。关闭后只显示简短的步骤清单，适合独立练习。'
+  },
+  {
     symbol: 'compass', title: '转动视角', keys: ['左键'],
     body: '在空白处按住左键拖动，环视整个工作台。点击 Home 或按 Esc 回到桌前总览。'
   },
@@ -79,6 +83,7 @@ const tutorialKey = 'lab3d.tutorial.done';
 const steps = [
   { type:'move', symbol:'keyboard', title:'移动视角', body:'按下任意移动键，在实验台前走几步。', keys:['W','A','S','D'] },
   { type:'camera', symbol:'compass', title:'环视与缩放', body:'在空白处按住左键拖动，或滚动滚轮缩放。', keys:['左键','滚轮'] },
+  { type:'hints', symbol:'eye', title:'快捷开关提示', body:'点一下鼠标右键隐藏详细提示，再点右键恢复。', keys:['右键'] },
   { type:'focus', symbol:'gauge', title:'靠近操作仪器', body:'点击一台仪器查看特写，按 Esc 可返回总览。', keys:['左键','Esc'] },
   { type:'control', symbol:'sliders', title:'调节旋钮与开关', body:'点击开关，或拖动实验箱或仪器上的旋钮。', keys:['左键','↑↓←→'] },
   { type:'document', symbol:'book-open', title:'查阅讲义与记录表', body:'按 T 打开实验讲义，或按 J 打开记录表。', keys:['T','J'] }

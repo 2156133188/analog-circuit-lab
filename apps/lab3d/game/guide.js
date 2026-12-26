@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
-import {buildQuestNodes,createTimeline,createTimelineTools,timelineIndex,timelineEntries} from './guide-timeline.js';
+import {bindDemoSyncSwitch,buildQuestNodes,createTimeline,createTimelineTools,demoSyncSwitch,timelineIndex,timelineEntries} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
 import { icon } from './ui/icons.js';
 
@@ -19,7 +19,7 @@ function overlapArea(a,b){
     Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 }
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onIntroComplete}){
+export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
   const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
   const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
@@ -43,7 +43,13 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
             <div><dt>判据</dt><dd data-criterion></dd></div>
           </dl>
         </div>
+        <ol class="guide-todo" aria-label="步骤清单" hidden></ol>
         <div class="guide-actions">
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-restore-hints hidden>恢复提示（右键）</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-toggle hidden></button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-step hidden>单步</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-stop hidden>退出演示</button>
+          ${demoSyncSwitch(true)}
           <button type="button" class="guide-primary lab-btn lab-btn--primary lab-btn--sm" hidden></button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-locate>${icon('crosshair',{size:13})} 定位</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-trace title="追踪导线" hidden>追踪</button>
@@ -117,6 +123,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const skipChip=card.querySelector('[data-skip-chip]');
   let resetTimer;
   const navigation=document.getElementById('course-nav');
+  const demoExitPill=document.getElementById('demo-exit-pill');
   const navToggle=navigation?.querySelector('#nav-timeline-toggle');
   const navProgress=navToggle?.querySelector('.nav-progress');
   const stepBadge=card.querySelector('.guide-count'),phaseName=card.querySelector('.guide-phase-name');
@@ -151,8 +158,24 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   const scratch=drawer.querySelector('.guide-scratch'),collapseButton=card.querySelector('[data-collapse]'),cues=root.querySelector('.guide-cues');
   const panelAuto=card.querySelector('[data-help-auto]'),panelRecord=card.querySelector('[data-panel-record]');
   let drawerTrigger=null;
+  function syncDemoExitPill(){
+    if(demoExitPill)demoExitPill.hidden=root.hidden||!drawer.hidden||!helper?.locked;
+  }
+  function stopDemo(){
+    if(helper?.locked)helper.end();
+  }
+  function exitDemoFromPill(event){
+    event.stopPropagation();
+    const returnFocus=document.activeElement===demoExitPill;
+    stopDemo();
+    if(returnFocus)navToggle?.focus({preventScroll:true});
+  }
+  function stopPillPointer(event){event.stopPropagation();}
+  demoExitPill?.addEventListener('click',exitDemoFromPill);
+  demoExitPill?.addEventListener('pointerdown',stopPillPointer);
   function syncBook(){
     shade.hidden=drawer.hidden;
+    syncDemoExitPill();
     updateTimeline.setView('topology',!drawer.hidden);
     layoutDirty=true;wake();
   }
@@ -202,6 +225,44 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   window.addEventListener('keydown',closeOnEscape,true);
   const openReaders=new Set();
   let restoreGuideAfterReading=false;
+  let hintsVisible=true;
+  const checklist=card.querySelector('.guide-todo');
+  const restoreHints=card.querySelector('[data-restore-hints]');
+  const demoToggle=card.querySelector('[data-panel-demo-toggle]');
+  const demoStep=card.querySelector('[data-panel-demo-step]');
+  const demoStop=card.querySelector('[data-panel-demo-stop]');
+  const demoSync=bindDemoSyncSwitch(card,enabled=>helper?.setDemoSync(enabled));
+  function setHintsVisible(value){
+    hintsVisible=Boolean(value);
+    card.classList.toggle('hints-minimal',!hintsVisible);
+    restoreHints.hidden=hintsVisible;
+    checklist.hidden=hintsVisible;
+    linger=null;
+    if(!hintsVisible){
+      hideCues();
+      detailsOpen=false;
+      if(card.classList.contains('collapsed'))setCollapsed(false);
+    }
+    layoutDirty=true;
+    refresh();wake();
+    return hintsVisible;
+  }
+  restoreHints.onclick=()=>setHintsVisible(true);
+  function renderChecklist(index){
+    const fragment=document.createDocumentFragment();
+    const start=Math.max(0,index-1);
+    for(let i=start;i<=index+2;i++){
+      if(i!==index&&!entries[i])continue;
+      const row=document.createElement('li');
+      const marker=document.createElement('span');
+      marker.setAttribute('aria-hidden','true');
+      marker.textContent=i<index?'✓':i===index?'●':'○';
+      if(i===index)row.setAttribute('aria-current','step');
+      row.append(marker,i===index?step.title:entries[i][1]);
+      fragment.append(row);
+    }
+    checklist.replaceChildren(fragment);
+  }
   function setCollapsed(collapsed){
     card.classList.toggle('collapsed',collapsed);
     collapseButton.textContent=collapsed?'展开':'收起';
@@ -276,17 +337,28 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     resetExperimentButton.querySelector('span').textContent='重置实验';
   }
   if(assist){
-    helper=createGuideAssist({lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
+    helper=createGuideAssist({onNotice,lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
       focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
-      getIndex:current=>orderOf(current),isBrowsing:()=>false,exitBrowse,
-      getCaptures:()=>captures,openHandout:()=>task(),markTaskRead:taskRead,
+      getIndex:activeIndex,isBrowsing:()=>false,exitBrowse,
+      getCaptures:()=>captures,getValues:()=>report.values,openHandout:()=>task(),markTaskRead:()=>taskRead(true),
       skipStep:markStepSkipped,submitNow,showResults,
       checkpointStarts:new Set([0,...buildQuestNodes(entries,phases).map(node=>node.startIndex)])
       });
+    function toggleDemo(){
+      if(helper.demo!=='playing'){setDrawer(false);setCollapsed(false);}
+      helper.toggle();
+    }
+    function singleStep(){
+      setDrawer(false);setCollapsed(false);
+      helper.stepDemo();
+    }
+    demoToggle.onclick=toggleDemo;
+    demoStep.onclick=singleStep;
+    demoStop.onclick=()=>helper.end();
     timelineTools=createTimelineTools(drawer,{
-      onAuto:()=>helper.auto(),onRecord:()=>helper.recordCurrent(),onDemoToggle:()=>helper.toggle(),
-      onDemoStop:()=>helper.end(),onDemoStep:()=>helper.stepDemo()
+      onAuto:()=>helper.auto(),onRecord:()=>helper.recordCurrent(),onDemoToggle:toggleDemo,
+      onDemoStop:()=>helper.end(),onDemoStep:singleStep,onDemoSync:enabled=>helper.setDemoSync(enabled)
     });
     panelAuto.onclick=()=>helper.auto();
     panelRecord.onclick=()=>helper.recordCurrent();
@@ -513,12 +585,13 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     return completionLabels[current.action]??'仪表或接线达到本步要求后自动推进';
   }
   function refresh(){
+    syncDemoExitPill();
     if(!active||helper?.restoring)return step;
     wake();
     const sandbox=helper?.sandbox;
     const values=sandbox?.values??viewValues();
     const data={...read(),values,captures:sandbox?.captures??captures,taken:sandbox?sandbox.taken:taken,
-      submitted:sandbox?null:submitted,skipped:skippedSteps};
+      submitted:sandbox?null:submitted,skipped:sandbox?.skipped??skippedSteps};
     activeStep=lesson?.getStep(data)??getLab01Step(data);
     const next=activeStep,index=activeIndex();
     helper?.saveCheckpoint(index);
@@ -534,8 +607,15 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
         orderOf(step)>orderOf(previous)&&!bubble.hidden){
       linger={anchor:previous.anchor,end:performance.now()+490};
     }
+    const anchorChanged=previous?.anchor?.type!==step.anchor?.type||previous?.anchor?.id!==step.anchor?.id||
+      previous?.portName!==step.portName;
+    if(anchorChanged){
+      layoutDirty=true;
+      lastSide=-1;
+      if(!changed)linger=null;
+    }
     if(step.alert||step.wrong)linger=null;
-    const signature=[step.id,step.title,step.text,step.detail,step.action,step.wrong,step.alert].join('|');
+    const signature=[step.id,step.anchor?.type,step.anchor?.id,step.portName,step.title,step.text,step.detail,step.action,step.wrong,step.alert].join('|');
     if(changed){
       forced=false;detailsOpen=false;lastSide=-1;
       reaction=null;
@@ -562,11 +642,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const object=describeObject(step,data),completion=describeCompletion(step);
     if(objectLabel.textContent!==object)objectLabel.textContent=objectLabel.title=object;
     if(criterion.textContent!==completion)criterion.textContent=criterion.title=completion;
-    const shortObject=step.portName||cueLabel(step.anchor,data)||object;
-    const collapsedText=(phases[step.phase-1]??'')+' · '+shortObject;
-    if(compactTitle.textContent!==collapsedText)compactTitle.textContent=compactTitle.title=collapsedText;
+    if(compactTitle.textContent!==step.title)compactTitle.textContent=compactTitle.title=step.title;
+    if(!hintsVisible)renderChecklist(index);
     trace.hidden=step.anchor.type!=='lead';
-    primary.disabled=Boolean(helper?.locked||navigating);
+    primary.disabled=operationsLocked;
     details.hidden=!detailsOpen||!step.detail;
     more.setAttribute('aria-expanded',String(!details.hidden));
     const pair=!lesson&&step.action==='capture'&&step.anchor.station==='scope';
@@ -577,18 +656,27 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
       peek.onclick=()=>focus(nextView);
     }
     card.dataset.alert=String(Boolean(step.alert||step.wrong));
-    const navigationMessage=navigating?'正在补齐前面步骤的实验台状态与读数…':navStatus;
-    navStatusLine.hidden=!navigationMessage||!drawer.hidden;
+    const navigationMessage=navigating?'正在补齐前面步骤的实验台状态与读数…':navStatus||(!helper?.locked&&helper?.status)||'';
+    navStatusLine.toggleAttribute('data-notice',Boolean(helper?.status&&!navStatus&&!navigating));
+    navStatusLine.hidden=!hintsVisible||!navigationMessage||!drawer.hidden;
     navStatusLine.textContent=navigationMessage;
     if(helper){
       const toolView=helper.view(activeStep);
       const busy=toolView.busy||navigating;
       timelineTools?.({...toolView,busy,status:navigationMessage||toolView.status});
-      const idle=toolView.demo==='idle';
+      const idle=!helper.locked;
+      demoSync.checked=toolView.demoSync;
+      demoSync.closest('label').hidden=idle;
+      demoToggle.hidden=demoStop.hidden=idle;
+      demoToggle.textContent=toolView.demo==='playing'?'暂停':toolView.demo==='finished'?'重播演示':'继续演示';
+      demoStep.hidden=toolView.demo!=='paused';
+      demoStep.disabled=busy;
       panelAuto.hidden=!idle||!toolView.canAuto;
-      panelAuto.disabled=navigating||(busy&&!toolView.running);
+      panelAuto.disabled=busy;
+      panelAuto.textContent=toolView.running?'执行中…':'帮我做';
+      panelAuto.setAttribute('aria-busy',String(toolView.running));
       panelRecord.hidden=!idle||!toolView.canRecord;
-      panelRecord.disabled=panelAuto.disabled;
+      panelRecord.disabled=busy;
       // Preserve step actions first, then prefer recording over automation.
       const featured=!primary.hidden?primary:!panelRecord.hidden?panelRecord:panelAuto;
       for(const action of [primary,panelRecord,panelAuto]){
@@ -660,8 +748,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     save();refresh();
     showResults();
   }
-  function taskRead(){
-    if(!taken&&!helper?.locked&&(!intro||activeStep?.id==='handout')){navStatus='';taken=true;lesson?.advance?.();save();refresh();}
+  function taskRead(fromAssist=false){
+    if(taken||(!fromAssist&&(helper?.locked||intro&&activeStep?.id!=='handout')))return;
+    navStatus='';taken=true;lesson?.advance?.();save();refresh();
   }
   function markStepSkipped(current){
     if(!current)return;
@@ -692,6 +781,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
   }
   locate.onclick=()=>{
     if(!step)return;
+    onLocate?.();
     forced=true;linger=null;layoutDirty=true;
     focusRef(step.anchor);
     flash('curieux');
@@ -796,21 +886,24 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     line.style.visibility='hidden';
   }
   function positionLabel(point,width,height,occupied,protect){
-    const bw=bubble.offsetWidth,bh=bubble.offsetHeight,gap=24;
+    const bw=bubble.offsetWidth,bh=bubble.offsetHeight,gap=28;
     const candidates=[
       {x:point.x+gap,y:point.y-bh/2},{x:point.x-bw-gap,y:point.y-bh/2},
       {x:point.x-bw/2,y:point.y-bh-gap},{x:point.x-bw/2,y:point.y+gap},
       {x:point.x+gap,y:point.y-bh-gap},{x:point.x-bw-gap,y:point.y-bh-gap},
       {x:point.x+gap,y:point.y+gap},{x:point.x-bw-gap,y:point.y+gap}
     ];
-    let winner,score=Infinity;
+    let winner,score=Infinity,leastOverlap=Infinity;
     for(const [i,{x,y}] of candidates.entries()){
       const rect={left:x,right:x+bw,top:y,bottom:y+bh};
       if(x<8||y<8||rect.right>width-8||rect.bottom>height-8)continue;
-      if((protect&&overlapArea(rect,protect))||occupied.some(obstacle=>overlapArea(rect,obstacle)))continue;
+      if(occupied.some(obstacle=>overlapArea(rect,obstacle)))continue;
+      const overlap=protect?overlapArea(rect,protect):0;
       const distance=Math.hypot(Math.max(x-point.x,point.x-rect.right,0),Math.max(y-point.y,point.y-rect.bottom,0));
-      const cost=distance+(i===lastSide?0:5)+i;
-      if(cost<score){winner={x,y,i,rect};score=cost;}
+      const cost=overlap?distance:distance+(i===lastSide?0:5)+i;
+      if(overlap<leastOverlap||(overlap===leastOverlap&&cost<score)){
+        winner={x,y,i,rect};score=cost;leastOverlap=overlap;
+      }
     }
     if(!winner){
       bubble.hidden=true;
@@ -835,6 +928,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     // A lead plug/unplug tween only flips the helper button out of "请稍候…" once
     // the animation finishes; refresh as soon as the connection settles.
     if(assist&&!!assist.busy!==connectionBusy){connectionBusy=!!assist.busy;if(!connectionBusy)refresh();}
+    if(!hintsVisible){hideCues();layoutDirty=false;return false;}
     layoutDirty||=sceneChanged;
     if(now-lastFrame<40)return more();
     lastFrame=now;
@@ -884,32 +978,37 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     const reference=step.secondary&&forced&&!reading?project(anchor(step.secondary),width,height):null;
     if(reference){
       secondary.hidden=false;
-      secondary.textContent=step.secondary.station==='millivolt'?'毫伏表':'对照仪表';
+      secondary.textContent=step.secondary.type==='port'?cueLabel(step.secondary,data):step.secondary.station==='millivolt'?'毫伏表':'对照仪表';
       secondary.style.transform='translate('+reference.x+'px,'+reference.y+'px)';
     }
     if(target.hidden||(aligned&&!forced))return more();
 
     const label=ref.type==='chip'?'µA741':step.portName?'→ '+step.portName:cueLabel(ref,data)||step.title;
     const characters=Array.from(label.trim());
-    bubble.textContent=linger?'✓ 完成':characters.length>14?characters.slice(0,13).join('')+'…':label;
+    bubble.textContent=linger?'✓ 完成':characters.length>18?characters.slice(0,17).join('')+'…':label;
     bubble.dataset.mood=linger?'done':warning?'confus':'attentif';
     bubble.hidden=false;
     const face=['scope','gen','dmm','millivolt'].includes(data.focused);
     const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
-      data.focused==='record'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
+      data.focused==='record'&&ref.type!=='report'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
     positionLabel(point,width,height,occupied,protect);
     return more();
   }
   return {
     get step(){return step;},
     getCaptures:()=>structuredClone(captures),
+    get drawerOpen(){return !drawer.hidden;},
+    get hintsVisible(){return hintsVisible;},
+    toggleHints:()=>setHintsVisible(!hintsVisible),
+    setHintsVisible,
     get demoLocked(){return !!helper?.locked;},
     get operationLocked(){return Boolean(helper?.locked||helper?.busy||navigating);},
-    stopDemo(){if(helper?.locked)helper.end();},
+    stopDemo,
     refresh,
     frame,
     setActive(value){
       active=value;layoutDirty=true;root.hidden=!value;
+      syncDemoExitPill();
       if(value)refresh();
       else {setDrawer(false);linger=null;reaction=null;hideCues();}
       if(openReaders.size)updateReaderClearance();
@@ -941,6 +1040,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,focu
     get cardInset(){return 0;},
     dispose(){
       clearTimeout(resetTimer);
+      if(demoExitPill){
+        demoExitPill.hidden=true;
+        demoExitPill.removeEventListener('click',exitDemoFromPill);
+        demoExitPill.removeEventListener('pointerdown',stopPillPointer);
+      }
       helper?.dispose();
       resizeObserver.disconnect();
       window.removeEventListener('keydown',closeOnEscape,true);

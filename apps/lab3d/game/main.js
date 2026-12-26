@@ -183,6 +183,16 @@ function baseFov(){return THREE.MathUtils.clamp(38 + Math.max(0,1.35-innerWidth/
 const camera=new THREE.PerspectiveCamera(baseFov(),innerWidth/innerHeight,.2,2400);camera.up.set(0,0,1);
 const homePos=new THREE.Vector3(1,-98,57.5),homeTarget=new THREE.Vector3(-2.5,-2,6);camera.position.copy(homePos);camera.lookAt(homeTarget);
 const goalPos=homePos.clone(),goalTarget=homeTarget.clone(),target=homeTarget.clone();
+let demoManualStation=null;
+function manualView(){
+  if(guide?.demoLocked)demoManualStation=focused||'board';
+}
+function followDemo(station){
+  if(guide?.demoLocked&&demoManualStation===station)return false;
+  demoManualStation=null;
+  return true;
+}
+const demoViewHint='演示中 · 可自由拖动/滚轮/WASD 观察 · Esc 退出演示';
 let focused=null,goalFov=camera.fov,travel=null;
 const demoCursor=createDemoCursor({camera,canvas,getRect:()=>canvasRect,onActivity:requestFrame});
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -296,7 +306,7 @@ function tutorialEvent(type,station){
   const view=state.lab00;
   const step=guide?.step?.id;
   let flag;
-  if(step==='intro:view'&&['move','camera'].includes(type))flag=type;
+  if(step==='intro:view'&&['move','camera','hints'].includes(type))flag=type;
   if(step==='intro:focus'&&['gen','scope'].includes(station)){
     if(type==='focus'&&focused===station)flag=station+'Focus';
     if(type==='escape'&&focused===null&&view[station+'Focus'])flag=station+'Esc';
@@ -307,6 +317,12 @@ window.addEventListener('lab:reader-toggle',event=>{
   if(!event.detail.open||!playing)return;
   clearPointer(true);
   tutorialEvent('document');
+});
+window.addEventListener('lab:compare-mode',({detail})=>{
+  if(!detail?.active||course?.id!=='00'||detail.courseId!==course.id)return;
+  state.lab00??={};
+  state.lab00.compareVisited=true;
+  guide?.refresh?.();
 });
 const focusPill=document.getElementById('focus-pill');
 const focusLabel=focusPill.querySelector('[role="status"]');
@@ -323,7 +339,8 @@ focusPill.querySelector('[data-exit-focus]').addEventListener('click',event=>{
   goHome();
 });
 focusPill.querySelector('[data-waveform]').addEventListener('click',event=>{
-  event.stopPropagation();waveformCard?.open();
+  event.stopPropagation();
+  if(!guide?.demoLocked)waveformCard?.open();
 });
 const pointNames={vcc:'VCC',gnd:'GND',in:'IN',b:'B',c:'C',e:'E',out:'OUT'};
 function show(text,ms=3000){
@@ -461,26 +478,30 @@ function focusStation(station){
   shiftForGuidePanel(goalFov);
   setFocused(station);
   beginCloseView();
-  if(course?.id!=='00')show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
+  if(guide?.demoLocked)show(demoViewHint,2600);
+  else if(course?.id!=='00')show('Esc 总览 · 左键拖动观察 · 滚轮缩放 · Home 回到桌前',3500);
   return true;
 }
-// 自动演示 / 帮我做这一步：接线时镜头框住电路箱与该线的两个端点（含停在桌上的表笔/探头），
-// 既能看清孔位，也不会把万用表或探头甩出画面。
+// 只围住操作点，整箱尺寸仅用来限制最远取景距离。
 function focusWiring(points){
-  if(!hardware?.focusBounds){focusStation('board');return;}
-  const box=new THREE.Box3().copy(hardware.focusBounds);
-  for(const p of points??[])if(p)box.expandByPoint(p);
+  if(!followDemo('board'))return;
+  const valid=(points??[]).filter(Boolean);
+  if(!valid.length||!hardware?.focusBounds)return focusStation('board');
+  const box=new THREE.Box3().setFromPoints(valid);
   const center=box.getCenter(new THREE.Vector3());
   const size=box.getSize(new THREE.Vector3());
+  const board=hardware.focusBounds.getSize(new THREE.Vector3());
   goalFov=baseFov();
-  goalTarget.copy(center);
   const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2)),horizontal=vertical*camera.aspect;
-  const distance=Math.max(size.x/(2*horizontal),size.y/(2*vertical))*1.38;
-  goalPos.copy(center).add(new THREE.Vector3(0,-distance*.42,distance));
+  const fullBoardDistance=Math.max(board.x/(2*horizontal),board.y/(2*vertical))*1.28;
+  const spanX=Math.max(size.x+12,22),spanY=Math.max(size.y+10,15);
+  const distance=THREE.MathUtils.clamp(Math.max(spanX/(2*horizontal),spanY/(2*vertical))*1.22,16,fullBoardDistance);
+  goalTarget.copy(center);
+  goalPos.copy(center).add(new THREE.Vector3(0,-distance*.30,distance));
   shiftForGuidePanel(goalFov);
   setFocused('board');
   beginCloseView();
-  show('演示接线 · Esc 可停止演示',2600);
+  if(guide?.demoLocked)show(demoViewHint,2600);
 }
 function focusReport(){
  if(!report)return;
@@ -507,6 +528,7 @@ function focusBook(){
 }
 function goHome(instant=false){
   hardware?.cancelPatch?.();
+  guide?.refresh?.();
   setFocused(null);
   dampActive=false;manualGoalTarget.copy(homeTarget);
   goalPos.copy(homePos);goalTarget.copy(homeTarget);goalFov=baseFov();
@@ -570,10 +592,12 @@ function hitScene(){
  const trackPatch=hardware?.patchHeld||focused==='board';
  if(trackPatch)patchLimit=limit;
  const patch=trackPatch&&!leads?.held?hardware?.pickPatch?.(raycaster.ray,limit):null;
- // A probe plugged into a jack hides the hole from the lead picker. Aiming dead-centre on the
- // hole still starts a jumper there so it can be stacked with the probe (e.g. 05 common mode).
- const stacked=patch?.action==='start'&&raycaster.ray.distanceToPoint(patch.port.pos)<.17;
- if(patch&&(hardware.patchHeld||stacked||patch.distance<=Math.min(leadHit?.distance??Infinity,dh?.distance??Infinity,paper?.distance??Infinity,rh?.distance??Infinity)))
+ // At a shared jack, the hole centre starts a jumper and the probe body picks up the probe.
+ const starting=patch?.action==='start';
+ const stacked=starting&&(patch.offset<.17||raycaster.ray.distanceToPoint(patch.port.pos)<.17);
+ const attachedLead=starting&&leadHit?.distance<=limit&&state.leads?.[leadHit.id]===patch.port.id;
+ const otherDistance=Math.min(leadHit?.distance??Infinity,dh?.distance??Infinity,paper?.distance??Infinity,rh?.distance??Infinity);
+ if(patch&&(hardware.patchHeld||stacked||(!attachedLead&&patch.distance<=otherDistance)))
    return {type:'patch',target:patch,sceneHit};
  const physical=sceneHit&&devices?.hit(sceneHit.object);if(physical&&(!leadHit||sceneHit.distance<leadHit.distance))return {type:'device',target:physical,sceneHit,sceneStation:stationOf(sceneHit.object)};
  const lead=leadHit&&leadHit.distance<=limit?leadHit:null,device=dh&&dh.distance<=limit?{target:devices.hit(dh.object),distance:dh.distance}:null;
@@ -610,6 +634,7 @@ function clearPointer(clearKeys=false){
 }
 function updateHover(){
  if(!pendingHover)return;
+ if(guide?.demoLocked){pendingHover=null;return;}
  setRay(pendingHover);
  pendingHover=null;
  if(leads?.held){showTip(describe({}));return;}
@@ -625,17 +650,24 @@ function updateHover(){
    (id||hit.type==='patch'||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp'||hardware?.chipHolder?.describe(raycaster.ray))?'pointer':'default';
  showTip(describe(hit));
 }
-canvas.addEventListener('contextmenu',event=>event.preventDefault());
+canvas.addEventListener('contextmenu',event=>{
+  event.preventDefault();
+  if(!playing||transitioning||!course?.guided||!guide||guide.drawerOpen||document.querySelector('dialog[open]'))return;
+  const visible=guide.toggleHints();
+  show(visible?'已开启详细引导提示 · 右键可随时关闭':'已关闭详细提示（仅保留步骤清单）· 右键恢复',2600);
+  tutorialEvent('hints');
+});
 canvas.addEventListener('pointerdown',event=>{
  if(!playing || !leads || event.button!==0||document.querySelector('dialog[open]'))return;
- if(guide?.demoLocked)return;
- feedback.unlock();setRay(event);
- const hit=event.button===0 && !leads.held ? hitScene():null;
+ const demoOrbit=Boolean(guide?.demoLocked);
+ feedback.unlock();
+ if(!demoOrbit)setRay(event);
+ const hit=!demoOrbit&&!leads.held?hitScene():null;
  // Once the camera is parked in front of an instrument, pressing on that instrument
  // (panel rim, housing, LCD bezel) must never start an orbit drag — otherwise every
  // slightly-off button click swings the whole view.
  const panelLock=!moveKeysHeld()&&!!focused&&['scope','gen','psu','negPsu','dmm'].includes(focused)&&hit?.type==='scene'&&hit.station===focused;
-  down={x:event.clientX,y:event.clientY,button:event.button,pointerId:event.pointerId,hit,panelLock,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
+  down={x:event.clientX,y:event.clientY,button:event.button,pointerId:event.pointerId,hit,panelLock,demoOrbit,device:hit?.type==='device'&&!hardware?.patchHeld?hit.target:null};
   pendingHover=null;
   lastX=event.clientX;lastY=event.clientY;moving=false;
   try{canvas.setPointerCapture(event.pointerId);}catch{}
@@ -652,6 +684,11 @@ canvas.addEventListener('pointermove',event=>{
   if(down){
     if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
     if(moving){
+      if(down.demoOrbit){
+        manualView();
+        rotate(dx,dy);showTip('');return;
+      }
+      if(guide?.demoLocked)return;
       if(down.device){if(down.device.kind==='dial'){
         setRay(event);
         clearTimeout(show.timer);hint.classList.add('hidden');
@@ -668,7 +705,7 @@ canvas.addEventListener('pointerup',event=>{
  if(!down)return;
  const pressed=down, wasMoving=moving;
  down=null;moving=false;redraw();setRay(event);
- if(pressed.button!==event.button)return;
+ if(pressed.demoOrbit||guide?.demoLocked||pressed.button!==event.button)return;
  if(pressed.device && wasMoving){
    const hit=hitScene();
    devices.hover(hit.type==='device'?hit.target:null);
@@ -683,6 +720,7 @@ canvas.addEventListener('pointerup',event=>{
    const hit=hitScene();
    if(hit.type==='patch'&&hit.target.action===(pressed.hit?.target?.action??'')){
      hardware.patch(hit.target);
+     guide?.refresh?.();
      pendingHover=event;
    }
    return;
@@ -728,7 +766,7 @@ canvas.addEventListener('webglcontextlost',event=>{
 canvas.addEventListener('webglcontextrestored',()=>{error.textContent='';renderer.shadowMap.needsUpdate=true;redraw();});
 canvas.addEventListener('wheel',event=>{
   event.preventDefault();
-  if(!playing||guide?.demoLocked||document.querySelector('dialog[open]'))return;
+  if(!playing||document.querySelector('dialog[open]'))return;
   stopTravel();
   if(dampActive){dampActive=false;target.copy(manualGoalTarget);goalTarget.copy(target);placeCamera();}
   setRay(event);
@@ -738,6 +776,7 @@ canvas.addEventListener('wheel',event=>{
   const halfAngle=Math.atan(Math.tan(THREE.MathUtils.degToRad(goalFov/2))*magnification);
   const next=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(halfAngle)*2,10,65);
   if(Math.abs(next-goalFov)<.001)return;
+  manualView();
   goalFov=next;
   redraw();
   tutorialEvent('camera');
@@ -748,6 +787,11 @@ window.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
   if(guide?.demoLocked){
     if(key==='escape'||key==='home'){event.preventDefault();guide.stopDemo();goHome();}
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(key)){
+      event.preventDefault();
+      shiftHeld=event.shiftKey;
+      keys.add(key);requestFrame();
+    }
     return;
   }
   redraw();
@@ -755,6 +799,7 @@ window.addEventListener('keydown',event=>{
   if(!event.repeat&&key==='t'){openTask?.();return;}
   if(key==='escape'){
     event.preventDefault();leads?.cancel();hardware?.chipHolder?.cancel();hardware?.cancelPatch?.();
+    guide?.refresh?.();
     const station=focused;
     research?.close();goHome();showTip('');tutorialEvent('escape',station);return;
   }
@@ -1053,7 +1098,7 @@ export async function enter(nextCourse,onIntroComplete){
     bias:50000,load:2400,loop:true,feedback:.5,K1:false,K2:false,patches:{}
   });
   if(nextCourse.id==='01')nextState.vpp=2.263;
-  if(intro)Object.assign(nextState,{waveform:'sine',frequency:1000,vpp:1,genOn:false,ch2On:false,scale1:.2,dmmMode:'V',lab00:{}});
+  if(intro)Object.assign(nextState,{waveform:'sine',frequency:1000,vpp:1,genOn:false,ch2On:false,scale1:.2,dmmMode:'V',lab00:{hints:false,compareVisited:false}});
   if(nextCourse.id==='09')nextState.vpp=1;
   if(nextCourse.dual)Object.assign(nextState.leads,{negMinus:null,negCommon:null});
   if(nextCourse.meter)Object.assign(nextState.leads,{meterTip:null,meterGnd:null});
@@ -1130,15 +1175,18 @@ export async function enter(nextCourse,onIntroComplete){
       onToggle:()=>{if(playing&&focused==='scope')focusStation('scope');}});
     const waveNav=document.getElementById('nav-waveform');
     waveNav.hidden=!waveformCard;
-    waveNav.onclick=()=>waveformCard?.open();
+    waveNav.onclick=()=>{if(!guide?.demoLocked)waveformCard?.open();};
     lessonDisposers.push(hardware.dispose);
     positive.visible=benchCourse.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
     scene.add(lessonRoot);
     registerVisual(lessonRoot,true);
+    demoManualStation=null;
     if(course.guided){
       guide=prepareGuide(handout,onIntroComplete);
       const thisGuide=guide;
-      nextTask.onClose(()=>thisGuide.taskRead?.());
+      nextTask.onClose(event=>{
+        if(!event.target.hasAttribute('data-demo-handout'))thisGuide.taskRead?.();
+      });
       lessonDisposers.push(thisGuide.dispose);
       guide.setActive(true);
     }
@@ -1184,6 +1232,7 @@ export async function enter(nextCourse,onIntroComplete){
 
 function prepareGuide(handout,onIntroComplete){
   const ports=new Map(hardware.targets.map(port=>[port.id,port]));
+  const portLabel=id=>ports.get(id)?.label??id;
   const bounds=new THREE.Box3(),cueRay=new THREE.Raycaster(),direction=new THREE.Vector3();
   let traceTimer;
   const stationPoint=station=>{
@@ -1196,9 +1245,15 @@ function prepareGuide(handout,onIntroComplete){
   const assist=hardware.setPatch?{
     snapshot:()=>({state:structuredClone(state),caseState:hardware.snapshotCase(),device:devices.snapshotGuide(),focused}),
     restore(saved,restoreView=false){
+      demoManualStation=null;
       clearPointer();keys.clear();
       leads.cancel();
       Object.assign(state,structuredClone(saved.state),{realCaseRevision:state.realCaseRevision});
+      if(course.id==='00'){
+        state.lab00={compareVisited:false,...saved.state.lab00};
+        waveformCard?.close();
+        report.close();
+      }
       for(const [id,port] of Object.entries(state.leads))leads.setConnection(id,port,false);
       devices.restoreGuide(saved.device);
       hardware.restoreCase(saved.caseState);
@@ -1216,6 +1271,9 @@ function prepareGuide(handout,onIntroComplete){
     get settled(){return !travel&&!dampActive&&Math.abs(camera.fov-goalFov)<.02;},
     leadPort:id=>state.leads?.[id]??null,
     wiring:points=>focusWiring(points),
+    openWaveform:values=>waveformCard?.open(values),
+    captureWaveform:()=>waveformCard?.capture(1,'main'),
+    closeWaveform:()=>waveformCard?.close(),
     apply(command,ref){
       switch(command.type){
         case 'lead':return leads.setConnection(command.id,command.port);
@@ -1227,19 +1285,30 @@ function prepareGuide(handout,onIntroComplete){
         case 'chip':return hardware.installChip?.();
         case 'lab00View':
           if(!state.lab00)return false;
-          Object.assign(state.lab00,command.stage==='view'?{move:true,camera:true}:{genFocus:true,scopeFocus:true,genEsc:true,scopeEsc:true});
+          Object.assign(state.lab00,command.stage==='view'?{move:true,camera:true,hints:true}:{genFocus:true,scopeFocus:true,genEsc:true,scopeEsc:true});
           return true;
         default:return false;
       }
     }
   }:null;
+  let pulseTimer;
   const assistant=createGuide({
+    onNotice(message,meta){
+      show(message,4200);
+      if(meta?.kind==='report'){
+        const button=courseNavigation.querySelector('#nav-report');
+        button.classList.add('is-pulse');
+        clearTimeout(pulseTimer);
+        pulseTimer=setTimeout(()=>button.classList.remove('is-pulse'),1800);
+      }
+    },
     camera,canvas,report,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
-    lesson:course.id==='00'?createLab00Guide():course.id==='01'?undefined:createCourseGuide(course),onIntroComplete,
-    read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,candidate:leads.candidate,focused,interacting:!!down?.device,
+    lesson:course.id==='00'?createLab00Guide():course.id==='01'?undefined:createCourseGuide(course,{terminal:hardware.terminal,portLabel}),onIntroComplete,
+    read:()=>({state,result,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,patchOrigin:hardware.patchOrigin??null,
+      candidate:leads.candidate??hardware.patchTarget??null,focused,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
       solverReady:hardware.solverReady,chipPhase:hardware.chipHolder?.phase,deviceState:devices.snapshotGuide(),
-      portLabel:id=>ports.get(id)?.label??id,
+      portLabel,
       leadName:id=>leads.info[id]?.name??'表笔',
       controlLabel:id=>{const control=devices.controls.get(id);const label=control?.label;return typeof label==='function'?label():label??id;}}),
     anchor:ref=>{
@@ -1263,7 +1332,13 @@ function prepareGuide(handout,onIntroComplete){
       }
       return true;
     },
-    focus:station=>station==='record'?focusReport():station==='home'?goHome():focusStation(station),
+    onLocate:()=>{demoManualStation=null;},
+    focus:station=>{
+      if(!followDemo(station))return;
+      if(station==='record')return focusReport();
+      if(station==='home')return goHome();
+      return focusStation(station);
+    },
     // 已拔下的表笔/探头可能被放在台面任意位置：DMM 默认停放在表旁时聚焦万用表，
     // 其余位置回到桌前总览，保证“找位置”一次就能看见并拿得起。
     focusLead:(id,station)=>{
@@ -1289,6 +1364,7 @@ function moveWithKeys(dt){
   const horizontal=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
   const depth=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
   if(!horizontal&&!depth)return false;
+  manualView();
   stopTravel();
   const look=dampActive?manualGoalTarget:target;
   const yaw=Math.atan2(look.x-camera.position.x,look.y-camera.position.y);
@@ -1357,13 +1433,13 @@ function frame(now){
   if(movingView&&!down)pendingHover={clientX:mouseX,clientY:mouseY};
   if(!travel)updateHover();
   const orbiting=isOrbiting();
-  if(!orbiting&&hardware?.patchHeld&&patchLimit>0){
+  if(!guide?.demoLocked&&!orbiting&&hardware?.patchHeld&&patchLimit>0){
     raycaster.setFromCamera(pointer,camera);
     hardware.movePatch(raycaster.ray,dt,patchLimit);
   }
   const tool=hardware?.chipHolder;
   let toolMoved=false;
-  if(!orbiting&&tool?.active){
+  if(!guide?.demoLocked&&!orbiting&&tool?.active){
     raycaster.setFromCamera(pointer,camera);
     toolMoved=tool.update(dt,raycaster.ray);
     if(toolMoved)frameDirty=true;

@@ -12,11 +12,12 @@ const DIR='game/assets/course-documents/';
 const preLabTitleY={'01':473,'02':544,'05':605,'08':699,'09':584};
 
 export async function loadCourseDocuments(id) {
-  const response=await fetch(DIR+id+'/index.json');
+  const version=id==='00'?'?v=ui-19':'';
+  const response=await fetch(DIR+id+'/index.json'+version);
   if(!response.ok)throw new Error('无法打开本实验的讲义和记录表。');
   const manifest=await response.json();
   const folder=DIR+id+'/';
-  for(const page of manifest.report)page.url=folder+page.file;
+  for(const page of manifest.report)page.url=folder+page.file+version;
   manifest.reportUrl=folder+'report-print.html';
   manifest.reportSourceUrl=folder+'report-original.pdf';
   manifest.handoutUrl=folder+'handout-reflow.html?rev=clean-typeset-2';
@@ -116,7 +117,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     sheet.append(answerToggle);
     syncAnswers();
   }
-  let compare,compareHost,modeButtons,compareActive=false;
+  let compare,compareHost,modeButtons,compareSnapshot,compareActive=false;
   if(course&&isCompareSupported(course.id)){
     const segment=document.createElement('div');
     segment.className='original-mode lab-segmented';
@@ -172,10 +173,14 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     compareHost.hidden=!active;
     modeButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(active===(index===1))));
     syncAnswers();
-    if(!active)return;
-    if(compare)compare.refresh();
-    else compare=createCompareWorkspace({container:compareHost,courseId:course.id,courseTitle:course.title,getSimSnapshot,
-      onJumpToField:({page,field})=>open(page,field)});
+    if(active){
+      if(compare)compare.refresh();
+      else compare=createCompareWorkspace({container:compareHost,courseId:course.id,courseTitle:course.title,
+        getSimSnapshot:()=>compareSnapshot??getSimSnapshot?.(),
+        storage:compareSnapshot?{getItem:()=>null,setItem:()=>{}}:undefined,
+        onJumpToField:compareSnapshot?undefined:({page,field})=>open(page,field)});
+    }
+    window.dispatchEvent(new CustomEvent('lab:compare-mode',{detail:{active,courseId:course.id}}));
   }
   function exportReport(){
     exportFilledReport({course,pages,values,getSimSnapshot,handoutUrl});
@@ -191,6 +196,14 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     reader.show();
     $('.original-close').focus();
     announce(true);
+  }
+  function resetCompare(){
+    if(course?.id==='00')switchCompare(false);
+    if(compareSnapshot){
+      compare?.dispose();
+      compare=compareSnapshot=undefined;
+      paper.inert=false;
+    }
   }
   function reportPage(page,index){
     if(!reportPages.has(page.url)){
@@ -299,7 +312,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
       const paste=document.createElement('button');paste.type='button';paste.className='original-undo';
       paste.innerHTML=icon('activity')+'从示波器填入';
       function syncChannels(){
-        const signals=waveformChannels(getScope());
+        const signals=waveformChannels(getScope(),course.id);
         if(!signals.find(signal=>signal.channel===selectedChannel)?.available){
           selectedChannel=signals.find(signal=>signal.available)?.channel;
         }
@@ -447,6 +460,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
   $('.original-close').onclick=()=>reader.close();
   reader.addEventListener('close',()=>{
     if(reader.open)return;
+    resetCompare();
     fieldToFocus=undefined;
     announce(false);
     if(!document.querySelector('dialog[open]')&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
@@ -500,6 +514,23 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
   return Object.assign(open,{
     values,
     reportPage,exportReport,
+    openCompare(snapshot){
+      if(!compareHost)return false;
+      if(snapshot){
+        switchCompare(false);
+        compare?.dispose();
+        compare=undefined;
+        compareSnapshot=snapshot;
+        paper.inert=true;
+      }
+      open();
+      switchCompare(true);
+      return compareActive;
+    },
+    close(){
+      resetCompare();
+      if(reader.open)reader.close();
+    },
     snapshotValues:()=>structuredClone(values),
     restoreValues(nextValues){
       const restored=structuredClone(nextValues);
@@ -613,7 +644,7 @@ export function createOriginalReport({scene,course,redraw,documents,onSave,getSi
   image.src=page.url;
   const guideFields=new Map(Object.entries(documents.guideFields??{}));
   return {
-    surface,width,height,open,press:open,
+    surface,width,height,open,press:open,openCompare:open.openCompare,close:open.close,
     exportReport:open.exportReport,
     loadPageSvg:index=>open.reportPage(documents.report[index],index),
     get normal(){return new THREE.Vector3(0,0,1).applyQuaternion(surface.quaternion).normalize();},

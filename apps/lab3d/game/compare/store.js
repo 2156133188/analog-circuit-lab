@@ -28,8 +28,11 @@ export function formatReading(value, digits = 2) {
 }
 
 export const formatSigned = (value, digits = 2) => {
-  const rounded = Math.abs(value) < 1e-9 ? 0 : value;
-  return `${rounded > 0 ? '+' : ''}${formatReading(rounded, digits)}`;
+  if (!Number.isFinite(value)) return '—';
+  if (Math.abs(value) >= 1e7) return value.toExponential(2).replace('-', '−');
+  const text = value.toFixed(digits);
+  if (Number(text) === 0) return (0).toFixed(digits);
+  return `${value > 0 ? '+' : ''}${text.replace('-', '−')}`;
 };
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',

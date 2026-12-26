@@ -429,6 +429,13 @@ export function reportAnswerFor({courseId,step,report,captures={}}){
   }
   if(courseId==='09'){
     const map=answer09(captures,report);
+    if(anchor.page===undefined&&anchor.field===undefined){
+      const entries=Object.entries(map).map(([key,value])=>{
+        const [page,field]=key.split(':');
+        return {page:Number(page),field:Number(field),value};
+      });
+      return {entries};
+    }
     return {value:map[anchor.page+':'+anchor.field]};
   }
   return {};

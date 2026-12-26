@@ -20,6 +20,15 @@ const voltageAbnormal = ['ol', 'cannot-measure'];
 const diodeAbnormal = ['ol', 'cannot-measure'];
 const oscillatorAbnormal = ['no-osc', 'unstable', 'ol'];
 
+const lab00Signal = {
+  id: 'signal', code: '体验卡', title: '体验卡 · CH1 信号测量',
+  condition: '用示波器 CH1 测量正弦信号的频率与峰峰值',
+  rows: [
+    row('freq', 'CH1 频率', 'Hz', '0:0', { ...capture('intro:scope', 0), abnormalOptions: ['unstable', 'cannot-measure'] }),
+    row('vpp', '峰峰值', 'Vpp', '0:1', { ...capture('intro:scope', 1), setting: 'CH1 峰峰值', abnormalOptions: voltageAbnormal }),
+  ],
+};
+
 const lab01Signal = {
   id: 'signal', code: '表 1-1', title: '四频点信号测量',
   condition: '按设定频点测量频率、周期、Vpp、Vrms 与毫伏表读数',
@@ -155,6 +164,7 @@ const oscillator = {
 };
 
 export const COMPARE_SCHEMAS = Object.freeze({
+  '00': { id: '00', title: '认识实验室', tables: [lab00Signal] },
   '01': { id: '01', title: '常用电子仪器的使用', tables: [lab01Signal, lab01Diodes] },
   '02': { id: '02', title: '单级共射放大电路', tables: [dc, unloaded, loaded, resistance] },
   '05': { id: '05', title: '差分放大电路', tables: [lab05Static, lab05GainTables] },

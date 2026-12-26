@@ -610,15 +610,27 @@ export function createTimeline(
   update.centerCurrent = centerCurrent;
   return update;
 }
+export const demoSyncSwitch = (hidden = false) => `<label${hidden ? " hidden" : ""} class="guide-sync-toggle" title="开启后，自动演示会保存实验进度和记录表数据。关闭后使用观摩沙盒。">
+  <input type="checkbox" role="switch" data-demo-sync><span class="guide-sync-track" aria-hidden="true"></span><span>同步填表</span>
+</label>`;
+
+export function bindDemoSyncSwitch(container, onChange) {
+  const input = container.querySelector("[data-demo-sync]");
+  const label = input.closest("label");
+  label.onpointerdown = label.onclick = event => event.stopPropagation();
+  input.onchange = () => onChange(input.checked);
+  return input;
+}
+
 export function createTimelineTools(
   card,
-  { onAuto, onRecord, onDemoToggle, onDemoStop, onDemoStep },
+  { onAuto, onRecord, onDemoToggle, onDemoStop, onDemoStep, onDemoSync },
 ) {
   const tools = document.createElement("section");
   tools.className = "guide-timeline-tools";
   tools.setAttribute("aria-label", "演示与助教控制");
   tools.innerHTML =
-    '<div class="guide-helper-actions" hidden><button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-auto hidden>帮我做这一步</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-record hidden>记录到报告</button></div><div class="guide-demo-actions"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-toggle></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-step hidden></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-stop hidden>退出</button></div><p class="guide-tools-status" role="status" hidden></p>';
+    '<div class="guide-helper-actions" hidden><button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-auto hidden>帮我做这一步</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-record hidden>记录到报告</button></div><div class="guide-demo-actions"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-toggle></button>' + demoSyncSwitch() + '<button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-step hidden></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-stop hidden>退出</button></div><p class="guide-tools-status" role="status" hidden></p>';
   card.querySelector(".guide-drawer-tools").append(tools);
   const auto = tools.querySelector("[data-help-auto]"),
     record = tools.querySelector("[data-help-record]"),
@@ -627,6 +639,7 @@ export function createTimelineTools(
     stop = tools.querySelector("[data-demo-stop]"),
     status = tools.querySelector(".guide-tools-status"),
     helpers = tools.querySelector(".guide-helper-actions");
+  const sync = bindDemoSyncSwitch(tools, onDemoSync);
   auto.onclick = onAuto;
   record.onclick = onRecord;
   toggle.onclick = onDemoToggle;
@@ -642,6 +655,7 @@ export function createTimelineTools(
     canAuto = true,
     canRecord = false,
     demo = "idle",
+    demoSync = false,
     busy = false,
     running = false,
     status: message = "",
@@ -652,16 +666,17 @@ export function createTimelineTools(
     auto.hidden = showing || !canAuto;
     record.hidden = !canRecord;
     helpers.hidden = showing || (!canAuto && !canRecord);
-    auto.disabled = busy && !running;
-    record.disabled = busy && !running;
+    auto.disabled = busy;
+    record.disabled = busy;
     auto.textContent = running ? "正在做…" : busy ? "请稍候…" : "帮我做这一步";
     toggle.innerHTML = labels[demo] ?? labels.idle;
     toggle.disabled = busy && !showing;
+    sync.checked = demoSync;
     step.hidden = demo !== "paused";
     step.disabled = busy;
     step.innerHTML = icon("step-forward") + " 单步";
     stop.hidden = !showing;
-    status.textContent = message || (showing ? "演示数据独立保存" : "");
+    status.textContent = message;
     status.hidden = !status.textContent;
   };
 }

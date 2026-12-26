@@ -7,11 +7,11 @@
 <link rel="icon" href="favicon.ico?v=gdpu-1" sizes="any">
 <link rel="icon" type="image/png" href="game/assets/gdpu-emblem.png?v=gdpu-1" sizes="256x256">
 <link rel="apple-touch-icon" href="game/assets/gdpu-emblem.png?v=gdpu-1">
-<link rel="stylesheet" href="game/ui/tokens.css?v=ui-9">
-<link rel="stylesheet" href="game/ui/components.css?v=ui-9">
-<link rel="stylesheet" href="game/style.css?v=ui-13">
-<link rel="stylesheet" href="game/controls-guide.css?v=ui-13">
-<link rel="stylesheet" href="game/compare/compare.css?v=ui-13">
+<link rel="stylesheet" href="game/ui/tokens.css?v=ui-19">
+<link rel="stylesheet" href="game/ui/components.css?v=ui-19">
+<link rel="stylesheet" href="game/style.css?v=ui-19">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-19">
+<link rel="stylesheet" href="game/compare/compare.css?v=ui-19">
 </head>
 <body>
 <div id="view"></div>
@@ -92,17 +92,24 @@
     </button>
   </div>
 </nav>
-<div id="focus-pill" class="lab-glass-thin lab-reading" hidden>
-  <span data-icon="crosshair" aria-hidden="true"></span>
-  <span role="status"></span>
-  <button class="lab-btn lab-btn--primary lab-btn--sm" type="button" data-waveform hidden><span data-icon="activity"></span>波形入表</button>
-  <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" data-exit-focus>退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
+<div id="hud-pill-row">
+  <button id="demo-exit-pill" class="lab-glass-regular lab-reading" type="button" aria-keyshortcuts="Escape" hidden>
+    <span class="demo-exit-dot" aria-hidden="true"></span>
+    <span data-icon="x" aria-hidden="true"></span>
+    退出自动演示 <kbd class="lab-kbd">Esc</kbd>
+  </button>
+  <div id="focus-pill" class="lab-glass-thin lab-reading" hidden>
+    <span data-icon="crosshair" aria-hidden="true"></span>
+    <span role="status"></span>
+    <button class="lab-btn lab-btn--primary lab-btn--sm" type="button" data-waveform hidden><span data-icon="activity"></span>波形入表</button>
+    <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" data-exit-focus>退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
+  </div>
 </div>
 <div id="hint" class="hidden lab-glass-regular" role="status"></div>
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=ui-13"></script>
+<script type="module" src="game/start.js?v=ui-19"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>

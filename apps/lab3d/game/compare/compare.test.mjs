@@ -22,11 +22,10 @@ const qpointCaptures = (uc = 7.9) => ({ captures: {
   'measure:0': [2.56], 'measure:1': [uc], 'measure:2': [1.9],
 } });
 
-test('all five supported experiments expose the audited physical report mappings', () => {
-  assert.deepEqual(Object.keys(COMPARE_SCHEMAS), ['01', '02', '05', '08', '09']);
-  assert.equal(isCompareSupported('02'), true);
-  assert.equal(isCompareSupported('09'), true);
-  for (const course of ['01', '02', '05', '08', '09']) assert.equal(isCompareSupported(course), true);
+test('all six supported experiments expose the audited physical report mappings', () => {
+  const supported = ['00', '01', '02', '05', '08', '09'];
+  assert.deepEqual(Object.keys(COMPARE_SCHEMAS), supported);
+  for (const course of supported) assert.equal(isCompareSupported(course), true);
   assert.deepEqual(getCompareSchema('01').tables[0].rows.slice(0, 6).map(item => [item.key, item.capture.key, item.capture.index]), [
     ['1:4', 'signal:0', 0], ['1:3', 'signal:0', 1], ['1:5', 'signal:0', 2],
     ['1:6', 'signal:0', 3], ['1:1', 'signal:0', 4], ['1:2', 'signal:0', 5],
@@ -42,6 +41,33 @@ test('all five supported experiments expose the audited physical report mappings
     '0:16,0:17,0:18,0:19,0:20');
   assert.deepEqual(getCompareSchema('09').tables[0].rows.map(item => item.frequency), SWEEP_FREQUENCIES);
   assert.deepEqual(COMPARE_THRESHOLDS, { PASS: 5, WARN: 15, isDefaultCalibration: true });
+});
+
+test('lab 00 maps both CH1 readings to the experience card and compares against the confirmed capture', () => {
+  const schema = getCompareSchema('00');
+  assert.equal(schema.tables.length, 1);
+  const [table] = schema.tables;
+  assert.equal(table.title, '体验卡 · CH1 信号测量');
+  assert.deepEqual(table.rows.map(({ key, unit, capture }) => [key, unit, capture.key, capture.index]), [
+    ['0:0', 'Hz', 'intro:scope', 0], ['0:1', 'Vpp', 'intro:scope', 1],
+  ]);
+
+  const store = createCompareStore('00', { storage: { getItem: () => null, setItem: () => {} } });
+  const snapshot = { captures: { 'intro:scope': [1000, 2] }, reportValues: { '0:0': '900', '0:1': '3' } };
+  const baseline = makeBaseline(schema, snapshot);
+  const round = store.getState().rounds[0];
+  const pending = evaluateRound(schema, round, baseline);
+  assert.deepEqual(pending.map(({ reference, level }) => [reference.value, reference.source, level]), [
+    [1000, 'capture', 'pending'], [2, 'capture', 'pending'],
+  ]);
+
+  store.previewPaste(table.id, 'CH1 频率,1040\n0:1,1.75');
+  assert.equal(store.applyPaste(snapshot), 2);
+  const result = evaluateRound(schema, store.getState().rounds[0]);
+  assert.deepEqual(result.map(({ delta, percent, level }) => [delta, percent, level]), [
+    [40, 4, 'pass'], [-.25, -12.5, 'warn'],
+  ]);
+  assert.deepEqual(makeBaseline(schema, { reportValues: snapshot.reportValues }).rows, { freq: null, vpp: null });
 });
 
 test('lab 02 derives UBE and UCE without NaN and merges saturation into one diagnosis', () => {
@@ -266,6 +292,23 @@ test('near-identical sweep readings render clean zero deltas and percentages', (
   assert.equal(formatReading(-0), '0.00');
   assert.equal(formatSigned(-0, 1), '0.0');
   assert.equal(formatSigned(-2.22e-16), '0.00');
+  assert.equal(formatSigned(4.96e-6, 2), '0.00');
+  assert.equal(formatSigned(-4.96e-6, 2), '0.00');
+  assert.equal(formatSigned(4.96e-4, 1), '0.0');
+  assert.equal(formatSigned(0.01, 2), '+0.01');
+  assert.equal(formatSigned(-0.01, 2), '−0.01');
+  assert.equal(formatSigned(Infinity, 2), '—');
+  assert.equal(formatSigned(NaN, 2), '—');
+  assert.equal(formatReading(4.96e-6), '4.96e−6');
+});
+
+test('lab 00 tiny CH1 Vpp delta and relative percentage use fixed-width signed formatting', () => {
+  const store = createCompareStore('00', { storage: null });
+  store.lockBaseline({ captures: { 'intro:scope': [1000, 0.99999504] } });
+  store.setReading('vpp', '1');
+  const vpp = evaluateRound(store.schema, store.getState().rounds[0]).find(item => item.id === 'vpp');
+  assert.equal(formatSigned(vpp.delta), '0.00');
+  assert.equal(`${formatSigned(vpp.percent, 1)}%`, '0.0%');
 });
 
 test('print appendix includes printable semantic table, point gaps, safety and escaped notes', () => {

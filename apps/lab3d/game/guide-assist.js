@@ -2,17 +2,27 @@ import {reportAnswerFor,manualReportField} from './report-answers.js';
 
 const TIMING={
   demo:{settle:1700,warm:140,move:560,press:150,hold:120,drag:820,read:680,taskWait:1250,after:520,afterMove:420,repeat:280,noop:520},
-  helper:{settle:950,warm:50,move:270,press:70,hold:20,drag:360,read:110,taskWait:520,after:70,afterMove:60,repeat:110,noop:150}
+  helper:{settle:1100,warm:110,move:520,press:130,hold:110,drag:680,read:280,taskWait:680,after:180,afterMove:160,repeat:160,noop:200}
 };
 const ABORT=Symbol('abort');
-
-// The demonstration uses the same scene and solver with a temporary set of
-// readings. Restoring the scene never writes to the original report.
-export function createGuideAssist({lesson,assist,report,cursor,point,refresh,focus,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
-  getCaptures,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
+const DEMO_SYNC_KEY='lab3d-demo-sync-v1';
+const isReportStep=step=>step?.action==='report'||step?.action==='openReport';
+export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,refresh,focus,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
+  getCaptures,getValues=()=>report.values,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
   const completed=new Map();
+  let statusTimer;
+  function setStatus(message){
+    clearTimeout(statusTimer);
+    status=message;
+    statusTimer=setTimeout(()=>{
+      if(status===message&&!sandbox){status='';refresh();}
+    },4500);
+  }
   const initial=assist.snapshot();
-  let demo='idle',sandbox=null,timer=null,status='',busy=false,queued=false,runUntil=null,attempts=0,lastStep='',runToken=0;
+  let demo='idle',sandbox=null,timer=null,status='',busy=false,runUntil=null,attempts=0,lastStep='',runToken=0;
+  let demoSync=false,checkpointPending=false,demoHandout=null,demoCompareOpen=false;
+  try{demoSync=localStorage.getItem(DEMO_SYNC_KEY)==='true';}catch{}
+  const locked=()=>demo==='playing'||demo==='paused';
   const courseId=()=>lesson?.id??'01';
   const checkpointKey='lab3d-checkpoints-v1-'+courseId()+'-'+(lesson?.mode??'case');
   let latest=null,restoring=false;
@@ -30,12 +40,16 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     }catch{}
   }
 
-  function saveCheckpoint(index){
-    if(!Number.isInteger(index)||index<0||sandbox||restoring||assist.busy)return;
-    if(completed.has(index))return;
-    const entry=index===0?initialCheckpoint():{bench:assist.snapshot(),progress:persistent(),reportValues:report.snapshotValues()};
-    completed.set(index,entry);
-    if(!latest||index>=latest.index)latest={index,entry};
+  function saveCheckpoint(index,force=false){
+    if(!Number.isInteger(index)||index<0||sandbox||restoring)return;
+    if(assist.busy&&!force)return;
+    force=force||checkpointPending;
+    checkpointPending=force&&assist.busy;
+    if(!force&&completed.has(index))return;
+    const entry=index===0&&!force?initialCheckpoint():{bench:assist.snapshot(),progress:persistent(),reportValues:report.snapshotValues()};
+    if(force&&index===0)entry.resumeAtStart=true;
+    if(!completed.has(index))completed.set(index,index===0?initialCheckpoint():entry);
+    if(force||!latest||index>=latest.index)latest={index,entry};
     if(checkpointStarts.has(index)||latest.index===index)persistCheckpoints();
   }
   function initialCheckpoint(){
@@ -58,8 +72,8 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     return start;
   }
   function resume(){
-    if(!latest||latest.index===0)return;
-    completed.set(latest.index,latest.entry);
+    if(!latest||latest.index===0&&!latest.entry.resumeAtStart)return;
+    if(!completed.has(latest.index))completed.set(latest.index,latest.index===0?initialCheckpoint():latest.entry);
     restoring=true;
     try{
       assist.restore(latest.entry.bench);
@@ -81,7 +95,7 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
       report.setFields(fields.map(entry=>({...entry,value:typeof entry.value==='number'
         ?Number(entry.value.toPrecision(6)):entry.value})));
     }
-    if(!automatic)status='已记录 · '+fields.map(({value})=>Array.isArray(value)?'波形':typeof value==='number'?String(Number(value.toPrecision(5))):String(value)).join(' / ');
+    if(!automatic)setStatus('已记录 · '+fields.map(({value})=>Array.isArray(value)?'波形':typeof value==='number'?String(Number(value.toPrecision(5))):String(value)).join(' / '));
     return true;
   }
   function capture(step,write){
@@ -99,8 +113,8 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     if(write&&entriesFor(step).length&&!record(step,!!sandbox))return false;
     if(sandbox)sandbox.captures[step.key]=[...step.reading];
     else onCapture(step);
-    if(!sandbox&&!write)status='已确认读数 · '+step.reading.map(value=>Array.isArray(value)?'波形':typeof value==='number'?
-      Number(value.toPrecision(5)):value).join(' / ');
+    if(!sandbox&&!write)setStatus('已确认读数 · '+step.reading.map(value=>Array.isArray(value)?'波形':typeof value==='number'?
+      Number(value.toPrecision(5)):value).join(' / '));
     return true;
   }
   function apply(step){
@@ -120,7 +134,7 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
   function hideCursor(){cur()?.hide?.();}
   function cancelRun(){runToken++;hideCursor();}
   function stationOf(step){
-    if(step.action==='report'||step.action==='openReport'||step.action==='submit')return 'record';
+    if(step.action==='submit')return 'record';
     const s=step.anchor?.station;
     return s&&['board','scope','gen','dmm','millivolt','record','home'].includes(s)?s:null;
   }
@@ -147,8 +161,9 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     }
     await nap(p.warm,token);
   }
-  // 让镜头跟着当前动作走：接线框住电路箱和线两端，仪表操作对准对应仪器，记录表对准报告。
+  // 接线时框住电路箱和线两端，操作仪表时对准对应仪器。
   async function aim(step,p,token){
+    if(isReportStep(step))return;
     if(!step||step.action==='task'){await settleView(p,token);return;}
     const cmd=step.automation;
     if(cmd?.type==='lead'||cmd?.type==='patch'){
@@ -156,6 +171,9 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
       hideCursor();
       if(assist.wiring)assist.wiring(pts);
       else focus('board');
+    }else if(step.anchor?.station==='board'&&assist.wiring){
+      hideCursor();
+      assist.wiring([locate(step.anchor)]);
     }else{
       const station=stationOf(step);
       if(station){
@@ -184,46 +202,58 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     await nap(36,token);
   }
 
-  // ---------- 报告步骤：把当前这一格 / 整张表填好（仅点「帮我做这一步」时触发） ----------
-  async function completeReport(step){
-    if(courseId()==='00'){record(step,true);return true;}
-    const startId=step.id;
-    const now=()=>{refresh();return getStep();};
-    const moved=()=>{const s=now();return !s||s.id!==startId;};
+  function writeReportFields(fields){
+    if(!sandbox){report.setFields(fields);return;}
+    for(const {page,field,value} of fields)sandbox.values[page+':'+field]=Array.isArray(value)?value:String(value);
+  }
+  function completeReport(step){
     const anchor=step.anchor??{};
-    // 实验 09：逐格填写
-    if(anchor.field!==undefined&&anchor.page!==undefined){
-      const page=anchor.page,field=anchor.field;
-      if(manualReportField(courseId(),page,field)){
-        skipStep?.(step);
-        status='姓名和学号需要你本人填写，已跳过这一步。';
-        refresh();
-        return moved();
+    const notice=(message,count)=>{
+      setStatus(message);
+      onNotice?.(message,{kind:'report',count});
+    };
+    const prefix=sandbox?'演示写入记录表 · ':'已写入记录表 · ';
+    const cellNotice=value=>notice(prefix+step.title+'：'+(Array.isArray(value)?'波形':String(value)),1);
+    if(courseId()==='00'){
+      if(!record(step,true))return false;
+      notice(prefix+'体验卡频率与峰峰值',entriesFor(step).length);
+      return true;
+    }
+    const {page,field,row,column}=anchor;
+    if(manualReportField(courseId(),page,field)){
+      if(sandbox)sandbox.skipped.add(step.id);
+      else skipStep?.(step);
+      notice('姓名和学号需本人填写，已跳过这一步',0);
+      return true;
+    }
+    const answer=reportAnswerFor({courseId:courseId(),step,report,captures:sandbox?.captures??getCaptures?.()??{}});
+    if(field!==undefined&&page!==undefined){
+      if(answer.value===undefined||answer.value===null||answer.value===''){
+        if(!record(step,true))return false;
+        notice(prefix+step.title,entriesFor(step).length);
+        return true;
       }
-      const answer=reportAnswerFor({courseId:courseId(),step,report,captures:getCaptures?.()??{}});
-      if(answer.value===undefined||answer.value===null||answer.value==='')return false;
-      report.setFields([{page,field,value:answer.value}]);
-      await wait(50);refresh();
-      if(moved()){status='';return true;}
-      return false;
+      writeReportFields([{page,field,value:answer.value}]);
+      cellNotice(answer.value);
+      return true;
     }
-    // 实验 01：记录表单元格（含手写判定格）
-    if(anchor.page!==undefined&&anchor.row!==undefined&&anchor.column!==undefined){
-      const answer=reportAnswerFor({courseId:courseId(),step,report,captures:getCaptures?.()??{}});
+    if(row!==undefined&&column!==undefined&&page!==undefined){
       if(answer.value===undefined||answer.value===null||answer.value==='')return false;
-      if(!report.setCell(anchor.page,anchor.row,anchor.column,answer.value))return false;
-      await wait(50);refresh();
-      return moved();
+      if(sandbox)sandbox.values[page+'/'+row+'/'+column]=String(answer.value);
+      else if(!report.setCell(page,row,column,answer.value))return false;
+      cellNotice(answer.value);
+      return true;
     }
-    // 实验 02 / 05 / 08：整张记录表一次填好（实测格用当前 captures，其余为计算结果与标准笔迹）
-    const answer=reportAnswerFor({courseId:courseId(),step,report,captures:getCaptures?.()??{}});
-    if(!Array.isArray(answer.entries)||!answer.entries.length)return false;
-    report.setFields(answer.entries);
-    await wait(80);refresh();
-    if(moved())return true;
-    status='记录表已按当前实测数据尽量填写；先完成前面的测量才能填满。';
-    refresh();
-    return false;
+    // 实验 02 / 05 / 08 / 09：用确认过的实测读数和计算结果补齐整张表。
+    const entries=answer.entries?.filter(({value})=>value!==undefined&&value!==null&&value!=='')??[];
+    if(!entries.length){
+      if(!record(step,true))return false;
+      notice(prefix+step.title,entriesFor(step).length);
+      return true;
+    }
+    writeReportFields(entries);
+    notice(prefix+'共 '+entries.length+' 项，可点顶栏「记录表」核对',entries.length);
+    return true;
   }
 
   // ---------- 执行单步动作并同步演出；返回 moved / repeat / waiting / manual / blocked ----------
@@ -234,7 +264,8 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     const live=()=>{const s=stepNow();return s&&s.id===startId?s:null;};
     const moved=()=>{const s=stepNow();return !!s&&s.id!==startId;};
     if(reaim)await aim(step,p,token);
-    let s=live();
+    if(aborted(token))throw ABORT;
+    const s=live();
     if(!s)return 'moved';
 
     if(s.automation?.type==='lab00View'){
@@ -250,6 +281,24 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
       }
       return apply(s)&&moved()?'moved':'blocked';
     }
+    if(s.automation?.type==='lab00Waveform'){
+      assist.openWaveform(sandbox?.values);
+      await nap(p.read,token);
+      assist.openWaveform(sandbox?.values);
+      const captured=assist.captureWaveform();
+      await nap(p.afterMove,token);
+      if(mode==='demo')assist.closeWaveform();
+      return captured&&moved()?'moved':'blocked';
+    }
+    if(s.automation?.type==='lab00Compare'){
+      assist.closeWaveform();
+      const snapshot=sandbox?{captures:sandbox.captures,reportValues:sandbox.values}:undefined;
+      if(!report.openCompare(snapshot))return 'blocked';
+      demoCompareOpen=mode==='demo';
+      await nap(p.taskWait,token);
+      if(demoCompareOpen){demoCompareOpen=false;report.close();}
+      return moved()?'moved':'blocked';
+    }
 
     // 打开讲义
     if(s.action==='task'){
@@ -264,14 +313,20 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
         c.flash?.(pt);
       }
       if(aborted(token))throw ABORT;
+      if(courseId()==='00')report.close();
       openHandout?.();
-      await nap(p.taskWait,token);
       const dlg=document.querySelector('dialog.original-reader[open]');
-      if(dlg){try{dlg.close();}catch{dlg.querySelector('.original-close')?.click();}}
+      if(dlg&&mode==='demo'){
+        demoHandout=dlg;
+        dlg.dataset.demoHandout='';
+        dlg.addEventListener('close',()=>delete dlg.dataset.demoHandout,{once:true});
+      }
+      await nap(p.taskWait,token);
+      demoHandout=null;
+      if(dlg?.open)dlg.close();
       await nap(mode==='demo'?240:120,token);
-      if(sandbox){sandbox.taken=true;refresh();return moved()?'moved':'blocked';}
-      refresh();
-      if(getStep()?.id===startId){markTaskRead?.();await nap(70,token);refresh();}
+      if(sandbox)sandbox.taken=true;
+      else markTaskRead?.();
       return moved()?'moved':'blocked';
     }
     if(s.action==='result'){showResults?.();return 'manual';}
@@ -289,39 +344,19 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
       await nap(mode==='demo'?260:150,token);refresh();
       return moved()?'moved':'manual';
     }
-    // 记录表：先让镜头和光标“落到纸上”，再填写
-    if(s.action==='report'||s.action==='openReport'){
-      const pt=locate(s.anchor);
-      if(c){
-        c.show?.();await cursorMove(pt,p,token);await cursorRing(0,pt);
-        await nap(p.hold,token);await cursorPress(p,token);
-        c.clearRings?.();c.flash?.(pt);
+    if(isReportStep(s)){
+      hideCursor();
+      const written=completeReport(s);
+      await nap(mode==='demo'?160:p.after,token);
+      const next=stepNow();
+      if(next?.id!==startId)return 'moved';
+      // 实验 01 同一行的各列共用步骤 ID。
+      if(written&&next.anchor?.column!==s.anchor?.column)return 'moved';
+      if(mode==='demo'){
+        status=written?'已填写可用读数。请在记录表核对并补齐其余项目。':'这一步需要在记录表中手动填写。';
+        return 'manual';
       }
-      if(aborted(token))throw ABORT;
-      if(s.action==='openReport'){
-        if(mode==='helper'){
-          refresh();
-          const ok=await completeReport(s);
-          return ok?'moved':'blocked';
-        }
-        end(true);return 'manual';
-      }
-      if(mode==='helper'){
-        refresh();
-        const ok=await completeReport(s);
-        return ok?'moved':'blocked';
-      }
-      // 演示：写入沙盒占位值，不碰真实报告
-      const a=s.anchor??{};
-      if(a.column!==undefined&&a.page!==undefined){
-        sandbox.values[a.page+'/'+a.row+'/'+a.column]='演示值';
-      }else if(!record(s,true)){
-        if(s.phase===1||s.phase>=7)sandbox.values[a.page+':'+a.field]='演示跳过手写';
-        else {status='没有实测值可写入这一格。'+s.text;refresh();return 'manual';}
-      }
-      await nap(p.afterMove,token);
-      refresh();
-      return moved()?'moved':'repeat';
+      return 'blocked';
     }
     // 读数确认
     if(s.action==='capture'){
@@ -524,96 +559,144 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
     return false;
   }
 
-  // 每点一次只完成当前这一步；执行中再次点击会排队，等这一步结束后继续做下一步。
+  // 一次点击只处理点击时的步骤。
   async function auto(){
-    if(sandbox||isBrowsing())return;
-    if(busy){queued=true;refresh();return;}
+    if(busy||assist.busy||locked()||isBrowsing())return;
     const first=getStep();
     if(!first)return;
-    status='';busy=true;queued=false;
+    status='';busy=true;
     const token=runToken;
     try{
-      let current=first,guard=0;
-      while(current&&guard++<8){
-        queued=false;
-        const ok=await helperStep(current,token);
-        if(aborted(token))return;
-        refresh();
-        if(!ok)break;
-        const next=getStep();
-        if(!next||next.id===current.id||next.action==='result')break;
-        if(!queued)break;
-        current=next;
-      }
+      refresh();
+      await helperStep(first,token);
     }catch(err){
       if(err!==ABORT){console.error('[帮我做这一步]',err);status='这一步没有自动完成，请再点一次或手动操作。';}
     }
     finally{busy=false;hideCursor();if(!aborted(token))refresh();}
   }
   function recordCurrent(){
-    if(busy||assist.busy||sandbox||isBrowsing())return;
+    if(busy||assist.busy||locked()||isBrowsing())return;
     const step=getStep();
     if(step?.action==='capture')capture(step,true);
     else record(step,false);
     refresh();
   }
   function clearTimer(){clearTimeout(timer);timer=null;}
+  function closeDemoReaders(){
+    assist.closeWaveform?.();
+    demoHandout?.close();
+    demoHandout=null;
+    if(demoCompareOpen){demoCompareOpen=false;report.close();}
+  }
   function end(finished=false){
+    if(!locked())return;
     clearTimer();
-    runToken++;
-    hideCursor();
-    if(sandbox){
-      const {bench}=sandbox;
-      sandbox=null;
-      assist.restore(bench,true);
-    }
+    cancelRun();
+    closeDemoReaders();
+    const previous=sandbox;
     runUntil=null;
     demo=finished?'finished':'idle';
-    status=finished?'实验测量演示结束。已恢复你的工作台和报告。':'';
+    if(previous){
+      // Keep progress isolated until the original bench has been restored.
+      restoring=true;
+      try{assist.restore(previous.bench,true);}
+      finally{restoring=false;sandbox=null;}
+      status='实验测量演示结束。已恢复你的工作台和报告。';
+    }else{
+      status=finished?'自动演示完成，步骤与数据已真实写入记录表，核对后即可提交。':'已退出自动演示，已完成的步骤与数据已保留。';
+    }
     refresh();
+    if(!previous)saveCheckpoint(getIndex(getStep()),true);
   }
   function schedule(delay=680){
     clearTimer();
     if(demo==='playing')timer=setTimeout(()=>{timer=null;stepDemo();},delay);
   }
   function start(target=null){
-    if(sandbox)end();
+    if(locked())end();
     exitBrowse();
-    runToken++;
-    hideCursor();
-    const bench=assist.snapshot();
-    sandbox={bench,taken:false,captures:{},values:{}};
+    cancelRun();
+    if(!demoSync)sandbox={bench:assist.snapshot(),taken:false,captures:{},values:{},skipped:new Set()};
     runUntil=target;
     demo='playing';status='';attempts=0;lastStep='';
-    assist.restore(initial,true);
+    if(sandbox)assist.restore(initial,true);
     refresh();
     schedule(900);
   }
-  function stepDemo(){
-    if(!sandbox||!['playing','paused'].includes(demo)||busy)return;
-    if(assist?.ready===false){
-      status='等待当前接线和旋钮状态的电路计算完成…';
-      refresh();schedule(120);return;
+  function setDemoSync(enabled){
+    enabled=Boolean(enabled);
+    if(demoSync===enabled)return;
+    demoSync=enabled;
+    try{localStorage.setItem(DEMO_SYNC_KEY,String(enabled));}catch{}
+    if(!locked()){refresh();return;}
+    if(demoCompareOpen){demoCompareOpen=false;report.close();}
+    if(enabled&&sandbox){
+      const {captures,taken,values,skipped}=sandbox;
+      restoring=true;
+      try{
+        const realCaptures=getCaptures?.()??{};
+        for(const [key,reading] of Object.entries(captures)){
+          if(JSON.stringify(realCaptures[key])!==JSON.stringify(reading))onCapture({key,reading});
+        }
+        if(taken)markTaskRead?.();
+        const fields=[];
+        const realValues=getValues();
+        for(const [key,value] of Object.entries(values)){
+          if(value==null||value===''||value==='演示值'||value==='演示跳过手写'||
+            JSON.stringify(realValues[key])===JSON.stringify(value))continue;
+          if(/^\d+:\d+$/.test(key)){
+            const [page,field]=key.split(':').map(Number);
+            fields.push({page,field,value});
+          }else if(/^\d+\/\d+\/\d+$/.test(key)){
+            const [page,row,column]=key.split('/').map(Number);
+            report.setCell(page,row,column,value);
+          }
+        }
+        if(fields.length)report.setFields(fields);
+        for(const id of skipped)skipStep?.({id});
+        sandbox=null;
+      }finally{restoring=false;}
+      status='已开启同步填表：当前演示进度与数据已同步至记录表。';
+      onNotice?.(status);
+      refresh();
+      saveCheckpoint(getIndex(getStep()),true);
+      return;
     }
+    const progress=persistent();
+    saveCheckpoint(getIndex(getStep()),true);
+    sandbox={bench:assist.snapshot(),taken:progress.taken,captures:progress.captures,
+      values:structuredClone(getValues()),skipped:new Set(progress.skippedSteps)};
+    status='已切回观摩模式：后续演示不再修改真实记录表。';
+    onNotice?.(status);
+    refresh();
+  }
+  function stepDemo(){
+    if(!['playing','paused'].includes(demo)||busy)return;
     const step=getStep();
     if(!step)return;
     if(assist.busy){schedule(180);return;}
     if(runUntil!==null&&getIndex(step)>=runUntil){
       runUntil=null;demo='paused';status='已演示到所选位置。可单步、继续或退出。';hideCursor();refresh();return;
     }
-    if(['submit','result','openReport'].includes(step.action)){end(true);return;}
+    if(['submit','result'].includes(step.action)){end(true);return;}
+    if(!isReportStep(step)&&assist.ready===false){
+      status='等待当前接线和旋钮状态的电路计算完成…';
+      refresh();schedule(120);return;
+    }
     if(step.id!==lastStep){attempts=0;lastStep=step.id;}
     busy=true;
     const token=runToken,p=TIMING.demo;
     status='正在演示：'+step.title;refresh();
     performStep(step,'demo',token,true).then(result=>{
       busy=false;
-      if(aborted(token))return;
+      if(aborted(token)){if(locked())schedule(150);return;}
       refresh();
-      if(demo!=='playing')return;
       const now=getStep();
+      if(!sandbox&&(result==='moved'||result==='repeat'))saveCheckpoint(getIndex(now),true);
+      if(demo==='paused'&&result==='moved'&&isReportStep(step)&&['submit','result'].includes(now?.action)){end(true);return;}
+      if(demo!=='playing')return;
       if(!now)return;
-      if(result==='moved'){attempts=0;schedule(760);return;}
+      if(result==='moved'){attempts=0;schedule(isReportStep(step)?200:760);return;}
       if(result==='repeat'){
         attempts=0;
         const same=now.id===step.id;
@@ -635,31 +718,32 @@ export function createGuideAssist({lesson,assist,report,cursor,point,refresh,foc
       else schedule(360);
     }).catch(err=>{
       busy=false;
-      if(err===ABORT)return;
+      if(err===ABORT){if(locked())schedule(150);return;}
       console.error('[演示]',err);
       if(demo==='playing'){
-        demo='paused';status='演示停在这一步，请点「帮我做这一步」继续。';hideCursor();refresh();
+        demo='paused';status='演示停在这一步，可以继续演示或退出后手动操作。';hideCursor();refresh();
       }
     });
   }
   function toggle(){
-    if(demo==='playing'){clearTimer();demo='paused';hideCursor();refresh();}
-    else if(demo==='paused'){demo='playing';status='';attempts=0;refresh();schedule(150);}
+    if(demo==='playing'){clearTimer();demo='paused';status='已暂停演示。';hideCursor();refresh();}
+    else if(demo==='paused'){demo='playing';status='';attempts=0;refresh();if(!busy)schedule(150);}
     else start();
   }
   return {
-    auto,recordCurrent,capture,start,toggle,end,stepDemo,saveCheckpoint,returnTo,resume,
+    auto,recordCurrent,capture,start,toggle,end,stepDemo,setDemoSync,saveCheckpoint,returnTo,resume,
     get restoring(){return restoring;},
     get busy(){return busy||assist.busy;},
     get sandbox(){return sandbox;},
-    get locked(){return !!sandbox;},
+    get locked(){return locked();},
+    get demoSync(){return demoSync;},
     get status(){return status;},
     get demo(){return demo;},
     view(step){
-      return {canAuto:courseId()!=='00'||step?.action!=='submit',canRecord:courseId()!=='00'&&entriesFor(step).length>0&&!isBrowsing(),demo,
+      return {canAuto:courseId()!=='00'||step?.action!=='submit',canRecord:courseId()!=='00'&&entriesFor(step).length>0&&!isBrowsing(),demo,demoSync,
         busy:busy||assist.busy,running:busy,
-        status:status||(sandbox?'演示使用独立读数，退出后恢复工作台。':'')};
+        status:status||(demoSync?'同步填表已开启：演示步骤与数据将真实写入记录表。':'演示使用独立读数，退出后恢复工作台。')};
     },
-    dispose(){clearTimer();cancelRun();}
+    dispose(){if(locked())end();clearTimer();clearTimeout(statusTimer);cancelRun();}
   };
 }

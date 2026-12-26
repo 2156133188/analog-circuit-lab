@@ -95,6 +95,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   }
   const deckBounds=new THREE.Box3().setFromObject(box);
   const cables=createPatchCables(board,surface,deckBounds);
+  const ring=cables.ring;
   const jumps=new Map();
   const stacks=new Map();
   let nextColor=0,pending=null;
@@ -104,11 +105,15 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   const pointerPoint=new THREE.Vector3(),endPoint=new THREE.Vector3(),aim=new THREE.Vector3();
   const connectorRay=new THREE.Raycaster();
 
+  function showPatchTarget(target,disconnect=false){
+    ring.visible=!!target;
+    ring.material.color.setHex(disconnect?0xff7a66:0xa0ffc3);
+  }
   function cancelPatch(){
     if(!pending)return false;
     cables.remove(pending.wire);
     pending=null;
-    cables.ring.visible=false;
+    showPatchTarget(null);
     redraw?.();
     return true;
   }
@@ -147,22 +152,21 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       if(depth<=0||depth>limit)continue;
       aim.add(ray.origin);
       const d=ray.distanceToPoint(aim);
-      if(d<distance){distance=d;best={port,distance:depth};}
+      if(d<distance){distance=d;best={port,distance:depth,offset:d};}
     }
     return best;
   }
   function pickPatch(ray,limit=Infinity){
-    connectorRay.ray.copy(ray);
-    connectorRay.far=limit;
     const socketHit=closest(ray,limit);
     if(pending){
       if(socketHit){
         const {port,distance}=socketHit;
         if(port.id===pending.port.id)return {action:'cancel',distance};
-        if(jumps.has(signature(port.id,pending.port.id)))return {action:'duplicate',port,distance};
+        const wire=jumps.get(signature(port.id,pending.port.id));
+        if(wire)return {action:'disconnect',port,wire,distance};
         return {action:'finish',port,distance};
       }
-      connectorRay.far=Infinity;
+      connectorRay.ray.copy(ray);
       const plug=pending.wire.bPlug;
       const hit=connectorRay.intersectObjects([...plug.body,plug.inlet],false)[0];
       // The free plug follows the pointer. Allow a small margin around the grip.
@@ -171,42 +175,38 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       if(hit||ray.distanceToPoint(aim)<.58)return {action:'cancel',distance:hit?.distance??ray.origin.distanceTo(aim)};
       return null;
     }
+    if(socketHit)return {action:'start',...socketHit};
     let nearest=null;
     for(const wire of jumps.values()){
-      for(const [id,plug] of [[wire.a,wire.aPlug],[wire.b,wire.bPlug]]){
-        if(ray.distanceToPoint(plug.group.position)>.95)continue;
-        const port=byId.get(id);
-        const top=stacks.get(id).at(-1)===wire;
-        const hit=connectorRay.intersectObjects(top?[...plug.body,plug.inlet]:plug.body,false)[0];
-        if(hit&&(!nearest||hit.distance<nearest.distance)){
-          nearest=hit.object===plug.inlet
-            ?{action:'start',port,distance:hit.distance}
-            :{action:'remove',wire,distance:hit.distance};
-        }
+      if(!ray.intersectsBox(wire.bounds))continue;
+      const {nodes}=wire;
+      // Leave the segments next to both plugs to the socket interaction.
+      for(let i=2;i<nodes.length-3;i++){
+        if(ray.distanceSqToSegment(nodes[i],nodes[i+1],aim)>.22**2)continue;
+        const distance=ray.origin.distanceTo(aim);
+        if(distance<=limit&&(!nearest||distance<nearest.distance))nearest={action:'remove',wire,distance};
       }
     }
-    if(nearest)return nearest;
-    if(socketHit&&!stacks.has(socketHit.port.id))return {action:'start',...socketHit};
-    return null;
+    return nearest;
   }
   function movePatch(ray,dt,limit){
     if(!pending)return false;
     const {wire,port}=pending;
     const start=atSocket(port);
     const target=closest(ray,limit)?.port;
-    const snap=target&&target!==port&&!jumps.has(signature(port.id,target.id))?target:null;
+    const snap=target&&target!==port?target:null;
     if(snap){
       endPoint.copy(atSocket(snap));
-      cables.ring.position.copy(endPoint).add(new THREE.Vector3(0,0,.035));
-    }else{
-      if(!ray.intersectPlane(pointerPlane,pointerPoint))return false;
+      ring.position.copy(endPoint);
+      ring.position.z+=.035;
+    }else if(ray.intersectPlane(pointerPlane,pointerPoint)){
       endPoint.set(THREE.MathUtils.clamp(pointerPoint.x,start.x-65,start.x+65),
         THREE.MathUtils.clamp(pointerPoint.y,start.y-65,start.y+65),surface+.53);
       // Show both ends as soon as a lead is picked up.
       if(endPoint.distanceToSquared(start)<.24)endPoint.set(start.x+1.32,start.y-.30,start.z+.24);
-    }
-    const ringChanged=cables.ring.visible!==!!snap;
-    cables.ring.visible=!!snap;
+    }else endPoint.copy(wire.bPlug.group.position);
+    const ringChanged=ring.visible!==!!snap;
+    showPatchTarget(snap,!!snap&&jumps.has(signature(port.id,snap.id)));
     if(!ringChanged&&pending.target===snap&&wire.bPlug.group.position.distanceToSquared(endPoint)<.0004)return false;
     const end=wire.bPlug.group.position.clone().lerp(endPoint,dt>0?1-Math.exp(-dt*28):1);
     pending.moving=end.distanceToSquared(endPoint)>.0004;
@@ -235,14 +235,13 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       notify('已插入 '+port.label+' · 移到另一孔位接线，点击悬空接头取消');
     }else if(action==='cancel'){
       cancelPatch();
-    }else if(action==='remove'){
+    }else if(action==='remove'||action==='disconnect'){
+      if(action==='disconnect')cancelPatch();
       setPatch(wire.a,wire.b,false);
-    }else if(action==='duplicate'){
-      notify('这两个孔位已经连通，请选择另一孔位');
     }else if(action==='finish'){
       const first=pending.port;
       const loose=pending.wire;
-      pending=null;cables.ring.visible=false;
+      pending=null;showPatchTarget(null);
       changePatch(first.id,port.id,true,loose);
       loose.awake=true;
       loose.stillFor=0;
@@ -252,11 +251,11 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   }
   function describePatch(hit){
     switch(hit?.action){
-      case 'start':return hit.port.label+(stacks.has(hit.port.id)?' · 点击叠插跳线':' · 点击插入跳线');
+      case 'start':return hit.port.label+(stacks.has(hit.port.id)?' · 点击叠插跳线（再点已连孔可拔线）':' · 点击插入跳线');
       case 'finish':return pending.port.label+' → '+hit.port.label+' · 点击接入';
       case 'cancel':return '点击接头取消接线';
-      case 'duplicate':return '两孔已接通 · 请选择另一孔';
-      case 'remove':return hit.wire.mesh.name+' · 点击拔线';
+      case 'disconnect':return pending.port.label+' ↔ '+hit.port.label+' 已连通 · 点击拔出此跳线';
+      case 'remove':return hit.wire.mesh.name+' · 点击线身拔线';
       default:return pending?'移到孔位接线 · 点击悬空接头取消':null;
     }
   }
@@ -497,6 +496,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     portPos(id){const port=byId.get(id);return port?atSocket(port):null;},
     get jumpPlugs(){return [...jumps.values()].map(w=>{board.updateWorldMatrix(true,true);return {a:w.a,b:w.b,key:signature(w.a,w.b),aWorld:w.aPlug.group.getWorldPosition(new THREE.Vector3()).toArray(),bWorld:w.bPlug.group.getWorldPosition(new THREE.Vector3()).toArray()};});},
     get patchHeld(){return !!pending;},
+    get patchOrigin(){return pending?.port?.id??null;},
+    get patchTarget(){return pending?.target?.id??null;},
     get patchMoving(){return !!pending?.moving;},
     hasPatch:(a,b)=>jumps.has(signature(terminal(a),terminal(b))),
     get powered(){return settings.power;},

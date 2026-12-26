@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420">
-  <rect width="600" height="420" fill="#fffdf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="580" viewBox="0 0 600 580">
+  <rect width="600" height="580" fill="#fffdf8"/>
   <g font-family="Microsoft YaHei, sans-serif" fill="#192b3a">
     <text x="60" y="75" font-size="29" font-weight="700">实验 00 体验卡记录表</text>
     <text x="60" y="116" font-size="16" fill="#516374">记录已确认的 CH1 测量值</text>
@@ -7,10 +7,13 @@
     <text x="60" y="256" font-size="19">峰峰值</text>
     <text x="465" y="181" font-size="17">Hz</text>
     <text x="465" y="256" font-size="17">V</text>
-    <text x="60" y="350" font-size="16" fill="#516374">填完两格后关闭记录表，在提词带提交。</text>
+    <text x="60" y="305" font-size="19">CH1 波形图</text>
+    <text x="60" y="540" font-size="16" fill="#516374">录入 CH1 波形并填好两项读数，关闭记录表后在提词带提交。</text>
   </g>
   <g fill="none" stroke="#6e8599">
     <rect x="250" y="155" width="200" height="40"/>
     <rect x="250" y="230" width="200" height="40"/>
   </g>
+  <rect x="60" y="315" width="480" height="180" fill="#ffffff" stroke="#6e8599"/>
+  <path d="M60 405H540 M300 315V495" fill="none" stroke="#d4dce3" stroke-dasharray="5 5"/>
 </svg>
