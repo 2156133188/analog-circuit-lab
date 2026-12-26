@@ -1,5 +1,5 @@
-@import url('../ui/tokens.css?v=ui-19');
-@import url('../ui/components.css?v=ui-19');
+@import url('../ui/tokens.css?v=ui-24');
+@import url('../ui/components.css?v=ui-24');
 
 .cmp-workspace {
   box-sizing: border-box;
@@ -50,6 +50,7 @@
 .cmp-heading h1 { margin: .2rem 0 0; font-size: clamp(1.48rem, 1.3rem + .85vw, 2.05rem); font-weight: var(--weight-semibold); line-height: 1.22; letter-spacing: var(--tracking-title); }
 .cmp-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .cmp-actions .lab-btn, .cmp-bottom .lab-btn, .cmp-modal-actions .lab-btn, .cmp-diagnostic .lab-btn, .cmp-jump .lab-btn { min-block-size: 2.5rem; }
+.cmp-workspace .lab-btn .lab-icon { width: var(--icon-size-sm); height: var(--icon-size-sm); }
 
 .cmp-summary {
   display: grid;

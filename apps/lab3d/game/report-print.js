@@ -56,6 +56,7 @@ export function exportFilledReport({course,pages,values,getSimSnapshot,handoutUr
   const formulas=reference?.formulas.map(formula=>`<p>${renderMath(formula)}</p>`).join('');
   const renderSheets=(includeReference,diagrams)=>pages.map((page,index)=>{
     const fields=page.fields.map((field,fieldIndex)=>{
+      if(field.hidden)return '';
       const value=values[`${index}:${fieldIndex}`];
       const style=Object.entries(boxStyle(field.box,page)).map(([property,size])=>`${property}:${size}`).join(';');
       if(reference&&index===0){

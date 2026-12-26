@@ -1,4 +1,5 @@
 import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
+import {formatReportValue,roundReportNumber as formatReading} from './report-number.js';
 
 const reportSweepFrequencies=[800,900,950,1000,1050,1100,1200,1300];
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
@@ -53,8 +54,7 @@ const numberFromReport=(values,page,field)=>{
   return Number.isFinite(value)?value*scale:null;
 };
 
-const recordField=(page,field,value)=>({page,field,value});
-const formatReading=value=>Number.isFinite(value)?String(Number(value.toPrecision(5))):'';
+const recordField=(page,field,value)=>({page,field,value:formatReportValue(value)});
 const acLeads=['genTip','genGnd','ch1Tip','ch1Gnd','ch2Tip','ch2Gnd'];
 const leadNames={genTip:'发生器信号线',genGnd:'发生器地线',ch1Tip:'CH1 探头',ch1Gnd:'CH1 地夹',
   ch2Tip:'CH2 探头',ch2Gnd:'CH2 地夹',psuPlus:'电源正端',psuMinus:'电源回路',dmmRed:'万用表红表笔',dmmBlack:'万用表黑表笔'};
@@ -153,9 +153,9 @@ function experiment09Steps(data={}){
       {action:valid?'capture':undefined,key,reading,record,detail,waiting:!valid,alert:!!result?.fault});
   }
   function report(page,field,title,text,record){
-    const fieldValue=record?.find(item=>item.page===page&&item.field===field)?.value;
+    const entry=record?.find(item=>item.page===page&&item.field===field);
     add('report:'+page+':'+field,title,text,{type:'report',station:'record',page,field},filled(values,page,field),
-      {action:'report',record:(Number.isFinite(fieldValue)||Array.isArray(fieldValue))?[recordField(page,field,fieldValue)]:[]});
+      {action:'report',record:entry?.value!=null&&entry.value!==''?[entry]:[]});
   }
   function adjustRp(prefix,title,text){
     const steady=result?.oscillating&&result?.settling&&result.scope?.vpp1>0&&

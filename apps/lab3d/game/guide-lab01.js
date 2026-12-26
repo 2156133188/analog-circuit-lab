@@ -1,9 +1,12 @@
 export const lab01Specs=[
-  {hz:1000,vpp:2.263,setting:'1 kHz · 0.800 Vrms'},
-  {hz:100,vpp:.566,setting:'100 Hz · 0.200 Vrms'},
-  {hz:10000,vpp:1,setting:'10 kHz · 1.000 Vpp'},
-  {hz:50000,vpp:3,setting:'50 kHz · 3.000 Vpp'}
-];
+  {hz:1000,vpp:2.263,amplitude:.8,unit:'Vrms'},
+  {hz:100,vpp:.566,amplitude:.2,unit:'Vrms'},
+  {hz:10000,amplitude:1,unit:'Vpp'},
+  {hz:50000,amplitude:3,unit:'Vpp'}
+].map(({hz,amplitude,unit,vpp=amplitude})=>({
+  hz,vpp,amplitude,unit,amplitudeLabel:`${amplitude} ${unit}`,
+  setting:`${hz>=1000?hz/1000+' kHz':hz+' Hz'} · ${amplitude.toFixed(3)} ${unit}`
+}));
 const meterRanges=[.001,.003,.01,.03,.1,.3,1,3,10];
 const samples=[['A','B'],['1','2'],['1','3'],['2','3']];
 const signalColumns=['实测频率 Hz','周期 μs','CH1 Vpp','CH1 Vrms','毫伏表量程 V','毫伏表读数 V'];
@@ -59,7 +62,7 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
     if(state.waveform!=='sine')return signal(3,'sine','设置正弦波','用 FUNC 切到正弦波。',control('waveform','gen'),{automation:{type:'setting',key:'waveform',value:'sine'}});
     if(!near(state.frequency,spec.hz,spec.hz*.002))return signal(3,'freq:'+row,'设置 '+spec.setting,'按 FREQ 输入 '+spec.hz+' Hz，再按 Hz/Vpp 确认。',control('genFreq','gen'),{subtle:row>0,automation:{type:'setting',key:'frequency',value:spec.hz}});
     if(!near(state.vpp,spec.vpp,.006))return signal(3,'vpp:'+row,'设置 '+spec.setting,
-      row<2?'按 AMPL 输入 '+(row===0?'0.800':'0.200')+'，按 kHz/Vrms 确认。':'按 AMPL 输入 '+spec.vpp.toFixed(3)+'，按 Hz/Vpp 确认。',
+      '按 AMPL 输入 '+spec.amplitude.toFixed(3)+'，按 '+(spec.unit==='Vrms'?'kHz/Vrms':'Hz/Vpp')+' 确认。',
       control('vpp','gen'),{subtle:row>0,automation:{type:'setting',key:'vpp',value:spec.vpp}});
     if(!state.genOn)return signal(3,'output','打开 MAIN 输出','按 OUTPUT，打开主输出。',control('genOn','gen'),{automation:{type:'setting',key:'genOn',value:true}});
     if(!state.ch1On)return signal(3,'channel','打开示波器 CH1','按黄色 CH 1，显示输入波形。',control('ch1','scope'),{automation:{type:'setting',key:'ch1On',value:true}});

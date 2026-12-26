@@ -62,8 +62,10 @@ body { text-autospace: normal; }
   --button-border: transparent;
   --button-hover: var(--control-hover);
   --button-active: rgba(0,0,0,.10);
-  --button-hover-border: transparent;
-  --button-active-border: transparent;
+  --button-hover-border: var(--button-border);
+  --button-active-border: var(--button-border);
+  --button-hover-fg: var(--button-fg);
+  --button-active-fg: var(--button-hover-fg);
   --button-shadow: none;
   --button-hover-shadow: var(--button-shadow);
   --button-active-shadow: var(--button-shadow);
@@ -89,29 +91,63 @@ body { text-autospace: normal; }
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-press);
+    box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-press);
 }
 
-.lab-btn--primary {
-  --button-bg: var(--accent-gradient);
+.lab-btn--primary, .lab-btn--danger-primary {
   --button-fg: var(--text-on-accent);
-  --button-hover: var(--accent-gradient-hover);
-  --button-active: var(--accent-gradient-active);
-  --button-shadow: var(--accent-shadow);
-  --button-hover-shadow: var(--accent-shadow-hover);
-  --button-active-shadow: var(--accent-shadow-pressed);
+  --button-shadow: var(--button-filled-shadow);
+  --button-active-shadow: var(--control-pressed);
+}
+.lab-btn--primary {
+  --button-bg: var(--accent-primary);
+  --button-hover: var(--accent-hover);
+  --button-active: var(--accent-pressed);
   border-radius: var(--radius-pill);
 }
 .lab-btn--secondary { --button-bg: var(--surface-secondary); }
 .lab-btn--subtle { --button-bg: rgba(0,0,0,.028); }
-.lab-btn--toolbar, .lab-btn--ghost, .lab-btn--danger { --button-bg: transparent; }
+.lab-btn--toolbar, .lab-btn--neutral, .lab-btn--ghost, .lab-btn--danger { --button-bg: transparent; }
 .lab-btn--ghost { --button-fg: var(--label-secondary); }
 .lab-btn--danger { --button-fg: var(--text-danger); --button-hover: var(--status-danger-soft); }
 .lab-btn--danger-primary {
   --button-bg: var(--status-danger);
   --button-hover: var(--status-danger-hover);
   --button-active: var(--status-danger-active);
-  --button-fg: var(--text-on-accent);
+}
+.lab-btn--accent-soft,
+.lab-btn:where(.lab-btn--toolbar, .lab-btn--neutral):is([aria-pressed="true"], [aria-expanded="true"], .is-active),
+.lab-btn:where(.lab-btn--ghost, .lab-btn--subtle):is([aria-pressed="true"], .is-active) {
+  --button-bg: var(--accent-soft);
+  --button-hover: var(--accent-soft-hover);
+  --button-active: var(--accent-soft-active);
+  --button-fg: var(--text-accent-soft);
+  --button-shadow: inset 0 0 0 var(--line-width) var(--accent-ring);
+}
+.lab-btn--accent-soft {
+  --button-border: var(--accent-ring);
+  --button-shadow: none;
+}
+.lab-btn--warning-soft {
+  --button-bg: var(--status-warning-soft);
+  --button-hover: var(--status-warning-soft-hover);
+  --button-active: var(--status-warning-soft-active);
+  --button-border: var(--status-warning-border);
+  --button-fg: var(--text-warning);
+}
+.lab-btn--warning-hover {
+  --button-hover: var(--status-warning-soft);
+  --button-active: var(--status-warning-soft-hover);
+  --button-hover-border: var(--status-warning-border);
+  --button-active-border: var(--status-warning-border);
+  --button-hover-fg: var(--text-warning);
+}
+.lab-btn--danger-soft {
+  --button-bg: var(--status-danger-soft);
+  --button-hover: var(--status-danger-soft-hover);
+  --button-active: var(--status-danger-soft-active);
+  --button-border: var(--status-danger-border);
+  --button-fg: var(--text-danger);
 }
 
 .lab-btn--sm { --button-size: var(--control-size-sm); --button-padding: .75rem; font-size: .875rem; }
@@ -119,30 +155,25 @@ body { text-autospace: normal; }
 .lab-btn--lg { --button-size: var(--control-size-lg); --button-padding: 1.625rem; font-size: 1rem; font-weight: 600; }
 .lab-btn--icon { inline-size: var(--button-size); block-size: var(--button-size); padding: 0; }
 
-.lab-btn:not(:disabled, [aria-disabled="true"]):hover {
+.lab-btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):hover {
   background: var(--button-hover);
   border-color: var(--button-hover-border);
   box-shadow: var(--button-hover-shadow);
+  color: var(--button-hover-fg);
 }
 
-.lab-btn:not(:disabled, [aria-disabled="true"]):active {
+.lab-btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active {
   background: var(--button-active);
   border-color: var(--button-active-border);
   box-shadow: var(--button-active-shadow);
+  color: var(--button-active-fg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lab-btn:not(:disabled, [aria-disabled="true"]):active {
+  .lab-btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active {
     transform: scale(0.985);
-    transition-duration: 85ms;
+    transition-duration: var(--dur-press);
   }
-}
-
-.lab-btn:is([aria-pressed="true"], .is-active):is(.lab-btn--ghost, .lab-btn--subtle, .lab-btn--toolbar):not(:disabled, [aria-disabled="true"]) {
-  --button-bg: var(--accent-soft);
-  --button-hover: var(--accent-soft-hover);
-  --button-active: var(--accent-soft-hover);
-  --button-fg: var(--text-accent);
 }
 
 .lab-btn:is(:disabled, [aria-disabled="true"]) {
@@ -151,11 +182,31 @@ body { text-autospace: normal; }
   box-shadow: none;
   color: var(--text-muted);
   cursor: not-allowed;
+  transform: none;
 }
 
-:is(.lab-btn--ghost, .lab-btn--toolbar):is(:disabled, [aria-disabled="true"]) {
+:is(.lab-btn--ghost, .lab-btn--toolbar, .lab-btn--neutral):is(:disabled, [aria-disabled="true"]) {
   background: var(--palette-transparent);
-  border-color: var(--palette-transparent);
+}
+
+.lab-btn[aria-busy="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+  box-shadow: none;
+  color: var(--text-accent-soft);
+  cursor: progress;
+  transform: none;
+}
+
+.lab-btn:has(> .lab-btn__busy-label) {
+  display: inline-grid;
+}
+.lab-btn > .lab-btn__label, .lab-btn > .lab-btn__busy-label {
+  grid-area: 1 / 1;
+}
+.lab-btn:not([aria-busy="true"]) > .lab-btn__busy-label,
+.lab-btn[aria-busy="true"] > .lab-btn__label {
+  visibility: hidden;
 }
 
 .lab-control-group, .lab-segmented {

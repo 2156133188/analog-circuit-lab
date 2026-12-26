@@ -12,7 +12,7 @@ const DIR='game/assets/course-documents/';
 const preLabTitleY={'01':473,'02':544,'05':605,'08':699,'09':584};
 
 export async function loadCourseDocuments(id) {
-  const version=id==='00'?'?v=ui-19':'';
+  const version=(id==='00'||id==='05')?'?v=ui-24':'';
   const response=await fetch(DIR+id+'/index.json'+version);
   if(!response.ok)throw new Error('无法打开本实验的讲义和记录表。');
   const manifest=await response.json();
@@ -372,7 +372,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
         if(answerPanel)addPreLabToggle(sheet,page);
       }
       page.fields?.forEach((field,i)=>{
-        if(index===0&&scratch&&(i===2||i===3))return;
+        if(field.hidden||(index===0&&scratch&&(i===2||i===3)))return;
         if(field.sketch)addSketch(sheet,field,i,page,index);
         else addField(sheet,field,i,page,index);
       });
@@ -649,11 +649,11 @@ export function createOriginalReport({scene,course,redraw,documents,onSave,getSi
     loadPageSvg:index=>open.reportPage(documents.report[index],index),
     get normal(){return new THREE.Vector3(0,0,1).applyQuaternion(surface.quaternion).normalize();},
     setFields:open.setFields,
-    setCell(page,row,col,value){
+    setCell(page,row,col,value,additionalFields=[]){
       if(course.id!=='01'){open.setFields([{page,field:row,value}]);return true;}
       const index=guideFields.get(page+'/'+row+'/'+(col??1));
       if(index===undefined)return false;
-      open.setFields([{page:1,field:index,value}]);return true;
+      open.setFields([{page:1,field:index,value},...additionalFields]);return true;
     },
     readyField(page,field){
       if(course.id!=='01')return !!documents.report[page]?.fields?.[field];

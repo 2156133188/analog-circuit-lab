@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
-import {bindDemoSyncSwitch,buildQuestNodes,createTimeline,createTimelineTools,demoSyncSwitch,timelineIndex,timelineEntries} from './guide-timeline.js';
+import {roundReportNumber} from './report-number.js';
+import {bindDemoSyncSwitch,buildQuestNodes,createTimeline,createTimelineTools,demoSyncSwitch,helperLabels,timelineIndex,timelineEntries,updateDemoToggle} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
 import { icon } from './ui/icons.js';
 
@@ -46,18 +47,18 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
         <ol class="guide-todo" aria-label="步骤清单" hidden></ol>
         <div class="guide-actions">
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-restore-hints hidden>恢复提示（右键）</button>
-          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-toggle hidden></button>
-          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-step hidden>单步</button>
-          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-stop hidden>退出演示</button>
+          <button type="button" class="lab-btn lab-btn--sm" data-panel-demo-toggle hidden></button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-demo-step hidden>${icon('step-forward')} 单步</button>
+          <button type="button" class="lab-btn lab-btn--danger-soft lab-btn--sm" data-panel-demo-stop hidden>${icon('stop')} 退出演示</button>
           ${demoSyncSwitch(true)}
           <button type="button" class="guide-primary lab-btn lab-btn--primary lab-btn--sm" hidden></button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-locate>${icon('crosshair',{size:13})} 定位</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-trace title="追踪导线" hidden>追踪</button>
           <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-peek hidden><span></span></button>
-          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-auto hidden>帮我做</button>
+          <button type="button" class="lab-btn lab-btn--accent-soft lab-btn--sm" data-help-auto hidden>${helperLabels('帮我做')}</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-record hidden>记录到报告</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-skip-chip hidden>略过夹片</button>
-          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm guide-reset-step" data-reset-step hidden>${icon('rotate-ccw',{size:13})} 重置本步</button>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--warning-hover lab-btn--sm guide-reset-step" data-reset-step hidden>${icon('rotate-ccw',{size:13})} 重置本步</button>
           <section class="guide-principle" hidden>
             <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-more aria-controls="guide-principle-copy" aria-expanded="false">为什么这样做</button>
             <p class="guide-details" id="guide-principle-copy" hidden></p>
@@ -75,13 +76,13 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
         </header>
         <section class="quest-canvas-stage" aria-label="任务拓扑画布">
           <div class="quest-canvas-viewport"><div class="quest-node-layer"></div></div>
-          <div class="quest-canvas-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-out aria-label="缩小">${icon('zoom-out',{size:14})}</button><span data-zoom-reset>100%</span><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-in aria-label="放大">${icon('zoom-in',{size:14})}</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-center-current>${icon('target',{size:14})} 定位当前</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm quest-reset" data-reset-experiment hidden>${icon('rotate-ccw',{size:14})}<span>重置实验</span></button></div>
+          <div class="quest-canvas-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-out aria-label="缩小">${icon('zoom-out',{size:14})}</button><span data-zoom-reset>100%</span><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm lab-btn--icon" data-zoom-in aria-label="放大">${icon('zoom-in',{size:14})}</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-center-current>${icon('target',{size:14})} 定位当前</button><button type="button" class="lab-btn lab-btn--danger-soft lab-btn--sm quest-reset" data-reset-experiment hidden>${icon('rotate-ccw',{size:14})}<span>重置实验</span></button></div>
           <span class="quest-canvas-progress" aria-live="polite"></span>
         </section>
         <aside class="quest-inspector">
-          <header class="quest-inspector-head"><span class="quest-inspector-code"></span><span class="quest-inspector-phase"></span><h3 class="quest-inspector-title"></h3><p class="quest-inspector-count"></p><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-node-jump hidden></button></header>
+          <header class="quest-inspector-head"><span class="quest-inspector-code"></span><span class="quest-inspector-phase"></span><h3 class="quest-inspector-title"></h3><p class="quest-inspector-count"></p><button type="button" class="lab-btn lab-btn--sm" data-node-jump hidden></button></header>
           <div class="guide-timeline-frame"><p class="guide-search-results" role="status" hidden></p><ol class="guide-timeline" aria-label="实验步骤" tabindex="0"></ol><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-search-more hidden>显示更多结果</button></div>
-          <div class="guide-drawer-tools"><div class="guide-timeline-controls"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-back>${icon('chevron-left',{size:13})} 上一步</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-current>回到当前</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-step-forward>下一步 ${icon('chevron-right',{size:13})}</button></div></div>
+          <div class="guide-drawer-tools"><div class="guide-timeline-controls"><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-step-back>${icon('chevron-left',{size:13})} 上一步</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-current>回到当前</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-step-forward>下一步 ${icon('chevron-right',{size:13})}</button></div></div>
           <div class="guide-scratch" hidden></div>
         </aside>
       </section>
@@ -121,8 +122,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   const resetExperimentButton=drawer.querySelector('[data-reset-experiment]');
   const resetStepButton=card.querySelector('[data-reset-step]');
   const skipChip=card.querySelector('[data-skip-chip]');
-  let resetTimer;
+  let resetTimer,locateTimer;
   const navigation=document.getElementById('course-nav');
+  const hudPills=document.getElementById('hud-pill-row');
   const demoExitPill=document.getElementById('demo-exit-pill');
   const navToggle=navigation?.querySelector('#nav-timeline-toggle');
   const navProgress=navToggle?.querySelector('.nav-progress');
@@ -321,6 +323,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   });
   resizeObserver.observe(card);
   if(navigation)resizeObserver.observe(navigation);
+  if(hudPills)resizeObserver.observe(hudPills);
   function persistProgress(){
     return {taken,captures:structuredClone(captures),submitted:structuredClone(submitted),
       skippedRows:[...skippedRows],skippedFields:[...skippedFields],skippedSteps:[...skippedSteps]};
@@ -334,6 +337,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   function disarmReset(){
     clearTimeout(resetTimer);
     delete resetExperimentButton.dataset.armed;
+    resetExperimentButton.classList.replace('lab-btn--danger-primary','lab-btn--danger-soft');
     resetExperimentButton.querySelector('span').textContent='重置实验';
   }
   if(assist){
@@ -367,6 +371,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     resetExperimentButton.onclick=()=>{
       if(resetExperimentButton.dataset.armed){disarmReset();void resetExperiment();return;}
       resetExperimentButton.dataset.armed='true';
+      resetExperimentButton.classList.replace('lab-btn--danger-soft','lab-btn--danger-primary');
       resetExperimentButton.querySelector('span').textContent='确认重置？';
       resetTimer=setTimeout(disarmReset,4000);
     };
@@ -667,22 +672,21 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       const idle=!helper.locked;
       demoSync.checked=toolView.demoSync;
       demoSync.closest('label').hidden=idle;
-      demoToggle.hidden=demoStop.hidden=idle;
-      demoToggle.textContent=toolView.demo==='playing'?'暂停':toolView.demo==='finished'?'重播演示':'继续演示';
+      demoToggle.hidden=false;
+      demoStop.hidden=toolView.demo==='idle';
+      updateDemoToggle(demoToggle,toolView.demo);
       demoStep.hidden=toolView.demo!=='paused';
       demoStep.disabled=busy;
       panelAuto.hidden=!idle||!toolView.canAuto;
       panelAuto.disabled=busy;
-      panelAuto.textContent=toolView.running?'执行中…':'帮我做';
       panelAuto.setAttribute('aria-busy',String(toolView.running));
       panelRecord.hidden=!idle||!toolView.canRecord;
       panelRecord.disabled=busy;
-      // Preserve step actions first, then prefer recording over automation.
-      const featured=!primary.hidden?primary:!panelRecord.hidden?panelRecord:panelAuto;
-      for(const action of [primary,panelRecord,panelAuto]){
-        action.classList.toggle('lab-btn--primary',action===featured);
-        action.classList.toggle('lab-btn--toolbar',action!==featured);
-      }
+      panelRecord.classList.toggle('lab-btn--primary',primary.hidden);
+      panelRecord.classList.toggle('lab-btn--toolbar',!primary.hidden);
+      const autoIsPrimary=primary.hidden&&panelRecord.hidden;
+      panelAuto.classList.toggle('lab-btn--primary',autoIsPrimary);
+      panelAuto.classList.toggle('lab-btn--accent-soft',!autoIsPrimary);
     }
     if(!lesson)updateScratch(sandbox?.captures??captures);
     return step;
@@ -692,14 +696,14 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const items=[];
     lab01Specs.forEach(({setting},row)=>{
       const reading=readings['signal:'+row];
-      if(reading)items.push([setting,Number(reading[2]).toFixed(3)+' Vpp']);
+      if(reading)items.push([setting,roundReportNumber(reading[2])+' Vpp']);
     });
     devices.forEach((pair,row)=>{
       [1,2].forEach(column=>{
         const reading=readings['device:'+row+':'+column];
         if(reading){
           const value=reading[0];
-          items.push([pair+' · '+(column===1?'正向':'换向'),typeof value==='number'?value.toFixed(3)+' V':String(value)]);
+          items.push([pair+' · '+(column===1?'正向':'换向'),typeof value==='number'?roundReportNumber(value)+' V':String(value)]);
         }
       });
     });
@@ -781,6 +785,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   }
   locate.onclick=()=>{
     if(!step)return;
+    clearTimeout(locateTimer);
+    locate.classList.add('lab-btn--accent-soft');
+    locateTimer=setTimeout(()=>{
+      locateTimer=null;
+      locate.classList.toggle('lab-btn--accent-soft',card.classList.contains('guide-offscreen'));
+    },600);
     onLocate?.();
     forced=true;linger=null;layoutDirty=true;
     focusRef(step.anchor);
@@ -815,10 +825,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     focusRef(ref);
   }
   function occupiedRects(){
-    return [card,navigation,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect())
+    return [card,navigation,hudPills,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect())
       .filter(rect=>rect?.width&&rect.height);
   }
-  function updateCues(data,width,height,occupied){
+  function updateCues(data,width,height,occupied,unit){
     const wanted=[];
     if(step&&step.id!=='done'&&!step.browse){
       wanted.push({ref:step.anchor,label:cueLabel(step.anchor,data)});
@@ -838,8 +848,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       let dx=local.x,dy=-local.y;
       if(local.z>=0){dx=-dx;dy=-dy;}
       if(Math.hypot(dx,dy)<1e-6){dx=0;dy=1;}
-      const cx=width/2,cy=height/2,halfWidth=Math.min(84,Math.max(32,width/2-12)),halfHeight=16;
-      const minX=halfWidth+10,maxX=width-minX,minY=halfHeight+10,maxY=height-minY;
+      const cx=width/2,cy=height/2,halfWidth=Math.min(90*unit,Math.max(32*unit,width/2-12*unit)),halfHeight=18*unit;
+      const edgeGap=10*unit, obstacleGap=8*unit;
+      const minX=halfWidth+edgeGap,maxX=width-minX,minY=halfHeight+edgeGap,maxY=height-minY;
       const tx=dx>0?(maxX-cx)/dx:dx<0?(minX-cx)/dx:Infinity;
       const ty=dy>0?(maxY-cy)/dy:dy<0?(minY-cy)/dy:Infinity;
       const t=Math.min(tx,ty);
@@ -847,8 +858,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       const obstacles=[...occupied,...placed.map(entry=>entry.rect)];
       const candidates=[desired];
       for(const rect of obstacles){
-        candidates.push({x:rect.left-halfWidth-8,y:desired.y},{x:rect.right+halfWidth+8,y:desired.y},
-          {x:desired.x,y:rect.top-halfHeight-8},{x:desired.x,y:rect.bottom+halfHeight+8});
+        candidates.push({x:rect.left-halfWidth-obstacleGap,y:desired.y},{x:rect.right+halfWidth+obstacleGap,y:desired.y},
+          {x:desired.x,y:rect.top-halfHeight-obstacleGap},{x:desired.x,y:rect.bottom+halfHeight+obstacleGap});
       }
       let nearest,distance=Infinity;
       for(const candidate of candidates){
@@ -859,9 +870,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
         if(shift<distance){nearest={x,y,rect};distance=shift;}
       }
       if(nearest){
-        const buttonWidth=Math.min(168,Math.max(64,item.label.length*7+43));
+        const buttonWidth=Math.min(180,Math.max(64,item.label.length*7+43))*unit;
         nearest.rect={left:nearest.x-buttonWidth/2,right:nearest.x+buttonWidth/2,
-          top:nearest.y-18,bottom:nearest.y+18};
+          top:nearest.y-halfHeight,bottom:nearest.y+halfHeight};
         placed.push({item,...nearest,angle:Math.atan2(dy,dx)*180/Math.PI});
       }
     }
@@ -885,8 +896,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     bubble.hidden=true;target.hidden=true;secondary.hidden=true;cues.hidden=true;
     line.style.visibility='hidden';
   }
-  function positionLabel(point,width,height,occupied,protect){
-    const bw=bubble.offsetWidth,bh=bubble.offsetHeight,gap=28;
+  function positionLabel(point,width,height,occupied,protect,unit){
+    const {width:bw,height:bh}=bubble.getBoundingClientRect();
+    const gap=28*unit,edgeGap=8*unit;
     const candidates=[
       {x:point.x+gap,y:point.y-bh/2},{x:point.x-bw-gap,y:point.y-bh/2},
       {x:point.x-bw/2,y:point.y-bh-gap},{x:point.x-bw/2,y:point.y+gap},
@@ -896,7 +908,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     let winner,score=Infinity,leastOverlap=Infinity;
     for(const [i,{x,y}] of candidates.entries()){
       const rect={left:x,right:x+bw,top:y,bottom:y+bh};
-      if(x<8||y<8||rect.right>width-8||rect.bottom>height-8)continue;
+      if(x<edgeGap||y<edgeGap||rect.right>width-edgeGap||rect.bottom>height-edgeGap)continue;
       if(occupied.some(obstacle=>overlapArea(rect,obstacle)))continue;
       const overlap=protect?overlapArea(rect,protect):0;
       const distance=Math.hypot(Math.max(x-point.x,point.x-rect.right,0),Math.max(y-point.y,point.y-rect.bottom,0));
@@ -956,8 +968,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const real=Boolean(point&&visible(world,ref));
     const dmm=data.focused==='dmm';
     card.classList.toggle('guide-offscreen',!real);
+    locate.classList.toggle('lab-btn--accent-soft',!real||Boolean(locateTimer));
     if(step.id==='done'&&!linger&&!reaction){hideCues();return more();}
-    updateCues(data,width,height,occupied);
+    const unit=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
+    updateCues(data,width,height,occupied,unit);
     line.style.visibility='hidden';
     bubble.hidden=true;target.hidden=true;secondary.hidden=true;
     if(!real)return more();
@@ -991,7 +1005,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const face=['scope','gen','dmm','millivolt'].includes(data.focused);
     const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
       data.focused==='record'&&ref.type!=='report'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
-    positionLabel(point,width,height,occupied,protect);
+    positionLabel(point,width,height,occupied,protect,unit);
     return more();
   }
   return {
@@ -1040,6 +1054,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     get cardInset(){return 0;},
     dispose(){
       clearTimeout(resetTimer);
+      clearTimeout(locateTimer);
       if(demoExitPill){
         demoExitPill.hidden=true;
         demoExitPill.removeEventListener('click',exitDemoFromPill);

@@ -314,7 +314,9 @@ function tutorialEvent(type,station){
   if(flag&&!view[flag]){view[flag]=true;guide.refresh();}
 }
 window.addEventListener('lab:reader-toggle',event=>{
-  if(!event.detail.open||!playing)return;
+  const {open,kind}=event.detail;
+  document.getElementById(kind==='report'?'nav-report':'nav-handout').setAttribute('aria-expanded',String(open));
+  if(!open||!playing)return;
   clearPointer(true);
   tutorialEvent('document');
 });
@@ -650,9 +652,11 @@ function updateHover(){
    (id||hit.type==='patch'||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp'||hardware?.chipHolder?.describe(raycaster.ray))?'pointer':'default';
  showTip(describe(hit));
 }
-canvas.addEventListener('contextmenu',event=>{
-  event.preventDefault();
+window.addEventListener('contextmenu',event=>{
   if(!playing||transitioning||!course?.guided||!guide||guide.drawerOpen||document.querySelector('dialog[open]'))return;
+  const {target}=event;
+  if(target?.closest?.('input, textarea, select, [contenteditable="true"], .scope-wave-card'))return;
+  event.preventDefault();
   const visible=guide.toggleHints();
   show(visible?'已开启详细引导提示 · 右键可随时关闭':'已关闭详细提示（仅保留步骤清单）· 右键恢复',2600);
   tutorialEvent('hints');
@@ -919,7 +923,12 @@ function initViewSettings(){
   dialog.querySelector('.lab-settings-close').addEventListener('click',()=>dialog.close());
   dialog.querySelector('.lab-settings-done').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
-  button.addEventListener('click',()=>{sync();if(!dialog.open)dialog.showModal();});
+  dialog.addEventListener('close',()=>button.setAttribute('aria-expanded','false'));
+  button.addEventListener('click',()=>{
+    sync();
+    if(!dialog.open)dialog.showModal();
+    button.setAttribute('aria-expanded','true');
+  });
   sync();
 }
 initViewSettings();

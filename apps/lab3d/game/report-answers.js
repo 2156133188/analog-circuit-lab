@@ -1,4 +1,9 @@
 import {metrics05,kcmr05} from './analog-course-guide.js';
+import {lab01Specs} from './guide-lab01.js';
+import {waveformTarget} from './waveform-card.js';
+import {formatReportValue,roundReportNumber} from './report-number.js';
+
+export {roundReportNumber};
 
 // Standard answers, computed report values and sketch strokes used by the
 // "帮我做这一步" assistant. Everything here is deterministic data taken from the
@@ -6,11 +11,14 @@ import {metrics05,kcmr05} from './analog-course-guide.js';
 // clicks the helper button (jumping ahead never auto-fills the report).
 
 const SKETCH02_AMP={"strokes":[[[120,28],[126,28],[131.9,28],[137.9,28],[143.8,28],[149.8,28],[155.7,28],[161.7,28],[167.7,28],[173.6,28],[179.6,28],[185.5,28],[191.5,28],[197.4,28],[203.4,28],[209.4,28],[215.3,28],[221.3,28],[227.2,28],[233.2,28],[239.1,28],[245.1,28],[251.1,28],[257,28],[263,28],[268.9,28],[274.9,28],[280.9,28],[286.8,28],[292.8,28],[298.7,28],[304.7,28],[310.6,28],[316.6,28],[322.6,28],[328.5,28],[334.5,28],[340.4,28],[346.4,28],[352.3,28],[358.3,28],[364.3,28],[370.2,28],[376.2,28],[382.1,28],[388.1,28],[394,28],[400,28]],[[246,46],[252.7,46],[259.3,46],[266,46]],[[266,46],[266,52.3],[266,58.5],[266,64.8],[266,71],[266,77.3],[266,83.5],[266,89.8],[266,96]],[[266,96],[259.3,96],[252.7,96],[246,96]],[[246,96],[246,89.8],[246,83.5],[246,77.3],[246,71],[246,64.8],[246,58.5],[246,52.3],[246,46]],[[256,28],[256,34],[256,40],[256,46]],[[256,96],[256,101.8],[256,107.5],[256,113.3],[256,119],[256,124.8],[256,130.5],[256,136.3],[256,142]],[[280,164],[279.4,169.3],[277.6,174.4],[274.8,179],[271,182.8],[266.4,185.6],[261.3,187.4],[256,188],[250.7,187.4],[245.6,185.6],[241,182.8],[237.2,179],[234.4,174.4],[232.6,169.3],[232,164],[232.6,158.7],[234.4,153.6],[237.2,149],[241,145.2],[245.6,142.4],[250.7,140.6],[256,140],[261.3,140.6],[266.4,142.4],[271,145.2],[274.8,149],[277.6,153.6],[279.4,158.7],[280,164]],[[236,150],[236,155.6],[236,161.2],[236,166.8],[236,172.4],[236,178]],[[196,164],[201.7,164],[207.4,164],[213.1,164],[218.9,164],[224.6,164],[230.3,164],[236,164]],[[236,172],[241.1,174.3],[246.3,176.6],[251.4,178.9],[256.6,181.1],[261.7,183.4],[266.9,185.7],[272,188]],[[272,188],[272,193],[272,198]],[[262,198],[268.7,198],[275.3,198],[282,198]],[[282,198],[282,204],[282,210],[282,216],[282,222],[282,228]],[[282,228],[275.3,228],[268.7,228],[262,228]],[[262,228],[262,222],[262,216],[262,210],[262,204],[262,198]],[[272,228],[272,233.3],[272,238.7],[272,244]],[[100,244],[106,244],[112.1,244],[118.1,244],[124.2,244],[130.2,244],[136.2,244],[142.3,244],[148.3,244],[154.3,244],[160.4,244],[166.4,244],[172.5,244],[178.5,244],[184.5,244],[190.6,244],[196.6,244],[202.6,244],[208.7,244],[214.7,244],[220.8,244],[226.8,244],[232.8,244],[238.9,244],[244.9,244],[250.9,244],[257,244],[263,244],[269.1,244],[275.1,244],[281.1,244],[287.2,244],[293.2,244],[299.2,244],[305.3,244],[311.3,244],[317.4,244],[323.4,244],[329.4,244],[335.5,244],[341.5,244],[347.5,244],[353.6,244],[359.6,244],[365.7,244],[371.7,244],[377.7,244],[383.8,244],[389.8,244],[395.8,244],[401.9,244],[407.9,244],[414,244],[420,244]],[[54,164],[60.3,164],[66.6,164],[72.9,164],[79.1,164],[85.4,164],[91.7,164],[98,164]],[[98,150],[98,155.6],[98,161.2],[98,166.8],[98,172.4],[98,178]],[[108,150],[108,155.6],[108,161.2],[108,166.8],[108,172.4],[108,178]],[[108,164],[113.9,164],[119.7,164],[125.6,164],[131.5,164],[137.3,164],[143.2,164],[149.1,164],[154.9,164],[160.8,164],[166.7,164],[172.5,164],[178.4,164],[184.3,164],[190.1,164],[196,164]],[[256,142],[262.2,142],[268.4,142],[274.6,142],[280.8,142],[287,142],[293.2,142],[299.4,142],[305.6,142],[311.8,142],[318,142]],[[318,128],[318,133.6],[318,139.2],[318,144.8],[318,150.4],[318,156]],[[328,128],[328,133.6],[328,139.2],[328,144.8],[328,150.4],[328,156]],[[328,142],[333.8,142],[339.7,142],[345.5,142],[351.4,142],[357.2,142],[363.1,142],[368.9,142],[374.8,142],[380.6,142],[386.5,142],[392.3,142],[398.2,142],[404,142]],[[404,142],[404,148.7],[404,155.3],[404,162]],[[392,162],[398,162],[404,162],[410,162],[416,162]],[[392,162],[398,162],[404,162],[410,162],[416,162]],[[416,162],[416,167.8],[416,173.5],[416,179.3],[416,185],[416,190.8],[416,196.5],[416,202.3],[416,208]],[[416,208],[410,208],[404,208],[398,208],[392,208]],[[392,208],[392,202.3],[392,196.5],[392,190.8],[392,185],[392,179.3],[392,173.5],[392,167.8],[392,162]],[[404,208],[404,214],[404,220],[404,226],[404,232],[404,238],[404,244]],[[404,244],[404,244]],[[396,244],[401.3,244],[406.7,244],[412,244]],[[400,248],[408,248]],[[122,244],[128.7,244],[135.3,244],[142,244]],[[128,249],[136,249]],[[266,244],[272,244],[278,244]],[[269,249],[275,249]],[[30,164],[36,164],[42,164],[48,164],[54,164]],[[44,158],[49,161],[54,164]],[[44,170],[49,167],[54,164]],[[404,142],[409.6,142],[415.2,142],[420.8,142],[426.4,142],[432,142]],[[422,136],[427,139],[432,142]],[[422,148],[427,145],[432,142]]]};
-const SKETCH02_WAVE={"strokes":[[[30,43.5],[31.9,42.6],[33.9,41.7],[35.8,40.8],[37.8,39.9],[39.7,39.1],[41.7,38.2],[43.6,37.4],[45.6,36.6],[47.5,35.9],[49.4,35.1],[51.4,34.5],[53.3,33.8],[55.3,33.3],[57.2,32.7],[59.2,32.2],[61.1,31.8],[63.1,31.4],[65,31.1],[66.9,30.9],[68.9,30.7],[70.8,30.6],[72.8,30.5],[74.7,30.5],[76.7,30.6],[78.6,30.7],[80.6,30.9],[82.5,31.1],[84.4,31.4],[86.4,31.8],[88.3,32.2],[90.3,32.7],[92.2,33.3],[94.2,33.8],[96.1,34.5],[98.1,35.1],[100,35.9],[101.9,36.6],[103.9,37.4],[105.8,38.2],[107.8,39.1],[109.7,39.9],[111.7,40.8],[113.6,41.7],[115.6,42.6],[117.5,43.5],[119.4,44.4],[121.4,45.3],[123.3,46.2],[125.3,47.1],[127.2,47.9],[129.2,48.8],[131.1,49.6],[133.1,50.4],[135,51.1],[136.9,51.9],[138.9,52.5],[140.8,53.2],[142.8,53.7],[144.7,54.3],[146.7,54.8],[148.6,55.2],[150.6,55.6],[152.5,55.9],[154.4,56.1],[156.4,56.3],[158.3,56.4],[160.3,56.5],[162.2,56.5],[164.2,56.4],[166.1,56.3],[168.1,56.1],[170,55.9],[171.9,55.6],[173.9,55.2],[175.8,54.8],[177.8,54.3],[179.7,53.7],[181.7,53.2],[183.6,52.5],[185.6,51.9],[187.5,51.1],[189.4,50.4],[191.4,49.6],[193.3,48.8],[195.3,47.9],[197.2,47.1],[199.2,46.2],[201.1,45.3],[203.1,44.4],[205,43.5]],[[30,131.5],[31.9,133.4],[33.9,135.3],[35.8,137.1],[37.8,138.9],[39.7,140.7],[41.7,142.5],[43.6,144.2],[45.6,145.8],[47.5,147.4],[49.4,148.9],[51.4,150.3],[53.3,151.6],[55.3,152.8],[57.2,153.9],[59.2,154.9],[61.1,155.8],[63.1,156.5],[65,157.2],[66.9,157.7],[68.9,158.1],[70.8,158.4],[72.8,158.5],[74.7,158.5],[76.7,158.4],[78.6,158.1],[80.6,157.7],[82.5,157.2],[84.4,156.5],[86.4,155.8],[88.3,154.9],[90.3,153.9],[92.2,152.8],[94.2,151.6],[96.1,150.3],[98.1,148.9],[100,147.4],[101.9,145.8],[103.9,144.2],[105.8,142.5],[107.8,140.7],[109.7,138.9],[111.7,137.1],[113.6,135.3],[115.6,133.4],[117.5,131.5],[119.4,129.6],[121.4,127.7],[123.3,125.9],[125.3,124.1],[127.2,122.3],[129.2,120.5],[131.1,118.8],[133.1,117.2],[135,115.6],[136.9,114.1],[138.9,112.7],[140.8,111.4],[142.8,110.2],[144.7,109.1],[146.7,108.1],[148.6,107.2],[150.6,106.5],[152.5,105.8],[154.4,105.3],[156.4,104.9],[158.3,104.6],[160.3,104.5],[162.2,104.5],[164.2,104.6],[166.1,104.9],[168.1,105.3],[170,105.8],[171.9,106.5],[173.9,107.2],[175.8,108.1],[177.8,109.1],[179.7,110.2],[181.7,111.4],[183.6,112.7],[185.6,114.1],[187.5,115.6],[189.4,117.2],[191.4,118.8],[193.3,120.5],[195.3,122.3],[197.2,124.1],[199.2,125.9],[201.1,127.7],[203.1,129.6],[205,131.5]]]};
+function sineStroke({xStart,xEnd,axisY},amplitude,cycles){
+  return Array.from({length:97},(_,i)=>{
+    const t=i/96;
+    return [xStart+(xEnd-xStart)*t,axisY-amplitude*Math.sin(2*Math.PI*cycles*t)];
+  });
+}
 const SKETCH05_DIFF={"strokes":[[[96,30],[102,30],[107.9,30],[113.9,30],[119.9,30],[125.8,30],[131.8,30],[137.7,30],[143.7,30],[149.7,30],[155.6,30],[161.6,30],[167.6,30],[173.5,30],[179.5,30],[185.5,30],[191.4,30],[197.4,30],[203.3,30],[209.3,30],[215.3,30],[221.2,30],[227.2,30],[233.2,30],[239.1,30],[245.1,30],[251.1,30],[257,30],[263,30],[268.9,30],[274.9,30],[280.9,30],[286.8,30],[292.8,30],[298.8,30],[304.7,30],[310.7,30],[316.7,30],[322.6,30],[328.6,30],[334.5,30],[340.5,30],[346.5,30],[352.4,30],[358.4,30],[364.4,30],[370.3,30],[376.3,30],[382.3,30],[388.2,30],[394.2,30],[400.1,30],[406.1,30],[412.1,30],[418,30],[424,30]],[[180,48],[185.5,48],[191,48],[196.5,48],[202,48]],[[202,48],[202,54.3],[202,60.5],[202,66.8],[202,73],[202,79.3],[202,85.5],[202,91.8],[202,98]],[[202,98],[196.5,98],[191,98],[185.5,98],[180,98]],[[180,98],[180,91.8],[180,85.5],[180,79.3],[180,73],[180,66.8],[180,60.5],[180,54.3],[180,48]],[[306,48],[311.5,48],[317,48],[322.5,48],[328,48]],[[328,48],[328,54.3],[328,60.5],[328,66.8],[328,73],[328,79.3],[328,85.5],[328,91.8],[328,98]],[[328,98],[322.5,98],[317,98],[311.5,98],[306,98]],[[306,98],[306,91.8],[306,85.5],[306,79.3],[306,73],[306,66.8],[306,60.5],[306,54.3],[306,48]],[[191,30],[191,36],[191,42],[191,48]],[[191,98],[191,104],[191,110],[191,116],[191,122],[191,128],[191,134],[191,140],[191,146]],[[317,30],[317,36],[317,42],[317,48]],[[317,98],[317,104],[317,110],[317,116],[317,122],[317,128],[317,134],[317,140],[317,146]],[[215,172],[214.4,177.3],[212.6,182.4],[209.8,187],[206,190.8],[201.4,193.6],[196.3,195.4],[191,196],[185.7,195.4],[180.6,193.6],[176,190.8],[172.2,187],[169.4,182.4],[167.6,177.3],[167,172],[167.6,166.7],[169.4,161.6],[172.2,157],[176,153.2],[180.6,150.4],[185.7,148.6],[191,148],[196.3,148.6],[201.4,150.4],[206,153.2],[209.8,157],[212.6,161.6],[214.4,166.7],[215,172]],[[341,172],[340.4,177.3],[338.6,182.4],[335.8,187],[332,190.8],[327.4,193.6],[322.3,195.4],[317,196],[311.7,195.4],[306.6,193.6],[302,190.8],[298.2,187],[295.4,182.4],[293.6,177.3],[293,172],[293.6,166.7],[295.4,161.6],[298.2,157],[302,153.2],[306.6,150.4],[311.7,148.6],[317,148],[322.3,148.6],[327.4,150.4],[332,153.2],[335.8,157],[338.6,161.6],[340.4,166.7],[341,172]],[[173,157],[173,163],[173,169],[173,175],[173,181],[173,187]],[[118,172],[124.1,172],[130.2,172],[136.3,172],[142.4,172],[148.6,172],[154.7,172],[160.8,172],[166.9,172],[173,172]],[[335,157],[335,163],[335,169],[335,175],[335,181],[335,187]],[[390,172],[383.9,172],[377.8,172],[371.7,172],[365.6,172],[359.4,172],[353.3,172],[347.2,172],[341.1,172],[335,172]],[[173,181],[178.3,183.3],[183.7,185.7],[189,188],[194.3,190.3],[199.7,192.7],[205,195]],[[205,195],[205,201.3],[205,207.5],[205,213.8],[205,220]],[[335,181],[329.7,183.3],[324.3,185.7],[319,188],[313.7,190.3],[308.3,192.7],[303,195]],[[303,195],[303,201.3],[303,207.5],[303,213.8],[303,220]],[[205,220],[211.1,220],[217.3,220],[223.4,220],[229.5,220],[235.6,220],[241.8,220],[247.9,220],[254,220],[260.1,220],[266.3,220],[272.4,220],[278.5,220],[284.6,220],[290.8,220],[296.9,220],[303,220]],[[254,220],[254,227],[254,234]],[[271,251],[270.6,254.8],[269.3,258.4],[267.3,261.6],[264.6,264.3],[261.4,266.3],[257.8,267.6],[254,268],[250.2,267.6],[246.6,266.3],[243.4,264.3],[240.7,261.6],[238.7,258.4],[237.4,254.8],[237,251],[237.4,247.2],[238.7,243.6],[240.7,240.4],[243.4,237.7],[246.6,235.7],[250.2,234.4],[254,234],[257.8,234.4],[261.4,235.7],[264.6,237.7],[267.3,240.4],[269.3,243.6],[270.6,247.2],[271,251]],[[254,268],[254,274.7],[254,281.3],[254,288]],[[218,288],[224,288],[230,288],[236,288],[242,288],[248,288],[254,288],[260,288],[266,288],[272,288],[278,288],[284,288],[290,288]],[[236,294],[242,294],[248,294],[254,294],[260,294],[266,294],[272,294]],[[246,300],[251.3,300],[256.7,300],[262,300]],[[191,128],[184.9,128],[178.8,128],[172.7,128],[166.6,128],[160.5,128],[154.5,128],[148.4,128],[142.3,128],[136.2,128],[130.1,128],[124,128]],[[92,112],[100,112]],[[92,144],[100,144]],[[317,128],[323.1,128],[329.3,128],[335.4,128],[341.5,128],[347.6,128],[353.8,128],[359.9,128],[366,128]],[[382,112],[390,112]],[[382,144],[390,144]],[[80,172],[86.3,172],[92.7,172],[99,172],[105.3,172],[111.7,172],[118,172]],[[80,172],[79.9,172.9],[79.6,173.7],[79.1,174.5],[78.5,175.1],[77.7,175.6],[76.9,175.9],[76,176],[75.1,175.9],[74.3,175.6],[73.5,175.1],[72.9,174.5],[72.4,173.7],[72.1,172.9],[72,172],[72.1,171.1],[72.4,170.3],[72.9,169.5],[73.5,168.9],[74.3,168.4],[75.1,168.1],[76,168],[76.9,168.1],[77.7,168.4],[78.5,168.9],[79.1,169.5],[79.6,170.3],[79.9,171.1],[80,172]],[[390,172],[396.3,172],[402.7,172],[409,172],[415.3,172],[421.7,172],[428,172]],[[436,172],[435.9,172.9],[435.6,173.7],[435.1,174.5],[434.5,175.1],[433.7,175.6],[432.9,175.9],[432,176],[431.1,175.9],[430.3,175.6],[429.5,175.1],[428.9,174.5],[428.4,173.7],[428.1,172.9],[428,172],[428.1,171.1],[428.4,170.3],[428.9,169.5],[429.5,168.9],[430.3,168.4],[431.1,168.1],[432,168],[432.9,168.1],[433.7,168.4],[434.5,168.9],[435.1,169.5],[435.6,170.3],[435.9,171.1],[436,172]],[[36,128],[42.4,128],[48.8,128],[55.2,128],[61.6,128],[68,128]],[[392,128],[398.4,128],[404.8,128],[411.2,128],[417.6,128],[424,128]]]};
 const strokesOf=data=>Array.isArray(data?.strokes)?data.strokes:Array.isArray(data)?data:[];
-const S=(value,digits=4)=>{const n=Number(value);return Number.isFinite(n)?String(Number(n.toPrecision(digits))):'';};
-const numOr=(value,expected)=>{const n=Number(value);return Number.isFinite(n)&&n!==0?n:expected;};
 
 // ---------- 实验 02 ----------
 const LAB02={
@@ -24,31 +32,32 @@ const LAB02={
 function answer02(captures){
   const map={...LAB02};
   map['0:2']=strokesOf(SKETCH02_AMP);
-  map['1:0']=strokesOf(SKETCH02_WAVE);
+  const [top,bottom]=waveformTarget('02').slots;
+  map['1:0']=[sineStroke(top,top.amp*.35,1),sineStroke(bottom,-bottom.amp*.75,1)];
   const m=i=>captures['measure:'+i]??[];
   const mm=i=>{const row=m(i);return row.some(v=>v===undefined||v===null||!Number.isFinite(v))?null:row;};
   const q=[mm(0),mm(1),mm(2)];
   if(q.every(Boolean)){
     const [ub,uc,ue]=[q[0][0],q[1][0],q[2][0]];
     const icq=(12-uc)/2.4,ieq=ue/1.1,ibq=(ieq-icq)*1000,beta=ibq>0?icq/(ibq/1000):0;
-    map['0:16']=S(ub);map['0:17']=S(uc);map['0:18']=S(ue);
-    map['0:19']=S(ub-ue);map['0:20']=S(uc-ue);map['0:21']=S(icq);
-    map['0:22']=S(ieq);map['0:23']=S(ibq);map['0:24']=S(beta);
+    map['0:16']=roundReportNumber(ub);map['0:17']=roundReportNumber(uc);map['0:18']=roundReportNumber(ue);
+    map['0:19']=roundReportNumber(ub-ue);map['0:20']=roundReportNumber(uc-ue);map['0:21']=roundReportNumber(icq);
+    map['0:22']=roundReportNumber(ieq);map['0:23']=roundReportNumber(ibq);map['0:24']=roundReportNumber(beta);
   }
   // 表 2-2：第 1 行（30 mV）的 Uo/Au 在 1:1、1:2，第 2/3 行在 4:5、6:7；1:3 是 Au 估算格。
   [[3,1,2],[4,4,5],[5,6,7]].forEach(([idx,uoField,auField])=>{
     const r=mm(idx);
-    if(r){map['1:'+uoField]=S(r[1]);map['1:'+auField]=S(r[1]/r[0]);}
+    if(r){map['1:'+uoField]=roundReportNumber(r[1]);map['1:'+auField]=roundReportNumber(r[1]/r[0]);}
   });
   [6,7,8,9].forEach((idx,row)=>{
     const r=mm(idx);
-    if(r){const base=8+row*4;map['1:'+base]=S(r[0]*1000);map['1:'+(base+1)]=S(r[1]);map['1:'+(base+2)]=S(r[1]/r[0]);}
+    if(r){const base=8+row*4;map['1:'+base]=roundReportNumber(r[0]*1000);map['1:'+(base+1)]=roundReportNumber(r[1]);map['1:'+(base+2)]=roundReportNumber(r[1]/r[0]);}
   });
   const r10=mm(10);
-  if(r10){const [us,ui]=r10;map['1:24']=S(us*1000);map['1:25']=S(ui*1000);map['1:26']=S(10*ui/(us-ui));}
+  if(r10){const [us,ui]=r10;map['1:24']=roundReportNumber(us*1000);map['1:25']=roundReportNumber(ui*1000);map['1:26']=roundReportNumber(10*ui/(us-ui));}
   const unloaded=mm(5)?.[1],loaded=mm(11)?.[1];
   if(Number.isFinite(unloaded)&&Number.isFinite(loaded)&&loaded>0){
-    map['1:28']=S(unloaded);map['1:29']=S(loaded);map['1:30']=S(2.4*(unloaded/loaded-1));
+    map['1:28']=roundReportNumber(unloaded);map['1:29']=roundReportNumber(loaded);map['1:30']=roundReportNumber(2.4*(unloaded/loaded-1));
   }
   return map;
 }
@@ -65,38 +74,37 @@ function answer05(captures){
   const cap=i=>{const row=captures['measure:'+i];return Array.isArray(row)&&row.length&&row.every(v=>typeof v==='number'&&Number.isFinite(v))?row:null;};
   // 表 5-1：测量点 → 报告格
   const fieldOf={0:1,1:2,2:0,3:4,4:5,5:3,6:6};
-  for(let idx=0;idx<7;idx++){const c=cap(idx);if(c)map['1:'+fieldOf[idx]]=S(c[0]);}
+  for(let idx=0;idx<7;idx++){const c=cap(idx);if(c)map['1:'+fieldOf[idx]]=roundReportNumber(c[0]);}
   const c0=cap(0),c1=cap(1),c2=cap(2),c6=cap(6);
   if(c0&&c1&&c2&&c6){
     const ure=c6[0],uc1=c2[0],ueq=c1[0],ub1=c0[0];
     const icq=ure/10/2,icq2=(12-uc1)/10;
-    map['1:7']=S((icq+icq2)/2);
-    map['1:8']=S(Math.abs(ub1)/10*1000);
-    map['1:9']=S(uc1-ueq);
+    map['1:7']=roundReportNumber((icq+icq2)/2);
+    map['1:8']=roundReportNumber(Math.abs(ub1)/10*1000);
+    map['1:9']=roundReportNumber(uc1-ueq);
   }
   const energy=[.05,1,.05,1];
   const metrics=[];
-  const safe=value=>Number.isFinite(value)&&Math.abs(value)<1e-6?'0':S(value);
   for(let config=0;config<4;config++){
     const c=cap(7+config);
     if(!c)continue;
     const m=metrics05(c,energy[config],config===1||config===3);
     metrics[config]=m;
-    map['1:'+(10+config)]=S(m.ui*1000);
-    map['1:'+(14+config)]=S(m.u1);
-    map['1:'+(18+config)]=S(m.u2);
-    map['1:'+(22+config)]=safe(m.udiff);
-    map['1:'+(26+config)]=S(m.a1);
-    map['1:'+(30+config)]=S(m.a2);
-    map['1:'+(34+config)]=safe(m.a);
+    map['1:'+(10+config)]=roundReportNumber(m.ui*1000);
+    map['1:'+(14+config)]=roundReportNumber(m.u1);
+    map['1:'+(18+config)]=roundReportNumber(m.u2);
+    map['1:'+(22+config)]=roundReportNumber(m.udiff);
+    map['1:'+(26+config)]=roundReportNumber(m.a1);
+    map['1:'+(30+config)]=roundReportNumber(m.a2);
+    map['1:'+(34+config)]=roundReportNumber(m.a);
   }
   if(metrics[0]&&metrics[1]){
     const value=kcmr05(metrics[0],metrics[1]).value;
-    if(Number.isFinite(value))map['1:38']=safe(value);
+    if(Number.isFinite(value))map['1:38']=roundReportNumber(value);
   }
   if(metrics[2]&&metrics[3]){
     const value=kcmr05(metrics[2],metrics[3]).value;
-    if(Number.isFinite(value))map['1:40']=safe(value);
+    if(Number.isFinite(value))map['1:40']=roundReportNumber(value);
   }
   return map;
 }
@@ -109,10 +117,10 @@ const LAB08_TEXT={
   '1:49':'运算放大电路在比例、加法、积分和微分运算中依靠深度负反馈和虚短、虚断近似工作；实际运放存在失调电压、输入偏置电流、有限开环增益和带宽等非理想因素，会带来输出误差，积分电路还会因失调和偏置电流不断积分而产生漂移，因此需选择低失调运放并加调零电路减小误差。'
 };
 const LAB08_THEORY={
-  '1:0':'0','1:1':'0','1:2':'2.0','1:6':'0','1:7':'0','1:8':'-5.0',
+  '1:0':'0','1:1':'0','1:2':'2','1:6':'0','1:7':'0','1:8':'-5',
   '1:12':'-0.2','1:13':'-0.2','1:14':'-2.2','1:18':'0.5','1:19':'0.5','1:20':'5.5',
-  '1:24':'0','1:25':'0','1:26':'-5.0','1:30':'0','1:31':'0','1:32':'1.0',
-  '1:36':'0.4545','1:37':'0.4545','1:38':'-5.0','1:42':'-0.1818','1:43':'-0.1818','1:44':'-4.0'
+  '1:24':'0','1:25':'0','1:26':'-5','1:30':'0','1:31':'0','1:32':'1',
+  '1:36':'0.455','1:37':'0.455','1:38':'-5','1:42':'-0.182','1:43':'-0.182','1:44':'-4'
 };
 const linePts=(a,b,step)=>{const n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/step));return Array.from({length:n+1},(_,i)=>[+(a[0]+(b[0]-a[0])*i/n).toFixed(1),+(a[1]+(b[1]-a[1])*i/n).toFixed(1)]);};
 const rectPts=(x1,y1,x2,y2)=>[linePts([x1,y1],[x2,y1],7),linePts([x2,y1],[x2,y2],7),linePts([x2,y2],[x1,y2],7),linePts([x1,y2],[x1,y1],7)];
@@ -132,32 +140,25 @@ function ampSketch08(){
   s.push(linePts([350,340],[465,340],7));
   return s;
 }
-function waveSketch08(vb){
-  const [x0,y0,w,h]=vb;const strokes=[];
-  const H=h*0.25,base=y0+h*0.24,amp=h*0.16;
-  const sq=[];let x=x0+w*0.08;const period=w*0.26;
-  for(let k=0;k<3;k++){
-    sq.push([x,base],[x,base-amp],[x+period/2,base-amp],[x+period/2,base],[x+period,base]);
-    x+=period;
+function waveSketch08(){
+  const [top,bottom]=waveformTarget('08').slots;
+  const xAt=(slot,i)=>slot.xStart+(slot.xEnd-slot.xStart)*(i/6);
+  const inputAmplitude=top.amp*.6;
+  const outputAmplitude=bottom.amp*.75;
+  const square=[];
+  const triangle=[[bottom.xStart,bottom.axisY-outputAmplitude]];
+  for(let i=0;i<6;i++){
+    const level=i%2===0?1:-1;
+    const y=top.axisY-level*inputAmplitude;
+    square.push([xAt(top,i),y],[xAt(top,i+1),y]);
+    triangle.push([xAt(bottom,i+1),bottom.axisY+level*outputAmplitude]);
   }
-  strokes.push(sq);
-  const tri=[];x=x0+w*0.08;const cy=y0+h*0.72,tamp=h*0.20;
-  tri.push([x,cy]);
-  for(let k=0;k<3;k++){
-    tri.push([x+period/2,cy-tamp],[x+period,cy]);
-    x+=period;
-  }
-  strokes.push(tri);
-  strokes.push([[x0+w*0.06,base],[x0+w*0.94,base]]);
-  strokes.push([[x0+w*0.06,cy],[x0+w*0.94,cy]]);
-  strokes.push([[x0+w*0.06,y0+h*0.08],[x0+w*0.06,y0+h*0.92]]);
-  return strokes;
+  return [square,triangle];
 }
-function answer08(captures,report){
+function answer08(captures){
   const map={...LAB08_TEXT,...LAB08_THEORY};
   map['0:2']=ampSketch08();
-  const box=report?.fieldBox?.(1,48);
-  map['1:48']=waveSketch08([0,0,box?.[2]??190,box?.[3]??225]);
+  map['1:48']=waveSketch08();
   // 实测格：表 8-1..8-4，每张表 2 行 × (U+, U−, Uo) 三列
   const tableBase=[0,12,24,36];
   for(let table=0;table<4;table++){
@@ -166,7 +167,7 @@ function answer08(captures,report){
         const idx=table*6+row*3+col;
         const c=captures['measure:'+idx];
         const v=Array.isArray(c)?c[0]:undefined;
-        if(typeof v==='number'&&Number.isFinite(v))map['1:'+(tableBase[table]+row*6+3+col)]=S(v);
+        if(typeof v==='number'&&Number.isFinite(v))map['1:'+(tableBase[table]+row*6+3+col)]=roundReportNumber(v);
       }
     }
   }
@@ -191,19 +192,14 @@ function oscSketch09(){
   s.push(linePts([312,124],[324,124],6));
   return s;
 }
-function waveSketch09(vb){
-  const [x0,y0,w,h]=vb;const strokes=[];const n=90;
-  for(const [frac,amp] of [[0.35,0.26],[0.75,0.30]]){
-    const cy=y0+h*frac;const pts=[];
-    for(let i=0;i<=n;i++){const t=i/n;pts.push([+(x0+w*(0.08+0.84*t)).toFixed(1),+(cy-amp*h*Math.sin(t*Math.PI*4)).toFixed(1)]);}
-    strokes.push(pts);
-  }
-  return strokes;
+function waveSketch09(){
+  const [slot]=waveformTarget('09').slots;
+  return [sineStroke(slot,slot.amp*.75,2)];
 }
 const ESSAY09='C₆ 是发射极旁路电容，对交流信号可视为短路，减小了交流通路中的负反馈，使电压增益提高；移除 C₆ 后交流负反馈增强、增益下降，输出幅值明显减小甚至停振。';
 const LAB09_PRE={'0:4':'串联负反馈','0:5':'f = 1/(2πRC) ≈ 994.7 Hz。'};
 
-function answer09(captures,report){
+function answer09(captures){
   const map={};
   map['0:2']=oscSketch09();
   map['0:3']='RC 串并联选频网络振荡频率 f = 1/(2πRC)，起振条件 AF > 1，反馈系数 F = 1/3。';
@@ -211,34 +207,33 @@ function answer09(captures,report){
   map['1:23']=ESSAY09;
   const sweep=f=>captures['sweep:'+f];
   const base=sweep(800)?.[1];
-  if(Number.isFinite(base))map['0:6']=S(base,5);
+  if(Number.isFinite(base))map['0:6']=roundReportNumber(base);
   const pageFreqs=[800,900,950,1000,1050,1100,1200,1300];
   let best=-Infinity,bestF=null;
   pageFreqs.forEach((f,index)=>{
     const v=Number(sweep(f)?.[2]);
-    if(Number.isFinite(v)){map['0:'+(7+index)]=S(v,5);if(v>best){best=v;bestF=f;}}
+    if(Number.isFinite(v)){map['0:'+(7+index)]=roundReportNumber(v);if(v>best){best=v;bestF=f;}}
   });
   if(bestF!==null)map['0:15']=String(bestF);
   ['B1','C1','E1','B2','C2','E2'].forEach((name,index)=>{
     const v=captures['static:'+name]?.[0];
-    if(Number.isFinite(v))map['1:'+index]=S(v,5);
+    if(Number.isFinite(v))map['1:'+index]=roundReportNumber(v);
   });
   const osc=captures.oscillator??[];
-  if(Number.isFinite(osc[1]))map['1:6']=S(osc[1],5);
-  if(Number.isFinite(osc[0]))map['1:7']=S(osc[0],5);
-  const box=report?.fieldBox?.(1,8);
-  map['1:8']=waveSketch09([0,0,box?.[2]??157.77,box?.[3]??86.55]);
+  if(Number.isFinite(osc[1]))map['1:6']=roundReportNumber(osc[1]);
+  if(Number.isFinite(osc[0]))map['1:7']=roundReportNumber(osc[0]);
+  map['1:8']=waveSketch09();
   ['r1','r2','c1','c2'].forEach((id,index)=>{
     const c=captures['sub:'+id]??[];
-    if(Number.isFinite(c[1]))map['1:'+(9+2*index)]=S(c[1],5);
-    if(Number.isFinite(c[0]))map['1:'+(10+2*index)]=S(c[0],5);
+    if(Number.isFinite(c[1]))map['1:'+(9+2*index)]=roundReportNumber(c[1]);
+    if(Number.isFinite(c[0]))map['1:'+(10+2*index)]=roundReportNumber(c[0]);
   });
   const fb=captures.feedbackInput??[],uf=captures.feedbackUf?.[0],res=captures.feedbackResistance?.[0];
-  if(Number.isFinite(fb[0]))map['1:17']=S(fb[0],5);
-  if(Number.isFinite(fb[1]))map['1:18']=S(fb[1],5);
-  if(Number.isFinite(uf))map['1:19']=S(uf,5);
-  if(Number.isFinite(res)&&res>0){map['1:20']=S(res,5);map['1:22']=S(1200/(1200+res));}
-  if(fb[0]>0)map['1:21']=S(fb[1]/fb[0]);
+  if(Number.isFinite(fb[0]))map['1:17']=roundReportNumber(fb[0]);
+  if(Number.isFinite(fb[1]))map['1:18']=roundReportNumber(fb[1]);
+  if(Number.isFinite(uf))map['1:19']=roundReportNumber(uf);
+  if(Number.isFinite(res)&&res>0){map['1:20']=roundReportNumber(res);map['1:22']=roundReportNumber(1200/(1200+res));}
+  if(fb[0]>0)map['1:21']=roundReportNumber(fb[1]/fb[0]);
   return map;
 }
 
@@ -273,6 +268,11 @@ function transistorJudgement(captures){
 const LAB01_PRE={
   '0:4':'共地（黑表笔）','0:5':'公共端 / GND','0:6':'2√2 ≈ 2.828',
   '0:7':'交流毫伏表或万用表误接大电压可能使输入过载，烧毁保险丝或表头。电阻档不得带电测量，应先断电再测。'
+};
+
+const LAB01_POST={
+  '1:36':'指针式万用表置 R×100 或 R×1k 档正反测二极管：阻值较小（几百欧）时黑表笔接正极（阳极）、红表笔接负极（阴极），反接阻值很大；数字万用表置二极管档，显示约 0.5～0.7 V 正向压降时红表笔接正极、黑表笔接负极，反接显示 OL。',
+  '1:37':'我国规定工频安全电压额定值分为 42 V、36 V、24 V、12 V、6 V 五个等级，一般环境下不高于 36 V。科普馆高压演示中，人体与大地良好绝缘且电源有高内阻限流（或为高频趋肤电流），流经人体的电流极小（微安级），未形成危险电流回路，因此安然无恙。'
 };
 
 const preLabSources={'01':[LAB01_PRE,7],'02':[LAB02,15],'05':[LAB05,10],'08':[LAB08_TEXT,9],'09':[LAB09_PRE,5]};
@@ -388,16 +388,12 @@ function lab01Answer(step,captures){
   if(a.page===0&&a.row!==undefined&&a.column!==undefined){
     const arr=captures['signal:'+a.row];
     const v=arr?.[a.column-1];
-    if(typeof v==='number'&&Number.isFinite(v))return S(v);
-    if(typeof v==='string')return v;
-    return undefined;
+    return formatReportValue(v);
   }
   if(a.page===1&&a.row===0){
     if(a.column===1||a.column===2){
       const v=captures['device:0:'+a.column]?.[0];
-      if(typeof v==='number'&&Number.isFinite(v))return S(v);
-      if(typeof v==='string')return v;
-      return undefined;
+      return formatReportValue(v);
     }
     if(a.column===3)return 'A 为正极（阳极），B 为负极（阴极）';
   }
@@ -411,31 +407,47 @@ function lab01Answer(step,captures){
 export function manualReportField(courseId,page,field){
   return courseId==='09'&&page===0&&(field===0||field===1);
 }
-export function reportAnswerFor({courseId,step,report,captures={}}){
+function reportEntries(map){
+  return Object.entries(map).map(([key,value])=>{
+    const [page,field]=key.split(':').map(Number);
+    return {page,field,value};
+  });
+}
+
+export function reportAnswerFor({courseId,step,captures={}}){
   const anchor=step?.anchor??{};
+  if(courseId==='00'){
+    const entries=(captures['intro:scope']??[]).slice(0,2)
+      .map((value,field)=>({page:0,field,value:roundReportNumber(value,field===0?1:3)}))
+      .filter(({value})=>value!=='');
+    if(anchor.field!==undefined){
+      return {value:entries.find(({page,field})=>page===anchor.page&&field===anchor.field)?.value};
+    }
+    return {entries};
+  }
   if(courseId==='01'){
-    return {value:lab01Answer(step,captures)};
+    const value=lab01Answer(step,captures);
+    const spec=anchor.page===0?lab01Specs[anchor.row]:undefined;
+    if(spec&&value!=null&&value!==''){
+      // 表 1-1 每行有七格，首格记录信号源的设定幅值。
+      return {value,entries:[{page:1,field:anchor.row*7,value:spec.amplitudeLabel}]};
+    }
+    if(anchor.page===1&&anchor.row===1&&anchor.column===5&&value!=null&&value!==''){
+      return {value,entries:reportEntries({...LAB01_PRE,...LAB01_POST})};
+    }
+    return {value};
   }
   if(courseId==='02'||courseId==='05'||courseId==='08'){
-    const map=courseId==='02'?answer02(captures):courseId==='05'?answer05(captures):answer08(captures,report);
+    const map=courseId==='02'?answer02(captures):courseId==='05'?answer05(captures):answer08(captures);
     if(anchor.field!==undefined){
       return {value:map[anchor.page+':'+anchor.field]};
     }
-    const entries=Object.entries(map).map(([key,value])=>{
-      const [p,f]=key.split(':');
-      return {page:Number(p),field:Number(f),value};
-    });
-    return {entries};
+    return {entries:reportEntries(map)};
   }
   if(courseId==='09'){
-    const map=answer09(captures,report);
-    if(anchor.page===undefined&&anchor.field===undefined){
-      const entries=Object.entries(map).map(([key,value])=>{
-        const [page,field]=key.split(':');
-        return {page:Number(page),field:Number(field),value};
-      });
-      return {entries};
-    }
+    const map=answer09(captures);
+    if(anchor.page===undefined&&anchor.field===undefined)return {entries:reportEntries(map)};
+    if(anchor.page===1&&anchor.field===23)return {value:map['1:23'],entries:reportEntries(LAB09_PRE)};
     return {value:map[anchor.page+':'+anchor.field]};
   }
   return {};

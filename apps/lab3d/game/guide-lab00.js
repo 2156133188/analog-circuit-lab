@@ -1,4 +1,6 @@
 import {rails} from './analog-case-data.js';
+import {reportAnswerFor} from './report-answers.js';
+import {roundReportNumber} from './report-number.js';
 
 const phases=['视角与聚焦','接线与操作','读数与交卷'];
 const display=station=>({type:'display',station});
@@ -54,8 +56,9 @@ function getStep({state,focused,casePower,caseSettings,chipPhase,solverReady,res
     if(!state.lab00?.compareVisited)return at(9,{automation:{type:'lab00Compare'}});
     if(!taken)return at(10,{action:'task'});
     if(submitted?.correct===2&&!submitted.errors.length)return at(11,{id:'done',title:'入门已完成',text:'查看复核结果，准备实验 01。',action:'result'});
-    const missing=labels.flatMap((label,field)=>Number.isFinite(number(values['0:'+field]))?[]:[{page:0,field,value:reading[field].toFixed(field?3:1)}]);
-    const text='已确认 '+reading[0].toFixed(1)+' Hz · '+reading[1].toFixed(3)+' Vpp。';
+    const {entries}=reportAnswerFor({courseId:'00',captures});
+    const missing=entries.filter(({field})=>!Number.isFinite(number(values['0:'+field])));
+    const text='已确认 '+roundReportNumber(reading[0],1)+' Hz · '+roundReportNumber(reading[1])+' Vpp。';
     if(missing.length)return at(11,{text:text+' 点击「打开记录表填写」（或按 J / 点左侧纸面）填入两格，关表后提交。',action:'openReport',record:missing});
     if(submitted?.errors.length)return at(11,{id:'review',title:'复核体验卡',text:text+' 查看错项，修改后再交。',action:'result'});
     return at(11,{id:'submit',title:'核对体验卡后点「提交报告」',text:text+' 核对体验卡后提交。',action:'submit'});

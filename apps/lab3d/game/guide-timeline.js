@@ -80,6 +80,8 @@ export function timelineIndex(step) {
 }
 // Shared by the node boxes, their connection points and fit-to-view.
 const nodeWidth = 192, nodeHeight = 108;
+const toRem = length => length / 16 + 'rem';
+const layoutScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
 const rowPitch = nodeHeight + 28;
 const displayText = text => text.replace(/(\d) +(?=(?:[kMGmµμ]?(?:Hz|V|A|Ω|F|s)|Vpp|Vrms)\b)/g, "$1\u00a0");
 
@@ -255,10 +257,11 @@ export function createTimeline(
     progress = panel.querySelector(".quest-canvas-progress"),
     nodes = buildQuestNodes(entries, phases),
     svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  layer.style.setProperty("--node-width", nodeWidth + "px");
-  layer.style.setProperty("--node-height", nodeHeight + "px");
+  layer.style.setProperty("--node-width", toRem(nodeWidth));
+  layer.style.setProperty("--node-height", toRem(nodeHeight));
   svg.classList.add("quest-edges");
   svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("viewBox", "0 0 1500 850");
   let cursor = 0,
     done = false,
     locked = false,
@@ -294,25 +297,27 @@ export function createTimeline(
     clampScale = (value) => Math.min(2.2, Math.max(0.45, value)),
     fitView = () => {
       if (!nodes.length || !view.clientWidth || !view.clientHeight) return;
+      const unit = layoutScale();
       const minX = Math.min(...nodes.map((n) => n.x)),
         maxX = Math.max(...nodes.map((n) => n.x + nodeWidth)),
         minY = Math.min(...nodes.map((n) => n.y)),
         maxY = Math.max(...nodes.map((n) => n.y + nodeHeight)),
         gw = Math.max(nodeWidth, maxX - minX),
         gh = Math.max(nodeHeight, maxY - minY),
-        vw = view.clientWidth,
-        vh = Math.max(180, view.clientHeight - 54);
+        vw = view.clientWidth / unit,
+        vh = Math.max(180, view.clientHeight / unit - 54);
       scale = clampScale(Math.min((vw - 48) / gw, (vh - 44) / gh));
-      x = (vw - gw * scale) / 2 - minX * scale;
-      y = (vh - gh * scale) / 2 - minY * scale + 6;
+      x = ((vw - gw * scale) / 2 - minX * scale) * unit;
+      y = ((vh - gh * scale) / 2 - minY * scale + 6) * unit;
       transform();
     },
     center = () => {
       if (selected && view.clientWidth && view.clientHeight) {
-        const comfy = Math.min(1.65, Math.max(1.15, Math.min(view.clientWidth / 820, view.clientHeight / 540)));
+        const unit = layoutScale();
+        const comfy = Math.min(1.65, Math.max(1.15, Math.min(view.clientWidth / (820 * unit), view.clientHeight / (540 * unit))));
         scale = clampScale(comfy);
-        x = view.clientWidth / 2 - (selected.x + nodeWidth / 2) * scale;
-        y = view.clientHeight / 2 - (selected.y + nodeHeight / 2) * scale;
+        x = view.clientWidth / 2 - (selected.x + nodeWidth / 2) * scale * unit;
+        y = view.clientHeight / 2 - (selected.y + nodeHeight / 2) * scale * unit;
         transform();
       }
     },
@@ -320,6 +325,7 @@ export function createTimeline(
       nodes.find((n) => cursor >= n.startIndex && cursor <= n.endIndex) ||
       nodes[0];
   function paint() {
+    updateCurrentButton();
     nodes.forEach((n, i) => {
       const count = n.indices.filter((k) => done || k < cursor).length,
         state =
@@ -403,6 +409,9 @@ export function createTimeline(
       const future = !done && cursor < selected.startIndex;
       jump.hidden = future && !allowFuture;
       jump.disabled = locked;
+      jump.classList.toggle('lab-btn--accent-soft', future);
+      jump.classList.toggle('lab-btn--toolbar', !future);
+      jump.classList.toggle('lab-btn--warning-hover', !future);
       jump.textContent = future ? '跳到此节点' : '重练此节点';
       jump.onclick = () => future
         ? onJump(selected.startIndex, entries[selected.startIndex])
@@ -438,7 +447,7 @@ export function createTimeline(
       b.onclick = () => onJump(i, e);
       const retry = document.createElement('button');
       retry.type = 'button';
-      retry.className = 'lab-btn lab-btn--toolbar lab-btn--sm quest-step-retry';
+      retry.className = 'lab-btn lab-btn--toolbar lab-btn--warning-hover lab-btn--sm quest-step-retry';
       retry.innerHTML = `${icon('rotate-ccw',{size:12})} 重练此步`;
       retry.setAttribute('aria-label', '重练此步 · '+e[1]);
       retry.onclick = () => onReset(i);
@@ -452,8 +461,14 @@ export function createTimeline(
     list.append(frag);
     more.hidden = !query || rendered >= matches.length;
   }
+  function updateCurrentButton() {
+    const browsing = selected !== current() || Boolean(query);
+    back.classList.toggle('lab-btn--accent-soft', browsing);
+    back.classList.toggle('lab-btn--toolbar', !browsing);
+  }
   function render() {
     if (!opened) return;
+    updateCurrentButton();
     if (query) {
       const terms = query.split(/\s+/);
       matches = hay.flatMap((v, i) =>
@@ -477,10 +492,8 @@ export function createTimeline(
     const b = document.createElement("button");
     b.type = "button";
     b.className = "quest-node";
-    b.style.left = n.x + "px";
-    b.style.top = n.y + "px";
-    b.style.width = nodeWidth + "px";
-    b.style.height = nodeHeight + "px";
+    b.style.left = toRem(n.x);
+    b.style.top = toRem(n.y);
     b.innerHTML =
       '<span class="quest-node-code"></span><span class="quest-node-status"></span><span class="quest-node-icon"></span><strong class="quest-node-title"></strong><span class="quest-node-meter"><i></i></span><span class="quest-node-count"></span>';
     b.querySelector(".quest-node-code").textContent = n.id;
@@ -622,6 +635,26 @@ export function bindDemoSyncSwitch(container, onChange) {
   return input;
 }
 
+const demoActions = {
+  idle: ['primary', 'play', '开始自动演示'],
+  playing: ['warning-soft', 'pause', '暂停'],
+  paused: ['primary', 'play', '继续演示'],
+  finished: ['accent-soft', 'rotate-ccw', '重播演示'],
+};
+
+export function updateDemoToggle(button, state) {
+  if (button.dataset.demo === state) return;
+  const [variant, glyph, label] = demoActions[state];
+  button.dataset.demo = state;
+  for (const name of ['primary', 'warning-soft', 'accent-soft']) {
+    button.classList.toggle('lab-btn--' + name, name === variant);
+  }
+  button.innerHTML = icon(glyph) + ' ' + label;
+}
+
+export const helperLabels = label =>
+  `<span class="lab-btn__label">${label}</span><span class="lab-btn__busy-label">执行中…</span>`;
+
 export function createTimelineTools(
   card,
   { onAuto, onRecord, onDemoToggle, onDemoStop, onDemoStep, onDemoSync },
@@ -630,7 +663,17 @@ export function createTimelineTools(
   tools.className = "guide-timeline-tools";
   tools.setAttribute("aria-label", "演示与助教控制");
   tools.innerHTML =
-    '<div class="guide-helper-actions" hidden><button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-auto hidden>帮我做这一步</button><button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-help-record hidden>记录到报告</button></div><div class="guide-demo-actions"><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-toggle></button>' + demoSyncSwitch() + '<button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-step hidden></button><button type="button" class="lab-btn lab-btn--secondary lab-btn--sm" data-demo-stop hidden>退出</button></div><p class="guide-tools-status" role="status" hidden></p>';
+    `<div class="guide-helper-actions" hidden>
+      <button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-auto hidden>${helperLabels('帮我做这一步')}</button>
+      <button type="button" class="lab-btn lab-btn--primary lab-btn--sm" data-help-record hidden>记录到报告</button>
+    </div>
+    <div class="guide-demo-actions">
+      <button type="button" class="lab-btn lab-btn--sm" data-demo-toggle></button>
+      ${demoSyncSwitch()}
+      <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-demo-step hidden>${icon('step-forward')} 单步</button>
+      <button type="button" class="lab-btn lab-btn--danger-soft lab-btn--sm" data-demo-stop hidden>${icon('stop')} 退出演示</button>
+    </div>
+    <p class="guide-tools-status" role="status" hidden></p>`;
   card.querySelector(".guide-drawer-tools").append(tools);
   const auto = tools.querySelector("[data-help-auto]"),
     record = tools.querySelector("[data-help-record]"),
@@ -645,12 +688,6 @@ export function createTimelineTools(
   toggle.onclick = onDemoToggle;
   step.onclick = onDemoStep;
   stop.onclick = onDemoStop;
-  const labels = {
-    idle: icon("play") + " 开始自动演示",
-    playing: icon("pause") + " 暂停",
-    paused: icon("play") + " 继续演示",
-    finished: icon("play") + " 重播演示",
-  };
   return ({
     canAuto = true,
     canRecord = false,
@@ -668,13 +705,14 @@ export function createTimelineTools(
     helpers.hidden = showing || (!canAuto && !canRecord);
     auto.disabled = busy;
     record.disabled = busy;
-    auto.textContent = running ? "正在做…" : busy ? "请稍候…" : "帮我做这一步";
-    toggle.innerHTML = labels[demo] ?? labels.idle;
+    auto.classList.toggle('lab-btn--primary', !canRecord);
+    auto.classList.toggle('lab-btn--accent-soft', canRecord);
+    auto.setAttribute('aria-busy', String(running));
+    updateDemoToggle(toggle, demo);
     toggle.disabled = busy && !showing;
     sync.checked = demoSync;
     step.hidden = demo !== "paused";
     step.disabled = busy;
-    step.innerHTML = icon("step-forward") + " 单步";
     stop.hidden = !showing;
     status.textContent = message;
     status.hidden = !status.textContent;

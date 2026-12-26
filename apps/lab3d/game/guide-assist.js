@@ -1,4 +1,5 @@
 import {reportAnswerFor,manualReportField} from './report-answers.js';
+import {formatReportValue} from './report-number.js';
 
 const TIMING={
   demo:{settle:1700,warm:140,move:560,press:150,hold:120,drag:820,read:680,taskWait:1250,after:520,afterMove:420,repeat:280,noop:520},
@@ -7,6 +8,7 @@ const TIMING={
 const ABORT=Symbol('abort');
 const DEMO_SYNC_KEY='lab3d-demo-sync-v1';
 const isReportStep=step=>step?.action==='report'||step?.action==='openReport';
+const readingLabel=value=>Array.isArray(value)?'波形':formatReportValue(value);
 export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,refresh,focus,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
   getCaptures,getValues=()=>report.values,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
   const completed=new Map();
@@ -82,20 +84,15 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     }finally{restoring=false;}
   }
   function entriesFor(step){
-    return (step?.record??[]).filter(entry=>entry.value!==null&&entry.value!==undefined&&
-      (typeof entry.value!=='number'||Number.isFinite(entry.value)));
+    return (step?.record??[]).filter(({value})=>value!=null&&value!==''&&
+      (typeof value!=='number'||Number.isFinite(value)));
   }
   function record(step,automatic){
     const fields=entriesFor(step);
     if(!fields.length)return false;
-    if(sandbox){
-      for(const {page,field,value} of fields)sandbox.values[page+':'+field]=Array.isArray(value)?value:String(value);
-    }else{
-      if(isBrowsing()||assist.busy)return false;
-      report.setFields(fields.map(entry=>({...entry,value:typeof entry.value==='number'
-        ?Number(entry.value.toPrecision(6)):entry.value})));
-    }
-    if(!automatic)setStatus('已记录 · '+fields.map(({value})=>Array.isArray(value)?'波形':typeof value==='number'?String(Number(value.toPrecision(5))):String(value)).join(' / '));
+    if(!sandbox&&(isBrowsing()||assist.busy))return false;
+    writeReportFields(fields);
+    if(!automatic)setStatus('已记录 · '+fields.map(({value})=>readingLabel(value)).join(' / '));
     return true;
   }
   function capture(step,write){
@@ -113,8 +110,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     if(write&&entriesFor(step).length&&!record(step,!!sandbox))return false;
     if(sandbox)sandbox.captures[step.key]=[...step.reading];
     else onCapture(step);
-    if(!sandbox&&!write)setStatus('已确认读数 · '+step.reading.map(value=>Array.isArray(value)?'波形':typeof value==='number'?
-      Number(value.toPrecision(5)):value).join(' / '));
+    if(!sandbox&&!write)setStatus('已确认读数 · '+step.reading.map(readingLabel).join(' / '));
     return true;
   }
   function apply(step){
@@ -203,8 +199,9 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
   }
 
   function writeReportFields(fields){
-    if(!sandbox){report.setFields(fields);return;}
-    for(const {page,field,value} of fields)sandbox.values[page+':'+field]=Array.isArray(value)?value:String(value);
+    const formatted=fields.map(entry=>({...entry,value:formatReportValue(entry.value)}));
+    if(!sandbox){report.setFields(formatted);return;}
+    for(const {page,field,value} of formatted)sandbox.values[page+':'+field]=value;
   }
   function completeReport(step){
     const anchor=step.anchor??{};
@@ -226,21 +223,23 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       notice('姓名和学号需本人填写，已跳过这一步',0);
       return true;
     }
-    const answer=reportAnswerFor({courseId:courseId(),step,report,captures:sandbox?.captures??getCaptures?.()??{}});
+    const answer=reportAnswerFor({courseId:courseId(),step,captures:sandbox?.captures??getCaptures?.()??{}});
     if(field!==undefined&&page!==undefined){
       if(answer.value===undefined||answer.value===null||answer.value===''){
         if(!record(step,true))return false;
         notice(prefix+step.title,entriesFor(step).length);
         return true;
       }
-      writeReportFields([{page,field,value:answer.value}]);
+      writeReportFields([{page,field,value:answer.value},...(answer.entries??[])]);
       cellNotice(answer.value);
       return true;
     }
     if(row!==undefined&&column!==undefined&&page!==undefined){
       if(answer.value===undefined||answer.value===null||answer.value==='')return false;
-      if(sandbox)sandbox.values[page+'/'+row+'/'+column]=String(answer.value);
-      else if(!report.setCell(page,row,column,answer.value))return false;
+      if(sandbox){
+        sandbox.values[page+'/'+row+'/'+column]=String(answer.value);
+        if(answer.entries)writeReportFields(answer.entries);
+      }else if(!report.setCell(page,row,column,answer.value,answer.entries))return false;
       cellNotice(answer.value);
       return true;
     }
@@ -589,7 +588,13 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     if(demoCompareOpen){demoCompareOpen=false;report.close();}
   }
   function end(finished=false){
-    if(!locked())return;
+    if(!locked()){
+      if(demo==='finished'&&!finished){
+        demo='idle';
+        refresh();
+      }
+      return;
+    }
     clearTimer();
     cancelRun();
     closeDemoReaders();

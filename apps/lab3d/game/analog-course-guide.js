@@ -1,4 +1,5 @@
 import {opAmpConfigurations,opAmpOffset,supplies} from './analog-case-data.js';
+import {formatReportValue,roundReportNumber} from './report-number.js';
 
 // 实验 02 信号源 us 经 Rs=10 kΩ 与 Ri≈7.45 kΩ 分压，Ui/US≈0.4268，设幅值时要补偿分压。
 const divider02=.4268;
@@ -9,9 +10,7 @@ const meterNames={dmmRed:'万用表红表笔',dmmBlack:'万用表黑表笔',genT
   genGnd:'函数发生器地夹',ch1Tip:'CH1 探头',ch2Tip:'CH2 探头',ch1Gnd:'CH1 地夹',ch2Gnd:'CH2 地夹'};
 const scopeReader=result=>[result?.scope?.vpp1,result?.scope?.vpp2];
 const meterReader=result=>[result?.dmm];
-// Measured values are stored with 4 significant digits (e.g. 8.087, 0.6124, 4.089e-6) so they stay readable in
-// narrow report table cells; the grading tolerances are far wider than this rounding.
-const recordField=(page,field,value)=>({page,field,value:typeof value==='number'&&Number.isFinite(value)?Number(value.toPrecision(4)):value});
+const recordField=(page,field,value)=>({page,field,value:formatReportValue(value)});
 const voltsRms=values=>{
   if(!values?.length)return null;
   const samples=values.slice(0,-1);
@@ -46,7 +45,6 @@ const rms05=result=>{
   const ui=Number.isFinite(result?.inputRms)?result.inputRms:null;
   return [u1,u2,udiff,ui];
 };
-const cleanTiny=value=>Number.isFinite(value)&&Math.abs(value)<1e-6?0:value;
 const ac=(pin,first,second)=>({...traces,genTip:pin,ch1Tip:first,ch2Tip:second});
 const amplifierLeads=ac('KIT.S','KIT.Ui','KIT.Uo');
 const differentialLeads=ac('KIT.A','KIT.Uo1','KIT.Uo2');
@@ -105,8 +103,8 @@ const stages={
       leads:mode==='差模'?{...differentialLeads,genGnd:'KIT.B'}:differentialLeads,
       patches:mode==='共模'?[['KIT.A','KIT.B']]:[],
       wave:'sine',frequency:1000,amplitude:inputRms*2*Math.SQRT2,inputRms,
-      read:rms05,readingText:r=>'Ui '+Number(r[3].toPrecision(5))+' Vrms，Uo1 '+Number(r[0].toPrecision(5))+
-        ' Vrms，Uo2 '+Number(r[1].toPrecision(5))+' Vrms，Uo(双端同步相减) '+Number(r[2].toPrecision(5))+' Vrms',
+      read:rms05,readingText:r=>'Ui '+roundReportNumber(r[3])+' Vrms，Uo1 '+roundReportNumber(r[0])+
+        ' Vrms，Uo2 '+roundReportNumber(r[1])+' Vrms，Uo(双端同步相减) '+roundReportNumber(r[2])+' Vrms',
       tail,hint:mode==='差模'
         ?'正弦波设为 1 kHz、50 mVrms（约 141.4 mVpp）。发生器信号端接 A、地端接 B，测量输入和两路输出的有效值及相位。'
         :'先短接 A、B。正弦波设为 1 kHz、1 Vrms（约 2.83 Vpp），发生器地端接电路地，测量输入和两路输出的有效值及相位。',
@@ -114,8 +112,8 @@ const stages={
         const common=mode==='共模',m=metrics05(reading,inputRms,common);
         const fields=[
           recordField(1,10+config,m.ui*1000),recordField(1,14+config,m.u1),
-          recordField(1,18+config,m.u2),recordField(1,22+config,cleanTiny(m.udiff)),
-          recordField(1,26+config,m.a1),recordField(1,30+config,m.a2),recordField(1,34+config,cleanTiny(m.a))
+          recordField(1,18+config,m.u2),recordField(1,22+config,m.udiff),
+          recordField(1,26+config,m.a1),recordField(1,30+config,m.a2),recordField(1,34+config,m.a)
         ];
         // 实验顺序先差模后共模：差模记录时共模尚未捕获，共模记录时也要能回填同一尾支路的 KCMR。
         const base=config<2?0:2;
@@ -123,7 +121,7 @@ const stages={
         const commonRow=config===base+1?reading:data?.captures?.['measure:'+(7+base+1)];
         if(diffRow&&commonRow){
           const value=kcmr05(metrics05(diffRow,.05,false),metrics05(commonRow,1,true)).value;
-          fields.push(recordField(1,base===0?38:40,cleanTiny(value)));
+          fields.push(recordField(1,base===0?38:40,value));
         }
         return fields;
       }
@@ -240,7 +238,7 @@ export function createAnalogCourseGuide(course){
       setting('wave','选择'+({sine:'正弦波',square:'方波',triangle:'三角波'}[wave]),'gen','waveform',wave);
       const frequency=recipe.frequency??1000,amplitude=recipe.amplitude??.05;
       setting('freq','设置 '+frequency+' Hz','gen','frequency',frequency,'genFreq',frequency*.005);
-      setting('amplitude','设置 '+Number(amplitude.toFixed(4))+' Vpp','gen','vpp',amplitude,'vpp',.006);
+      setting('amplitude','设置 '+roundReportNumber(amplitude)+' Vpp','gen','vpp',amplitude,'vpp',.006);
       setting('out','开启 MAIN 输出','gen','genOn',true);
       setting('ch1','开启 CH1','scope','ch1On',true,'ch1');
       setting('ch2','开启 CH2','scope','ch2On',true,'ch2');
@@ -258,7 +256,7 @@ export function createAnalogCourseGuide(course){
     const reading=recipe.read(result), valid=reading.every(Number.isFinite)&&!result?.fault;
     const record=valid?(typeof recipe.record==='function'?recipe.record(reading,data):recipe.record??[]):[];
     const actual=valid?' 实测 '+(recipe.readingText?recipe.readingText(reading):
-      reading.map(v=>Number(v.toPrecision(5))).join(' / ')+' '+(recipe.unit??(recipe.read===scopeReader?'Vpp':'Vrms')))+'。':'';
+      reading.map(value=>roundReportNumber(value)).join(' / ')+' '+(recipe.unit??(recipe.read===scopeReader?'Vpp':'Vrms')))+'。':'';
     add('capture',recipe.title,result?.fault??recipe.hint+actual,{type:'display',station:acOn?'scope':'dmm'},false,
       {action:valid?'capture':undefined,reading,key:prefix,record,waiting:!valid,alert:!!result?.fault});
     return steps;

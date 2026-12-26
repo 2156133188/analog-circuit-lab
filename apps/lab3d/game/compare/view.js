@@ -1,4 +1,4 @@
-import { icon } from '../ui/icons.js';
+import { icon } from '../ui/icons.js?v=ui-24';
 import { COMPARE_THRESHOLDS, FIELD_STATES, getCompareSchema } from './schema.js';
 import {
   createCompareStore, diagnoseRound, escapeHtml as html, evaluateRound, formatReading, formatSigned,
@@ -150,7 +150,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       <div class="cmp-heading"><div class="cmp-overline">实验 ${schema.id} <span></span> ${html(title)}</div>
       <h1>仿真与实测对照</h1></div>
       <div class="cmp-actions">
-        ${button('blind', state.blind ? '揭示仿真' : '盲测遮盖仿真值', 'eye', { attributes: ` aria-pressed="${state.blind}"` })}
+        ${button('blind', state.blind ? '揭示仿真' : '盲测遮盖仿真值', state.blind ? 'eye-off' : 'eye', { attributes: ` aria-pressed="${state.blind}"` })}
         ${button('paste', '粘贴数据', 'list-checks')}${button('print', '导出对照附页', 'file-text', { primary: true })}
         ${onClose ? button('close', '<span class="sr-only">关闭对照</span>', 'x') : ''}
       </div></header>
