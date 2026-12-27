@@ -184,6 +184,11 @@ export const SWEEP_FREQUENCIES = Object.freeze([800, 900, 950, 1000, 1050, 1100,
 // element marks new captures with output RMS. Three-element rows already use RMS.
 export const sweepOutputRms = reading => reading?.length === 4 && Number.isFinite(reading[2])
   ? reading[2] / Math.SQRT2 : reading?.[2];
+export const RC_SUBSTITUTIONS = [
+  { id: 'rr', title: '双并 R', field: 9 },
+  { id: 'rrc', title: '双并 R+C', field: 11 },
+  { id: 'cc', title: '双并 C', field: 15 },
+];
 const sweep = {
   id: 'sweep', code: '表 9-1', title: 'RC 选频网络扫频', condition: '串并联选频 · CH1 输入校准至 3 Vrms · CH2 输出同样记录有效值（Vrms）',
   rows: SWEEP_FREQUENCIES.map((frequency, index) => row(`sweep:${frequency}`, `${frequency} Hz`, 'V',
@@ -218,13 +223,26 @@ const oscillator = {
   ],
 };
 
+const rcSubstitution = {
+  id: 'rc-sub', code: '表 9-4', title: '改变 R 或 C 值的振荡特性',
+  condition: '100 kΩ 电阻与 0.01 μF 电容各两颗 · 稳幅后记录 Uo = Vpp/2 与 f0',
+  rows: RC_SUBSTITUTIONS.flatMap(({ id, title, field }) => [
+    row(`sub:${id}:uo`, `${title} · Uo`, 'V', `1:${field}`, {
+      ...capture(`sub:${id}`, 1), profile: 'transfer', abnormalOptions: oscillatorAbnormal,
+    }),
+    row(`sub:${id}:f0`, `${title} · f0`, 'Hz', `1:${field + 1}`, {
+      ...capture(`sub:${id}`, 0), profile: 'linear', abnormalOptions: oscillatorAbnormal,
+    }),
+  ]),
+};
+
 export const COMPARE_SCHEMAS = Object.freeze({
   '00': { id: '00', title: '认识实验室', tables: [lab00Signal] },
   '01': { id: '01', title: '常用电子仪器的使用', tables: [lab01Signal, lab01Diodes] },
   '02': { id: '02', title: '单级共射放大电路', tables: [dc, unloaded, loaded, resistance] },
   '05': { id: '05', title: '差分放大电路', tables: [lab05Static, lab05GainTables] },
   '08': { id: '08', title: '运算放大电路的线性应用', tables: [lab08] },
-  '09': { id: '09', title: 'RC 正弦波振荡电路', tables: [sweep, sweepReference, oscillator] },
+  '09': { id: '09', title: 'RC 正弦波振荡电路', tables: [sweep, sweepReference, oscillator, rcSubstitution] },
 });
 
 export function getCompareSchema(courseId) {

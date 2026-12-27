@@ -1,5 +1,5 @@
 import {parseReportNumber} from './report-number.js';
-import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-26';
+import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-27';
 
 export const lab01Specs=[
   {hz:1000,vpp:2.263,amplitude:.8,unit:'Vrms'},

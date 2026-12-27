@@ -26,7 +26,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
   try{demoSync=localStorage.getItem(DEMO_SYNC_KEY)==='true';}catch{}
   const locked=()=>demo==='playing'||demo==='paused';
   const courseId=()=>lesson?.id??'01';
-  const checkpointKey='lab3d-checkpoints-v1-'+courseId()+'-'+(lesson?.mode??'case');
+  const checkpointKey='lab3d-checkpoints-v1-'+courseId()+'-'+(lesson?.mode??'case')+(lesson?.progressVersion??'');
   let latest=null,restoring=false;
   try{
     const saved=JSON.parse(sessionStorage.getItem(checkpointKey));

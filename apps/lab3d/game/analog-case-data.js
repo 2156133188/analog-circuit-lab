@@ -60,7 +60,9 @@ const circuits={
   '09':{'KIT.VCC':pin(832,66),'KIT.GND':pin(865,212),'KIT.C':pin(865,154),
     'KIT.A':pin(594,154),'KIT.B':pin(654,154),'KIT.SER':clip(579,85),
     'KIT.F':clip(627,194),'KIT.Ra':pin(352,571),'KIT.Rb':pin(399,571),
+    'KIT.Ra2':pin(102,571),'KIT.Rb2':pin(148,571),
     'KIT.Ca':pin(595,718),'KIT.Cb':pin(641,718),
+    'KIT.Ca2':pin(352,718),'KIT.Cb2':pin(399,718),
     'KIT.B1':clip(687,133),'KIT.C1':'L716.145','KIT.E1':probe(716,194),
     'KIT.B2':clip(752,110),'KIT.C2':probe(811,124),'KIT.E2':'L800.157',
     'C3.A':clip(579,111),'C3.B':clip(579,128),'C4.A':clip(589,197),'C4.B':clip(589,213)}
@@ -82,6 +84,10 @@ const names={
     'KIT.Ui1':'直流可调 1','KIT.Ui2':'直流可调 2','KIT.AC':'分立区 · 交流信号接点'},
   '09':{'KIT.VCC':'振荡区 +UCC','KIT.GND':'振荡区 D（地）','KIT.A':'振荡区 A','KIT.B':'振荡区 B',
     'KIT.C':'振荡区 C（Uo）','KIT.SER':'R₁ / C₁ 串联接点','KIT.F':'Rₚ / Rf 接点',
+    'KIT.Ra':'100 kΩ #1 电阻左端','KIT.Rb':'100 kΩ #1 电阻右端',
+    'KIT.Ra2':'100 kΩ #2 电阻左端','KIT.Rb2':'100 kΩ #2 电阻右端',
+    'KIT.Ca':'0.01 μF #1 电容左端','KIT.Cb':'0.01 μF #1 电容右端',
+    'KIT.Ca2':'0.01 μF #2 电容左端','KIT.Cb2':'0.01 μF #2 电容右端',
     'KIT.B1':'V₁ 基极 B₁','KIT.C1':'V₁ 集电极引脚 C₁','KIT.E1':'V₁ 发射极 E₁',
     'KIT.B2':'V₂ 基极 B₂','KIT.C2':'V₂ 集电极 C₂','KIT.E2':'V₂ 发射极引脚 E₂',
     'C3.A':'C₁ 上端','C3.B':'C₁ 下端','C4.A':'C₂ 上端','C4.B':'C₂ 下端'}

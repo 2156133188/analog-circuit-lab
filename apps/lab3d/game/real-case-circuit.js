@@ -36,6 +36,20 @@ function componentValue(value,kind){
   return n;
 }
 
+export function wienBridgeFrequency(elements,hasBridge){
+  const branchValue=(id,type,nominal)=>{
+    const branch=hasBridge&&elements.find(element=>element.id===id);
+    if(!branch)return nominal;
+    const sum=elements.filter(({type:kind,a,b})=>kind===type&&
+      ((a===branch.a&&b===branch.b)||(a===branch.b&&b===branch.a)))
+      .reduce((total,{value})=>total+(type==='R'?1/value:value),0);
+    return type==='R'?1/sum:sum;
+  };
+  const r1=branchValue('kit_R1','R',16000),r2=branchValue('kit_R2','R',16000);
+  const c1=branchValue('panel_C3','C',1e-8),c2=branchValue('panel_C4','C',1e-8);
+  return 1/(2*Math.PI*Math.sqrt(r1*r2*c1*c2));
+}
+
 // Build electrical equivalence from physical socket wiring, including the separate
 // ground domains of the bench and the case. No implicit supply on an IC socket.
 export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
@@ -174,6 +188,7 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     elements.push({type:'OA',p:socket('UQ.3'),n:socket('UQ.2'),out:socket('UQ.6'),
       vcc:state.voltage,vee:-state.negativeVoltage,A:2e4,rin:2e6,vos:offset*2e4});
   }
+  const oscHz=wienBridgeFrequency(elements,course==='09');
   const dmmTest=dmmTestConfig(state);
   const diodeTest=dmmTest?.mode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
   const resistanceTest=dmmTest?.mode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
@@ -210,22 +225,8 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
   }
   const frequency=used('CLK.OUT')&&settings.power&&settings.clockHz>0?settings.clockHz:(state.frequency||1000);
   const oscillator=course==='09'&&socket('KIT.A')===socket('KIT.B')&&reading.powered&&!state.genOn;
-  function across(a,b,c,d){return (a===c&&b===d)||(a===d&&b===c);}
-  const values=[16000,16000,1e-8,1e-8];
-  if(oscillator){
-    const ra=socket('KIT.Ra'),rb=socket('KIT.Rb'),ca=socket('KIT.Ca'),cb=socket('KIT.Cb');
-    const parallelResistor=componentValue(kit.components.find(c=>c.ref==='Rparallel')?.value??'100000','res');
-    const parallelCapacitor=componentValue(kit.components.find(c=>c.ref==='Cparallel')?.value??'0.01µF','film');
-    [['KIT.C','KIT.SER'],['KIT.A','KIT.GND']].forEach(([a,b],i)=>{
-      if(across(ra,rb,socket(a),socket(b)))values[i]=1/(1/16000+1/parallelResistor);
-    });
-    [['C3.A','C3.B'],['C4.A','C4.B']].forEach(([a,b],i)=>{
-      if(across(ca,cb,socket(a),socket(b)))values[i+2]+=parallelCapacitor;
-    });
-  }
-  const [r1,r2,c1,c2]=values;
   return {elements,lead,observed,reading,directClock,directLevels,frequency,diodeTest,resistanceTest,dmmTest,oscillator,
-    oscHz:1/(2*Math.PI*Math.sqrt(r1*r2*c1*c2)),feedback:settings.pots[1],voltage:state.voltage,oscNodes:{out:kitNode('C'),netin:kitNode('B'),netout:kitNode('A')}};
+    oscHz,feedback:settings.pots[1],voltage:state.voltage,oscNodes:{out:kitNode('C'),netin:kitNode('B'),netout:kitNode('A')}};
 }
 
 export function solveCase(net,library){

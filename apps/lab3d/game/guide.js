@@ -23,7 +23,8 @@ function overlapArea(a,b){
 export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
   const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
-  const progressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
+  const legacyProgressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
+  const progressKey=legacyProgressKey+(lesson?.progressVersion??'');
   const root=document.createElement('aside');
   root.className='lab-guide';root.hidden=true;
   root.innerHTML=`
@@ -378,7 +379,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   }
   skipChip.onclick=()=>{if(!skipChip.disabled&&!skipChip.hidden)markStepSkipped({id:'chip'});};
   try {
-    const saved=JSON.parse(localStorage.getItem(progressKey));
+    const current=localStorage.getItem(progressKey);
+    const saved=current===null&&lesson?.migrateProgress?
+      lesson.migrateProgress(JSON.parse(localStorage.getItem(legacyProgressKey))):JSON.parse(current);
     if(saved){
       taken=Boolean(saved.taken);captures=saved.captures??{};submitted=saved.submitted??null;
       skippedRows=new Set(saved.skippedRows??[]);skippedFields=new Set(saved.skippedFields??[]);skippedSteps=new Set(saved.skippedSteps??[]);

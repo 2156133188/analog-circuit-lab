@@ -12,7 +12,7 @@ const DIR='game/assets/course-documents/';
 const preLabTitleY={'01':473,'02':544,'05':605,'08':699,'09':584};
 
 export async function loadCourseDocuments(id) {
-  const version=(id==='00'||id==='05')?'?v=ui-26':'';
+  const version=['00','05','09'].includes(id)?'?v=ui-27':'';
   const response=await fetch(DIR+id+'/index.json'+version);
   if(!response.ok)throw new Error('无法打开本实验的讲义和记录表。');
   const manifest=await response.json();
@@ -134,9 +134,15 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     $('.original-viewport').append(compareHost);
   }
   let values={};
+  const reportKey=course?.id==='09'?key+'-table94':key;
   if(key)try{
-    const saved=JSON.parse(localStorage.getItem(key));
+    const current=localStorage.getItem(reportKey);
+    const saved=JSON.parse(current??localStorage.getItem(key));
     if(saved&&typeof saved==='object'&&!Array.isArray(saved))values=saved;
+    if(current===null&&reportKey!==key){
+      // Single-component readings use the same slots as the new combinations.
+      for(let field=9;field<=16;field++)delete values['1:'+field];
+    }
   }catch{}
   const prevButtons=reader.querySelectorAll('[data-prev], .original-nav-prev');
   const nextButtons=reader.querySelectorAll('[data-next], .original-nav-next');
@@ -238,7 +244,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
   }
   function write(id,value){
     if(value)values[id]=value;else delete values[id];
-    try{localStorage.setItem(key,JSON.stringify(values));}
+    try{localStorage.setItem(reportKey,JSON.stringify(values));}
     catch{status.textContent='本机存储不可用。请保持本页打开，直至复制或整理完本次记录。';}
     onSave?.();
   }
@@ -536,7 +542,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
       const restored=structuredClone(nextValues);
       for(const key of Object.keys(values))delete values[key];
       Object.assign(values,restored);
-      try{localStorage.setItem(key,JSON.stringify(values));}
+      try{localStorage.setItem(reportKey,JSON.stringify(values));}
       catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
       if(reader.open){
         const {scrollLeft,scrollTop}=scroll;
@@ -553,7 +559,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
         else values[id]=Array.isArray(value)?value:String(value);
       }
       if(!fields.length)return;
-      try{localStorage.setItem(key,JSON.stringify(values));}
+      try{localStorage.setItem(reportKey,JSON.stringify(values));}
       catch{status.textContent='本机存储不可用，本次记录保留在当前窗口。';}
       if(reader.open){
         const {scrollLeft,scrollTop}=scroll;

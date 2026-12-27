@@ -1,4 +1,4 @@
-import {emptyReading,dmmTestConfig,dmmUsesVoltageInput} from './real-case-circuit.js';
+import {emptyReading,dmmTestConfig,dmmUsesVoltageInput,wienBridgeFrequency} from './real-case-circuit.js';
 
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
@@ -103,6 +103,7 @@ export function analogNetwork(panel,kit,state,patches,settings){
     add('C',node('C4.A'),node('C4.B'),1e-8,{id:'panel_C4'});
     add('R',node('KIT.C'),node('KIT.F'),Math.max(1,(1-settings.feedback)*10000));
   }
+  const oscHz=wienBridgeFrequency(elements,course==='09');
   const dmmTest=dmmTestConfig(state);
   const diodeTest=dmmTest?.mode==='DIODE'&&lead.dmmRed&&lead.dmmBlack;
   const resistanceTest=dmmTest?.mode==='OHM'&&lead.dmmRed&&lead.dmmBlack;
@@ -118,11 +119,7 @@ export function analogNetwork(panel,kit,state,patches,settings){
   }
   const observed={caseCommon:ground};
   const oscillator=course==='09'&&node('KIT.A')===node('KIT.B')&&reading.powered&&!state.genOn;
-  const across=(a,b,x,y)=>[node(a),node(b)].sort().join('/')===[node(x),node(y)].sort().join('/');
-  const es=['KIT.C','KIT.SER','KIT.A','KIT.GND'];
-  const [r1,r2]=[0,2].map(i=>oscillator&&across('KIT.Ra','KIT.Rb',es[i],es[i+1])?16000*100000/116000:16000);
-  const [c1,c2]=['C3','C4'].map(key=>oscillator&&across('KIT.Ca','KIT.Cb',key+'.A',key+'.B')?2e-8:1e-8);
   return {elements,lead,observed,reading,frequency:state.frequency||1000,diodeTest,resistanceTest,dmmTest,
-    oscillator,oscHz:1/(2*Math.PI*Math.sqrt(r1*r2*c1*c2)),feedback:settings.feedback,
+    oscillator,oscHz,feedback:settings.feedback,
     oscNodes:{out:node('KIT.C'),netin:node('KIT.B'),netout:node('KIT.A')}};
 }

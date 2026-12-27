@@ -64,6 +64,12 @@ for(const [a,b,c,d] of [['KIT.Ra','KIT.Rb','KIT.A','KIT.GND'],
   const changed=check('09',state09,[...supplies['09'],['KIT.A','KIT.B'],[a,c],[b,d]]);
   assert(changed.oscillating&&Math.abs(changed.scope.frequency-lab09.scope.frequency)>5,[a,b,c,d].join('/'));
 }
+const resistors09=[['KIT.Ra','KIT.C'],['KIT.Rb','KIT.SER'],['KIT.Ra2','KIT.GND'],['KIT.Rb2','KIT.A']];
+const capacitors09=[['KIT.Ca','C3.A'],['KIT.Cb','C3.B'],['KIT.Ca2','C4.B'],['KIT.Cb2','C4.A']];
+for(const [expected,wires] of [[1153.9,resistors09],[576.9,[...resistors09,...capacitors09]],[497.4,capacitors09]]){
+  const changed=check('09',state09,[...supplies['09'],['KIT.A','KIT.B'],...wires],{feedback:.825});
+  assert(changed.oscillating&&changed.settling&&Math.abs(changed.scope.frequency-expected)<expected*.02,expected+' Hz');
+}
 assert.equal(check('09',state09,[['KIT.A','KIT.B']]).powered,false);
 console.log('01',lab01.meter.toFixed(3),'Vrms; diode',diode.dmm.toFixed(3),'V');
 console.log('02',lab02.dmm.toFixed(3),'V; AC',lab02.scope.vpp2.toFixed(3),'Vpp');

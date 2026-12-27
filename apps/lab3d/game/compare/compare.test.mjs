@@ -510,6 +510,26 @@ test('lab 09 finds a bracketed platform, rejects unbracketed and separated peaks
   assert.match(diagnoseRound(store.schema, store.getResults()).find(card => card.ids.includes('sweepPeak')).title, /补扫/);
 });
 
+test('lab 09 compares all three Table 9-4 combinations with their own captures', () => {
+  const store = createCompareStore('09', { storage: null });
+  const table = store.schema.tables.find(item => item.id === 'rc-sub');
+  assert.equal(table.code, '表 9-4');
+  assert.deepEqual(table.rows.map(item => [item.key, item.unit, item.profile, item.capture.key, item.capture.index]), [
+    ['1:9', 'V', 'transfer', 'sub:rr', 1], ['1:10', 'Hz', 'linear', 'sub:rr', 0],
+    ['1:11', 'V', 'transfer', 'sub:rrc', 1], ['1:12', 'Hz', 'linear', 'sub:rrc', 0],
+    ['1:15', 'V', 'transfer', 'sub:cc', 1], ['1:16', 'Hz', 'linear', 'sub:cc', 0],
+  ]);
+  store.lockBaseline({ captures: {
+    'sub:rr': [1152, 3.33], 'sub:rrc': [578, 3.33], 'sub:cc': [500, 3.35],
+  } });
+  const measured = [2.77, 1197, 2.88, 561, 2.84, 496];
+  table.rows.forEach((item, i) => store.setReading(item.id, measured[i]));
+  const results = store.getResults().filter(item => table.rows.some(row => row.id === item.id));
+  assert.deepEqual(results.map(item => item.field.value), measured);
+  assert.deepEqual(results.map(item => item.reference.value), [3.33, 1152, 3.33, 578, 3.35, 500]);
+  assert.deepEqual(results.map(item => item.level), Array(6).fill('pass'));
+});
+
 test('lab 09 compares UF with the same-round Uo and resistor-derived F', () => {
   const store = createCompareStore('09', { storage: null });
   store.lockBaseline({ captures: { feedbackInput: [.29961544, .99089269], feedbackUf: [.29915695], feedbackResistance: [3000] } });

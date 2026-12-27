@@ -1,6 +1,6 @@
 import {metrics05,kcmr05} from './analog-course-guide.js';
 import {lab01Specs} from './guide-lab01.js';
-import {SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-26';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-27';
 import {waveformTarget} from './waveform-card.js';
 import {formatReportMeasurement,formatReportResistance,roundReportNumber} from './report-number.js';
 
@@ -228,10 +228,10 @@ function answer09(captures){
   if(Number.isFinite(osc[1]))map['1:6']=roundReportNumber(osc[1]);
   if(Number.isFinite(osc[0]))map['1:7']=roundReportNumber(osc[0]);
   map['1:8']=waveSketch09();
-  ['r1','r2','c1','c2'].forEach((id,index)=>{
+  RC_SUBSTITUTIONS.forEach(({id,field})=>{
     const c=captures['sub:'+id]??[];
-    if(Number.isFinite(c[1]))map['1:'+(9+2*index)]=roundReportNumber(c[1]);
-    if(Number.isFinite(c[0]))map['1:'+(10+2*index)]=roundReportNumber(c[0]);
+    if(Number.isFinite(c[1]))map['1:'+field]=roundReportNumber(c[1]);
+    if(Number.isFinite(c[0]))map['1:'+(field+1)]=roundReportNumber(c[0]);
   });
   const fb=captures.feedbackInput??[],uf=captures.feedbackUf?.[0],res=captures.feedbackResistance?.[0];
   if(Number.isFinite(fb[0]))map['1:17']=roundReportNumber(fb[0]);

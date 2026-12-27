@@ -1,15 +1,22 @@
 import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
 import {formatReportResistance,formatReportValue,roundReportNumber as formatReading} from './report-number.js';
 
-import {SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-26';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-27';
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
-const substitutionRows=[
-  {id:'r1',title:'R₁ 并入 100 kΩ',ends:['KIT.Ra','KIT.Rb','KIT.C','KIT.SER'],row:0},
-  {id:'r2',title:'R₂ 并入 100 kΩ',ends:['KIT.Ra','KIT.Rb','KIT.A','KIT.GND'],row:1},
-  {id:'c1',title:'C₁ 并入 0.01 μF',ends:['KIT.Ca','KIT.Cb','C3.A','C3.B'],row:2},
-  {id:'c2',title:'C₂ 并入 0.01 μF',ends:['KIT.Ca','KIT.Cb','C4.A','C4.B'],row:3}
-];
+const substitutionResistors={
+  parts:[['KIT.Ra','KIT.Rb'],['KIT.Ra2','KIT.Rb2']],
+  branches:[['KIT.C','KIT.SER'],['KIT.A','KIT.GND']],
+};
+const substitutionCapacitors={
+  parts:[['KIT.Ca','KIT.Cb'],['KIT.Ca2','KIT.Cb2']],
+  branches:[['C3.A','C3.B'],['C4.A','C4.B']],
+};
+const substitutionInstructions={
+  rr:'将两颗 100 kΩ 电阻分别并到 R₁ 和 R₂。',
+  rrc:'保留两颗并联电阻，将两颗 0.01 μF 电容分别并到 C₁ 和 C₂。',
+  cc:'拆下两颗并联电阻，保留两颗并联电容。',
+};
 
 const courseSteps={
   '02':[
@@ -178,7 +185,39 @@ function experiment09Steps(data={}){
     wire(prefix+'-output-ground','ch1Gnd','KIT.GND');
     scopeReady(prefix);
   }
-  const noteSource='按实验讲义对照模电箱的振荡器区。';
+  const linked=(a,b)=>equivalent(terminal(a),terminal(b));
+  const patched=(a,b)=>data.patchConnected?data.patchConnected(terminal(a),terminal(b)):linked(a,b);
+  function connectBank({parts,branches}){
+    const matches=pairs=>pairs.filter(([a,b])=>linked(a,b)).length;
+    const assign=order=>order.flatMap((branchIndex,i)=>{
+      const [a,b]=parts[i], [x,y]=branches[branchIndex];
+      const forward=[[a,x],[b,y]], reverse=[[a,y],[b,x]];
+      return matches(reverse)>matches(forward)?reverse:forward;
+    });
+    const forward=assign([0,1]), swapped=assign([1,0]);
+    return matches(swapped)>matches(forward)?swapped:forward;
+  }
+  function disconnectBank({parts,branches}){
+    return parts.flatMap((part,i)=>part.flatMap((a,j)=>{
+      const connections=branches.flat().filter(b=>patched(a,b));
+      return (connections.length?connections:[branches[i][j]]).map(b=>[a,b]);
+    }));
+  }
+  function substitutionWires(id,title,instruction,connect,disconnect){
+    const changeNeeded=connect.some(([a,b])=>!linked(a,b))||disconnect.some(([a,b])=>patched(a,b));
+    add('sub-power-off:'+id,'关电后改变阻容',instruction,control('case:POWER','board'),
+      !changeNeeded||data.casePower===false,{automation:{type:'casePower',enabled:false}});
+    for(const [connected,pairs] of [[false,disconnect],[true,connect]]){
+      const seen=new Set();
+      for(const [a,b] of pairs){
+        const pair=portLabel(terminal(a))+' ↔ '+portLabel(terminal(b));
+        const action=connected?'接上 ':'拆下 ';
+        const stepId='sub-wire:'+id+':'+a+(seen.has(a)?':'+b:'');
+        seen.add(a);
+        patch(stepId,a,b,connected,title+'：'+action+pair,instruction);
+      }
+    }
+  }
 
   add('task','打开实验讲义',
     '阅读项目实验讲义，在箱面 RC 串并联选频网络振荡器区核对 A、B、C 和公共地。',
@@ -276,38 +315,25 @@ function experiment09Steps(data={}){
   report(1,8,'表 9-3：振荡波形','按当前示波器读数，在报告坐标中描绘实测波形。');
 
   phase=5;
-  const lastSubstitution=substitutionRows.findLastIndex(row=>captures['sub:'+row.id]!==undefined);
-  for(const [i,row] of substitutionRows.entries()){
-    finished=captures['sub:'+row.id]!==undefined;
-    const live=[...row.ends].map(terminal);
-    const forward=[equivalent(live[0],live[2]),equivalent(live[1],live[3])];
-    const reverse=[equivalent(live[0],live[3]),equivalent(live[1],live[2])];
-    const reversed=reverse.every(Boolean)||(!forward.some(Boolean)&&reverse.some(Boolean));
-    const [a,b,x,y]=reversed?[row.ends[0],row.ends[1],row.ends[3],row.ends[2]]:row.ends;
-    const firstPair=portLabel(terminal(a))+' ↔ '+portLabel(terminal(x));
-    const secondPair=portLabel(terminal(b))+' ↔ '+portLabel(terminal(y));
-    const connected=equivalent(terminal(a),terminal(x))&&equivalent(terminal(b),terminal(y));
-    if(!connected)casePower('sub-power-off:'+row.id,'关电后改变阻容','关闭实验箱电源后再改接本组。',false);
-    patch('sub-wire:'+row.id+':1',a,x,true,row.title+'：接 '+firstPair,'把本次并入元件的第一端接到原器件的一端。',noteSource);
-    patch('sub-wire:'+row.id+':2',b,y,true,row.title+'：接 '+secondPair,'把并入元件的另一端接到原器件的另一端。',noteSource);
-    casePower('sub-power-on:'+row.id,'打开蓝箱电源','完成本组并联接线后开启实验箱电源。',true);
-    adjustRp('sub-rp:'+row.id,'观察本组振荡','观察改变阻容后的波形，必要时微调 RP，使输出适合测量。');
-    scopeScale('sub-scale:'+row.id);
-    read('sub-capture:'+row.id,'测量 '+row.title,'读取这一组的输出幅值 Vpp/2 与振荡频率。','scope','sub:'+row.id,
-      stable?[scope.frequency,scope.vpp1/2]:null,stable?[recordField(1,9+i*2,scope.vpp1/2),recordField(1,10+i*2,scope.frequency)]:[]);
+  const resistors=connectBank(substitutionResistors), capacitors=connectBank(substitutionCapacitors);
+  const removeResistors=disconnectBank(substitutionResistors), removeCapacitors=disconnectBank(substitutionCapacitors);
+  for(const {id,title,field} of RC_SUBSTITUTIONS){
+    const key='sub:'+id;
+    finished=captures[key]!==undefined;
+    const connect=id==='rr'?resistors:id==='rrc'?[...resistors,...capacitors]:capacitors;
+    const disconnect=id==='rr'?removeCapacitors:id==='cc'?removeResistors:[];
+    substitutionWires(id,title,substitutionInstructions[id],connect,disconnect);
+    casePower('sub-power-on:'+id,'打开蓝箱电源','完成本组并联接线后开启实验箱电源。',true);
+    adjustRp('sub-rp:'+id,'观察本组振荡','观察改变阻容后的波形，必要时微调 RP，使输出适合测量。');
+    scopeScale('sub-scale:'+id);
+    read('sub-capture:'+id,'测量 '+title,'读取这一组的输出幅值 Vpp/2 与振荡频率。','scope',key,
+      stable?[scope.frequency,scope.vpp1/2]:null,stable?[recordField(1,field,scope.vpp1/2),recordField(1,field+1,scope.frequency)]:[]);
     finished=false;
-    report(1,9+i*2,row.title+'：表 9-4 幅值','填写本组实测输出幅值。',[recordField(1,9+i*2,captures['sub:'+row.id]?.[1])]);
-    report(1,10+i*2,row.title+'：表 9-4 频率','填写本组实测振荡频率。',[recordField(1,10+i*2,captures['sub:'+row.id]?.[0])]);
-    // Later groups may use the same terminals, so their live states must not
-    // resurrect a previous group's cleanup after that group has finished.
-    finished=lastSubstitution!==i||!!captures.feedbackReference;
-    const removeConnected=forward.every(Boolean)||reverse.every(Boolean)||
-      (data.patchConnected?data.patchConnected(terminal(a),terminal(x))||data.patchConnected(terminal(b),terminal(y)):
-        forward.some(Boolean)||reverse.some(Boolean));
-    if(removeConnected)casePower('sub-remove-power:'+row.id,'关电后拆下本组并联元件','关闭实验箱电源，再拆除本组的两根导线。',false);
-    patch('sub-remove:'+row.id+':1',a,x,false,'拆下 '+firstPair,'拆下本组并联元件的一端，恢复原来的选频网络。');
-    patch('sub-remove:'+row.id+':2',b,y,false,'拆下 '+secondPair,'拆下另一端，下一组从原电路开始。');
+    report(1,field,title+'：表 9-4 幅值','填写本组实测输出幅值。',[recordField(1,field,captures[key]?.[1])]);
+    report(1,field+1,title+'：表 9-4 频率','填写本组实测振荡频率。',[recordField(1,field+1,captures[key]?.[0])]);
   }
+  finished=!!captures.feedbackReference;
+  substitutionWires('restore','恢复原选频网络','关电后拆下两颗并联电容，恢复原选频网络，再继续表 9-5。',[],removeCapacitors);
 
   phase=6;
   finished=!!captures.feedbackReference;
@@ -414,7 +440,7 @@ function phaseDifference(input,output,time,frequency){
   return difference*180/Math.PI;
 }
 
-function scoreExperiment09({captures,values}){
+function scoreLab09({captures,values}){
   const errors=[];let score=0,total=0,correct=0;
   const award=(page,field,points,valid,label)=>{
     total+=points;
@@ -431,40 +457,40 @@ function scoreExperiment09({captures,values}){
   };
 
   const sweepInput=captures['sweep:800']?.[1];
-  award(0,6,1,Number.isFinite(sweepInput)&&expectedNumber(0,6,sweepInput,.2),'表 9-1 · 输入有效值');
+  award(0,6,2,Number.isFinite(sweepInput)&&expectedNumber(0,6,sweepInput,.2),'表 9-1 · 输入有效值');
   reportSweepFrequencies.forEach((frequency,index)=>{
     const measured=sweepOutputRms(captures['sweep:'+frequency]);
-    award(0,index+7,1.25,Number.isFinite(measured)&&expectedNumber(0,index+7,measured,Math.max(.06,measured*.18)),
+    award(0,index+7,1.5,Number.isFinite(measured)&&expectedNumber(0,index+7,measured,Math.max(.06,measured*.18)),
       '表 9-1 · '+frequency+' Hz 输出');
   });
   const sweep=reportSweepFrequencies.map(frequency=>captures['sweep:'+frequency]).filter(row=>Number.isFinite(sweepOutputRms(row)));
   const peak=sweep.reduce((best,row)=>!best||sweepOutputRms(row)>sweepOutputRms(best)?row:best,null);
-  award(0,15,4,!!peak&&expectedNumber(0,15,peak[0],Math.max(70,peak[0]*.12)),'表 9-1 · 实测振荡频率');
+  award(0,15,5,!!peak&&expectedNumber(0,15,peak[0],Math.max(70,peak[0]*.12)),'表 9-1 · 实测振荡频率');
 
   ['B1','C1','E1','B2','C2','E2'].forEach((name,index)=>{
     const measured=captures['static:'+name]?.[0];
-    award(1,index,2.5,Number.isFinite(measured)&&expectedNumber(1,index,measured,Math.max(.12,Math.abs(measured)*.15)),
+    award(1,index,3,Number.isFinite(measured)&&expectedNumber(1,index,measured,Math.max(.12,Math.abs(measured)*.15)),
       '表 9-2 · '+name);
   });
   const oscillator=captures.oscillator??[];
-  award(1,6,5,Number.isFinite(oscillator[1])&&expectedNumber(1,6,oscillator[1],Math.max(.08,oscillator[1]*.12)),'表 9-3 · 输出幅值 Vpp/2');
-  award(1,7,5,Number.isFinite(oscillator[0])&&expectedNumber(1,7,oscillator[0],45),'表 9-3 · 振荡频率');
-  award(1,8,5,Array.isArray(values['1:8'])&&values['1:8'].length>0,'表 9-3 · 振荡波形');
+  award(1,6,6,Number.isFinite(oscillator[1])&&expectedNumber(1,6,oscillator[1],Math.max(.08,oscillator[1]*.12)),'表 9-3 · 输出幅值 Vpp/2');
+  award(1,7,6,Number.isFinite(oscillator[0])&&expectedNumber(1,7,oscillator[0],45),'表 9-3 · 振荡频率');
+  award(1,8,6,Array.isArray(values['1:8'])&&values['1:8'].length>0,'表 9-3 · 振荡波形');
 
-  substitutionRows.forEach((row,index)=>{
-    const capture=captures['sub:'+row.id]??[];
-    award(1,9+index*2,1.25,Number.isFinite(capture[1])&&expectedNumber(1,9+index*2,capture[1],Math.max(.12,capture[1]*.22)),
-      '表 9-4 · '+row.title+' 输出');
-    award(1,10+index*2,1.25,Number.isFinite(capture[0])&&expectedNumber(1,10+index*2,capture[0],Math.max(50,capture[0]*.12)),
-      '表 9-4 · '+row.title+' 频率');
+  RC_SUBSTITUTIONS.forEach(({id,title,field})=>{
+    const capture=captures['sub:'+id]??[];
+    award(1,field,2,Number.isFinite(capture[1])&&expectedNumber(1,field,capture[1],Math.max(.12,capture[1]*.22)),
+      '表 9-4 · '+title+' 输出');
+    award(1,field+1,2,Number.isFinite(capture[0])&&expectedNumber(1,field+1,capture[0],Math.max(50,capture[0]*.12)),
+      '表 9-4 · '+title+' 频率');
   });
   const feedback=captures.feedbackInput??[],uf=captures.feedbackUf?.[0],resistance=captures.feedbackResistance?.[0];
   const gain=feedback[0]>0?feedback[1]/feedback[0]:0;
   const factor=resistance>0?1200/(1200+resistance):0;
   [feedback[0],feedback[1],uf,resistance,gain,factor].forEach((measured,index)=>
-    award(1,17+index,2.5,Number.isFinite(measured)&&expectedNumber(1,17+index,measured,
+    award(1,17+index,3,Number.isFinite(measured)&&expectedNumber(1,17+index,measured,
       Math.max(index===5?.025:.12,Math.abs(measured)*.2)),'表 9-5 · 第 '+(index+1)+' 项'));
-  award(1,23,10,textIncludesEachGroup(1,23,[['旁路','交流通路'],['增益','负反馈'],['减小','降低','下降','变小']]),'课后思考题 · C₆ 的作用');
+  award(1,23,15,textIncludesEachGroup(1,23,[['旁路','交流通路'],['增益','负反馈'],['减小','降低','下降','变小']]),'课后思考题 · C₆ 的作用');
   return {score:Math.round(100*score/total),correct,total,errors};
 }
 
@@ -477,15 +503,20 @@ export function createCourseGuide(course,board){
     const timelineIndex=step=>{
       const known=order.get(step.id);
       if(known!==undefined)return known;
-      // Steps such as “拆下本组并联元件” only exist after earlier measurements,
-      // so they are not in the static list. Keep the highlight inside their phase.
+      // Extra cables and live instrument checks can add steps to a phase.
       let fallback=0;
       timeline.forEach((entry,index)=>{if((entry[5]??1)<=(step.phase??1))fallback=index;});
       return fallback;
     };
-    return {id:course.id,mode:course.mode,title:'实验 09 · RC 正弦波振荡电路',phases,timeline,
+    return {id:course.id,mode:course.mode,title:'实验 09 · RC 正弦波振荡电路',phases,timeline,progressVersion:'-table94',
+      migrateProgress(saved){
+        if(!saved)return null;
+        const captures=Object.fromEntries(Object.entries(saved.captures??{}).filter(([key])=>
+          key.startsWith('sweep:')||key.startsWith('static:')));
+        return {taken:saved.taken,captures};
+      },
       getStep(data){return experiment09Step(data);},
-      advance(){},orderOf(step){return order.get(step.id)??-1;},timelineIndex,score:scoreExperiment09};
+      advance(){},orderOf(step){return order.get(step.id)??-1;},timelineIndex,score:scoreLab09};
   }
   const steps=courseSteps[course.id];
   const phases=['读讲义',...steps.map(([title])=>title),'填写报告'];
