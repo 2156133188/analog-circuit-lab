@@ -1,5 +1,5 @@
 import {getCompareSchema} from './compare/schema.js';
-import {createCompareStore,escapeHtml,hasFieldRecords,makeBaseline,renderPrintAppendix} from './compare/store.js';
+import {createCompareStore,escapeHtml,hasFieldRecords,makeBaseline,renderPrintAppendix,reportForActiveRound} from './compare/store.js?v=ui-26';
 import {icon} from './ui/icons.js';
 import {getPrincipleReference,isPrincipleHelperValue,loadPrincipleFigures,renderMath} from './report-answers.js';
 
@@ -12,9 +12,11 @@ export function boxStyle([left,top,width,height],page){
 
 export function fieldFont(field,value,page){
   const [, ,width,height]=field.box;
-  let size=Math.min(12,height*.72,Math.max(4,width*.22));
-  if(!field.multiline&&value){
-    const units=[...value].reduce((sum,char)=>sum+(char.charCodeAt(0)>255?1:.58),.35);
+  const singleLine=!field.multiline;
+  const heightLimit=height*(singleLine ? .75 : .72);
+  let size=Math.min(12,heightLimit,Math.max(singleLine ? 8.5 : 4,width*.22));
+  if(singleLine&&value){
+    const units=[...value].reduce((sum,char)=>sum+(char.charCodeAt(0)>255?1:.58),.25);
     size=Math.min(size,Math.max(3,(width-1.2)/units));
   }
   return size/page.width*100+'cqw';
@@ -82,9 +84,11 @@ export function exportFilledReport({course,pages,values,getSimSnapshot,handoutUr
   }).join('');
   const schema=getCompareSchema(course.id);
   const state=schema?createCompareStore(course.id).getState():null;
-  const baseline=state?makeBaseline(schema,getSimSnapshot?.(),{allowReport:true}):null;
+  const snapshot=state?getSimSnapshot?.():null;
+  const baseline=state?makeBaseline(schema,snapshot,{allowReport:true}):null;
   const appendix=state&&hasFieldRecords(state)?`<section class="appendix">${renderPrintAppendix(schema,{
-    ...state,rounds:state.rounds.map(round=>({...round,baseline:round.baseline??baseline}))
+    ...state,rounds:state.rounds.map((round,index)=>({...round,baseline:round.baseline??baseline,
+      reportValues:state.activeRound===index?reportForActiveRound(state,snapshot):round.reportValues}))
   },course.title)}</section>`:'';
   const dialog=document.createElement('dialog');
   dialog.className='report-print-dialog';

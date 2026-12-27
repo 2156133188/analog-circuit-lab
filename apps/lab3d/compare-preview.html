@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:,">
   <title>仿真与实测对照 · 演示预览</title>
-  <link rel="stylesheet" href="./game/compare/compare.css?v=ui-24">
+  <link rel="stylesheet" href="./game/compare/compare.css?v=ui-26">
   <style>
     :root { font-family: var(--font-sans); }
     body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas, #f5f5f7); }
@@ -24,6 +24,7 @@
   <div class="cmp-demo-banner"><span><strong>演示数据</strong>　用于界面与交互验收 · 与课堂实测记录无关</span></div>
   <nav class="cmp-demo-tools" aria-label="切换演示实验">
     <span>演示样本</span>
+    <button type="button" class="lab-btn lab-btn--neutral lab-btn--sm" data-demo="00" aria-pressed="false">00 CH1 体验卡</button>
     <button type="button" class="lab-btn lab-btn--neutral lab-btn--sm" data-demo="01" aria-pressed="false">01 仪器测量</button>
     <button type="button" class="lab-btn lab-btn--neutral lab-btn--sm" data-demo="02" aria-pressed="true">02 共射放大</button>
     <button type="button" class="lab-btn lab-btn--neutral lab-btn--sm" data-demo="05" aria-pressed="false">05 差分放大</button>
@@ -32,18 +33,18 @@
   </nav>
   <main id="compare-app"></main>
   <script type="module">
-    import { createCompareWorkspace } from './game/compare/view.js?v=ui-24';
-    import { createCompareStore } from './game/compare/store.js';
-    import { roundReportNumber } from './game/report-number.js?v=ui-24';
+    import { createCompareWorkspace } from './game/compare/view.js?v=ui-26';
+    import { createCompareStore, formatReading } from './game/compare/store.js?v=ui-26';
 
     const qPointCapture = {
       'measure:0': [2.56], 'measure:1': [7.9], 'measure:2': [1.9],
       'measure:3': [.03, .72], 'measure:4': [.05, 1.18], 'measure:5': [.07, 1.63],
-      'measure:6': [.07, 1.59], 'measure:10': [.1, .065], 'measure:11': [.07, 1.03],
+      'measure:6': [.07218, .73], 'measure:7': [.072, .99], 'measure:8': [.0727, .596], 'measure:9': [.07275, .492],
+      'measure:10': [.1, .065], 'measure:11': [.07, 1.03],
     };
     const sweepCapture = Object.fromEntries([800, 900, 950, 1000, 1050, 1100, 1200, 1300].map(frequency => {
       const deviation = Math.abs(frequency - 1000) / 500;
-      return [`sweep:${frequency}`, [frequency, 3, Math.max(.15, 1.32 - deviation * .8), deviation * 18]];
+      return [`sweep:${frequency}`, [frequency, 3, 1 - deviation * .04, deviation * 18, 1]];
     }));
     const lab01Capture = Object.fromEntries(Array.from({ length: 4 }, (_, index) => {
       const frequency = [1000, 100, 10000, 50000][index];
@@ -54,26 +55,28 @@
     const lab05Capture = {
       'measure:0': [-1.2], 'measure:1': [-1.9], 'measure:2': [6.2], 'measure:3': [-1.2],
       'measure:4': [-1.9], 'measure:5': [6.1], 'measure:6': [1.9],
-      'measure:7': [.8, .8, 1.6, .05], 'measure:8': [.01, .01, .005, 1],
+      'measure:7': [.8, .8, 1.6, .05], 'measure:8': [.4098, .4098, 0, .835],
       'measure:9': [.9, .9, 1.8, .05], 'measure:10': [.0003, .0003, .0001, 1],
     };
     const lab08Capture = Object.fromEntries(Array.from({ length: 24 }, (_, index) =>
       [`measure:${index}`, [index % 3 === 2 ? (index < 6 ? 1.8 : 4.8) : .001 * (index + 1)]]));
     const samples = {
+      '00': { captures: { 'intro:scope': [1000, 2] } },
       '02': {
         captures: qPointCapture,
-        reportValues: { '0:16': '2.56', '0:17': '7.90', '0:18': '1.90' },
+        reportValues: { '0:21': '1.72 mA', '0:22': '1.73 mA', '0:23': '0.010 μA', '0:24': '179',
+          '1:10': '10.07', '1:14': '13.78', '1:18': '−8.15', '1:22': '−6.73' },
       },
       '01': { captures: { ...lab01Capture, 'device:0:1': [.68], 'device:0:2': ['OL'] } },
-      '05': { captures: lab05Capture },
+      '05': { captures: lab05Capture, reportValues: { '1:29': '.848', '1:33': '.871' } },
       '08': { captures: lab08Capture },
       '09': {
         captures: {
           ...sweepCapture,
-          oscillator: [998, 1.25], feedbackResistance: [18_200],
-          feedbackInput: [.08, .96], feedbackUf: [.012],
+          oscillator: [978.5, 3.5], feedbackResistance: [3000],
+          feedbackInput: [.3, .99], feedbackUf: [.299],
         },
-        reportValues: { '0:6': '3.00', '0:15': '1000', '1:6': '1.25', '1:7': '998', '1:20': '18200' },
+        reportValues: { '0:6': '3', '0:15': '1000', '1:17': '0.91', '1:18': '2.67', '1:19': '0.425', '1:20': '2.801 kΩ', '1:21': '2.934', '1:22': '0.3' },
       },
     };
     let workspace;
@@ -94,7 +97,7 @@
         container: app,
         courseId,
         storage,
-        courseTitle: ({ '01': '常用电子仪器的使用', '02': '单级共射放大电路', '05': '差分放大电路', '08': '运算放大电路的线性应用', '09': 'RC 正弦波振荡电路' })[courseId],
+        courseTitle: ({ '00': '认识实验室', '01': '常用电子仪器的使用', '02': '单级共射放大电路', '05': '差分放大电路', '08': '运算放大电路的线性应用', '09': 'RC 正弦波振荡电路' })[courseId],
         getSimSnapshot: () => structuredClone(samples[courseId]),
         onJumpToField: ({ page, field, label }) => {
           const note = document.querySelector('.cmp-feedback');
@@ -107,42 +110,50 @@
 
     function seedNote(courseId) {
       if (demoData.has(`bench-field-compare-v1-${courseId}`)) return;
-      const note = ({ '01': '核对示波器 Vrms 与 Vpp 换算，并复查二极管反向 OL。',
+      const note = ({ '00': '核对 CH1 探头倍率后复测。', '01': '核对示波器 Vrms 与 Vpp 换算，并复查二极管反向 OL。',
         '02': '检查参考地与 +12 V 电源，调整 RP1 后复测，观察输出下沿。',
         '05': '调整 RP 平衡左右静态工作点，核对恒流源开关与共模输入接法。',
         '08': '检查输出限幅工况下的双电源与反馈电阻接线。',
-        '09': '逐点复测 1100 Hz 幅值峰，核对选频 RC 支路与 RP 调节位置。' })[courseId];
+        '09': '复测 1000–1050 Hz 平台两侧，保持 RP 位置并核对反馈测点。' })[courseId];
       createCompareStore(courseId, {storage}).updateRound({note});
     }
 
     function seed(courseId) {
-      if (courseId === '02') {
-        const qPoint = { UB: 4.28, UC: 4.2, UE: 3.6 };
-        for (const [id, value] of Object.entries(qPoint)) {
-          app.querySelector(`[data-input="${id}"]`).value = roundReportNumber(value);
-          app.querySelector(`[data-input="${id}"]`).dispatchEvent(new Event('change', { bubbles: true }));
+      function enter(entries) {
+        for (const [id, value] of Object.entries(entries)) {
+          const input = app.querySelector(`[data-input="${id}"]`);
+          input.value = formatReading(value);
+          input.dispatchEvent(new Event('change', { bubbles: true }));
         }
+      }
+      if (courseId === '02') {
+        enter({ UB: 2.549, UC: 7.871, UE: 1.903 });
+        workspace.focusField(1, 8);
+        enter({ UiL: 70, UoL: .705, UiL2: 69.9, UoL2: .963, UiL3: 70.1, UoL3: .571, UiL4: 70, UoL4: .471 });
+        workspace.focusField(0, 16);
       } else if (courseId === '09') {
         const rows = app.querySelectorAll('tr[data-reading]');
         for (const [index, frequency] of [800, 900, 950, 1000, 1050, 1100, 1200, 1300].entries()) {
-          const value = Math.max(.1, 1.32 - Math.abs(frequency - 1000) / 500 * .8);
+          const value = [.968, .979, .981, .985, .985, .983, .977, .974][index];
           const input = app.querySelector(`[data-input="sweep:${frequency}"]`);
-          input.value = roundReportNumber(frequency === 1100 ? 1.55 : value);
+          input.value = formatReading(value);
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         workspace.focusField(0, 7);
         rows[0]?.scrollIntoView({ block: 'nearest' });
-      } else {
-        const entries = courseId === '01' ? { '0:vpp': 2.3, '0:vrms': .81, '0:meter': .82, diodeForward: .69 } :
-          courseId === '05' ? { UCQ1: 5.8, UCQ2: 8.2, ui0: 50, uo_0: 1.6, ui1: 1000, uo_1: .02, ui2: 50, uo_2: 1.8, ui3: 1000, uo_3: .001 } :
-            { m2: 11.5, m5: -5.1, m8: -2.1, m11: 5.6 };
-        for (const [id, value] of Object.entries(entries)) {
-          const input = app.querySelector(`[data-input="${id}"]`);
-          if (!input) continue;
-          input.value = roundReportNumber(value);
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-      }
+      } else if (courseId === '01') {
+        enter({ '0:vpp': 2.3, '0:vrms': .81, '0:meter': .82 });
+        workspace.focusField(1, 28);
+        enter({ diodeForward: .25, diodeReverse: 0 });
+        workspace.focusField(1, 5);
+      } else if (courseId === '05') {
+        enter({ UCQ1: 6.47, UCQ2: 6.46 });
+        workspace.focusField(1, 10);
+        enter({ ui0: 45.5, uo_0: 2.07, ui1: 842, uo1_1: .448, uo2_1: .372, uo_1: .076,
+          ui2: 54, uo_2: 2.18, ui3: 42, uo1_3: .356, uo2_3: .366, uo_3: .01 });
+      } else if (courseId === '08') {
+        enter({ m0: 0, m1: .041, m2: 11.5, m5: -5.1, m8: -2.1, m11: 5.6 });
+      } else enter({ freq: 1002, vpp: 1.75 });
     }
 
     document.querySelector('.cmp-demo-tools').addEventListener('click', event => {

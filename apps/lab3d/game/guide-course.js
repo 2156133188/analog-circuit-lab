@@ -1,7 +1,7 @@
 import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
-import {formatReportValue,roundReportNumber as formatReading} from './report-number.js';
+import {formatReportResistance,formatReportValue,roundReportNumber as formatReading} from './report-number.js';
 
-const reportSweepFrequencies=[800,900,950,1000,1050,1100,1200,1300];
+import {SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-26';
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
 const substitutionRows=[
@@ -133,9 +133,8 @@ function experiment09Steps(data={}){
     const valid=reading?.length>0&&reading.every(Number.isFinite)&&!result?.fault;
     let live='';
     if(valid&&key.startsWith('sweep:')){
-      const outputRms=readingRms(scope?.ch2);
       live='当前 '+formatReading(reading[0])+' Hz · CH1 输入 '+formatReading(reading[1])+' Vrms · '+
-        'CH2 输出幅值 Uₒ '+formatReading(reading[2])+' V（Vpp/2，'+formatReading(outputRms)+' Vrms） · 相位差 '+formatReading(reading[3])+'°。';
+        'CH2 输出 '+formatReading(reading[2])+' Vrms · 相位差 '+formatReading(reading[3])+'°。';
     }else if(valid&&(key==='oscillator'||key.startsWith('sub:')||key==='feedbackReference')){
       live='当前振荡频率 '+formatReading(reading[0])+' Hz · 输出幅值 Uₒ '+formatReading(reading[1])+' V（Vpp/2）。';
     }else if(valid&&key.startsWith('static:')){
@@ -206,25 +205,25 @@ function experiment09Steps(data={}){
     }
     const scopeFresh=Math.abs(scope?.frequency-freq)<=freq*.002;
     const input=scopeFresh?readingRms(scope?.ch1):null;
-    const output=scopeFresh?scope?.vpp2/2:null;
+    const output=scopeFresh?readingRms(scope?.ch2):null;
     const inputCalibrated=input>0&&Math.abs(input-3)<=.07;
     if(input>0||!data.state)add('sweep-calibrate:'+freq,'校准 CH1 输入到 3 Vrms',
       (input>0?'CH1 当前读数为 '+formatReading(input)+' Vrms。':'')+'调节发生器幅值，使 CH1 实测值接近 3.00 Vrms。',
       control('vpp','gen'),inputCalibrated,{automation:{type:'setting',key:'vpp',value:input>0?clip(state.vpp*3/input,.01,18):6*Math.SQRT2}});
     if(scopeFresh||!data.state)scopeScale('sweep-scale:'+freq,true);
     const shift=phaseDifference(scope?.ch1,scope?.ch2,scope?.time,state.frequency);
-    const reading=inputCalibrated&&output>0&&Number.isFinite(shift)?[freq,input,output,shift]:null;
+    const reading=inputCalibrated&&output>0&&Number.isFinite(shift)?[freq,input,output,shift,1]:null;
     read('sweep-capture:'+freq,'测量 '+freq+' Hz','读取 CH1 输入和 CH2 输出。'+source,
       'scope','sweep:'+freq,reading,reportIndex>=0&&reading?[recordField(0,7+reportIndex,output)]:[],
-      '输入按 3 Vrms 校准。报告 Uₒ(V) 记录输出幅值 Vpp/2。理想选频峰值附近输出约 1 Vrms（约 1.41 V 幅值），两路接近同相。');
+      '输入按 3 Vrms 校准，报告 Uₒ 同样记录有效值。理想选频峰值附近输出约 1 Vrms，两路接近同相。');
   }
   finished=false;
   const sweep=captures['sweep:800'];
-  const peakSweep=handoutSweepFrequencies.map(freq=>captures['sweep:'+freq]).filter(row=>Number.isFinite(row?.[2]))
-    .reduce((best,row)=>!best||row[2]>best[2]?row:best,null);
+  const peakSweep=reportSweepFrequencies.map(freq=>captures['sweep:'+freq]).filter(row=>Number.isFinite(sweepOutputRms(row)))
+    .reduce((best,row)=>!best||sweepOutputRms(row)>sweepOutputRms(best)?row:best,null);
   report(0,6,'表 9-1：输入有效值','填入 CH1 测得的输入有效值。',[recordField(0,6,sweep?.[1])]);
-  reportSweepFrequencies.forEach((freq,i)=>report(0,i+7,'表 9-1：'+freq+' Hz','填入本频点实测的 CH2 输出幅值 Vpp/2。',
-    [recordField(0,i+7,captures['sweep:'+freq]?.[2])]));
+  reportSweepFrequencies.forEach((freq,i)=>report(0,i+7,'表 9-1：'+freq+' Hz','填入本频点实测的 CH2 输出有效值（Vrms）。',
+    [recordField(0,i+7,sweepOutputRms(captures['sweep:'+freq]))]));
   report(0,15,'表 9-1：实测振荡频率','用扫频中的最大输出及接近同相的点判断选频频率。',
     [recordField(0,15,peakSweep?.[0])]);
 
@@ -366,10 +365,10 @@ function experiment09Steps(data={}){
   wire('feedback-ohm-red','dmmRed','KIT.C','从 C 点到 E₁ 测 R_F + R_P。');
   wire('feedback-ohm-black','dmmBlack','KIT.E1');
   read('feedback-ohm-capture','测量 R_F + R_P','读取万用表的电阻值（Ω）。','dmm','feedbackResistance',[result?.dmm],
-    Number.isFinite(result?.dmm)?[recordField(1,20,result.dmm)]:[]);
+    Number.isFinite(result?.dmm)?[recordField(1,20,formatReportResistance(result.dmm))]:[]);
   finished=false;
   const feedback=captures.feedbackInput??[],resistance=captures.feedbackResistance?.[0];
-  const compiled=[feedback[0],feedback[1],captures.feedbackUf?.[0],resistance,
+  const compiled=[feedback[0],feedback[1],captures.feedbackUf?.[0],formatReportResistance(resistance),
     feedback[0]>0?feedback[1]/feedback[0]:NaN,Number.isFinite(resistance)?1200/(1200+resistance):NaN];
   ['Uᵢ','Uₒ','U_f','R_F + R_P','A_uF','F'].forEach((label,i)=>report(1,17+i,'表 9-5：'+label,
     i===4?'按报告用 Uₒ/Uᵢ 计算放大倍数。':i===5?'按报告用 R_E₁/(R_E₁ + R_F + R_P) 计算反馈系数。':'填写对应的实测值。',
@@ -434,13 +433,12 @@ function scoreExperiment09({captures,values}){
   const sweepInput=captures['sweep:800']?.[1];
   award(0,6,1,Number.isFinite(sweepInput)&&expectedNumber(0,6,sweepInput,.2),'表 9-1 · 输入有效值');
   reportSweepFrequencies.forEach((frequency,index)=>{
-    const measured=captures['sweep:'+frequency]?.[2];
+    const measured=sweepOutputRms(captures['sweep:'+frequency]);
     award(0,index+7,1.25,Number.isFinite(measured)&&expectedNumber(0,index+7,measured,Math.max(.06,measured*.18)),
       '表 9-1 · '+frequency+' Hz 输出');
   });
-  const sweep=Object.entries(captures).filter(([key])=>key.startsWith('sweep:')&&key!=='sweep:prelab')
-    .map(([,value])=>value).filter(Array.isArray);
-  const peak=sweep.filter(row=>handoutSweepFrequencies.includes(row[0])).reduce((best,row)=>!best||row[2]>best[2]?row:best,null);
+  const sweep=reportSweepFrequencies.map(frequency=>captures['sweep:'+frequency]).filter(row=>Number.isFinite(sweepOutputRms(row)));
+  const peak=sweep.reduce((best,row)=>!best||sweepOutputRms(row)>sweepOutputRms(best)?row:best,null);
   award(0,15,4,!!peak&&expectedNumber(0,15,peak[0],Math.max(70,peak[0]*.12)),'表 9-1 · 实测振荡频率');
 
   ['B1','C1','E1','B2','C2','E2'].forEach((name,index)=>{

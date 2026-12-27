@@ -1,3 +1,6 @@
+import {parseReportNumber} from './report-number.js';
+import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-26';
+
 export const lab01Specs=[
   {hz:1000,vpp:2.263,amplitude:.8,unit:'Vrms'},
   {hz:100,vpp:.566,amplitude:.2,unit:'Vrms'},
@@ -7,7 +10,6 @@ export const lab01Specs=[
   hz,vpp,amplitude,unit,amplitudeLabel:`${amplitude} ${unit}`,
   setting:`${hz>=1000?hz/1000+' kHz':hz+' Hz'} · ${amplitude.toFixed(3)} ${unit}`
 }));
-const meterRanges=[.001,.003,.01,.03,.1,.3,1,3,10];
 const samples=[['A','B'],['1','2'],['1','3'],['2','3']];
 const signalColumns=['实测频率 Hz','周期 μs','CH1 Vpp','CH1 Vrms','毫伏表量程 V','毫伏表读数 V'];
 export const guidedTables=[
@@ -122,10 +124,14 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
 export function scoreLab01(captures,values){
   const errors=[];
   let correct=0,total=0;
+  const units=['Hz','μs','V','V','V','V'];
   function check(page,row,col,expected,tolerance){
     total++;
     const actual=values[ans(page,row,col)];
-    if(actual&&(expected==='OL'?actual.toUpperCase()==='OL':near(Number(actual),expected,tolerance)))correct++;
+    const matches=expected==='OL'
+      ?typeof actual==='string'&&actual.trim().toUpperCase()==='OL'
+      :near(parseReportNumber(actual,page===0?units[col-1]:'V'),expected,tolerance);
+    if(matches)correct++;
     else errors.push({page,row,col,label:guidedTables[page][2][row]+' · '+guidedTables[page][1][col]});
   }
   lab01Specs.forEach((_,row)=>captures['signal:'+row]?.forEach((value,i)=>{

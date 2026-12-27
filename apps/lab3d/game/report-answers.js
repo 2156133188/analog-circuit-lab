@@ -1,7 +1,8 @@
 import {metrics05,kcmr05} from './analog-course-guide.js';
 import {lab01Specs} from './guide-lab01.js';
+import {SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-26';
 import {waveformTarget} from './waveform-card.js';
-import {formatReportValue,roundReportNumber} from './report-number.js';
+import {formatReportMeasurement,formatReportResistance,roundReportNumber} from './report-number.js';
 
 export {roundReportNumber};
 
@@ -24,8 +25,8 @@ const strokesOf=data=>Array.isArray(data?.strokes)?data.strokes:Array.isArray(da
 const LAB02={
   '0:3':"Au = -β(Rc∥RL)/rbe，Ri = Rb∥rbe，Ro ≈ Rc，其中 rbe = rbb' + (1+β)26mV/IEQ。",
   '0:4':'正偏','0:5':'反偏','0:6':'正偏','0:7':'正偏','0:8':'<','0:9':'0','0:10':'0',
-  '0:11':'VCC（12 V）','0:12':'反偏','0:13':'反偏','0:14':'饱和','0:15':'截止',
-  '1:3':'20','1:11':'10.2','1:15':'13.8','1:19':'8.2','1:23':'6.8','1:27':'7.5','1:31':'2.4',
+  '0:11':'VCC','0:12':'反偏','0:13':'反偏','0:14':'饱和','0:15':'截止',
+  '1:3':'-20','1:11':'-10.2','1:15':'-13.8','1:19':'-8.2','1:23':'-6.8','1:27':'7.5','1:31':'2.4',
   '1:32':'Rc 或 RL 减小时，集电极等效负载电阻减小，电压放大倍数 |Au| 减小；输入电阻 Ri 由偏置电阻与 rbe 并联决定，基本不变；输出电阻 Ro 约为 Rc，基本不变。',
   '1:33':'调试时静态工作点偏移会使输出出现饱和或截止失真；读数误差主要来自万用表量程选择、示波器波形估读、信号源幅值偏差以及导线接触电阻和干扰。'
 };
@@ -47,11 +48,11 @@ function answer02(captures){
   // 表 2-2：第 1 行（30 mV）的 Uo/Au 在 1:1、1:2，第 2/3 行在 4:5、6:7；1:3 是 Au 估算格。
   [[3,1,2],[4,4,5],[5,6,7]].forEach(([idx,uoField,auField])=>{
     const r=mm(idx);
-    if(r){map['1:'+uoField]=roundReportNumber(r[1]);map['1:'+auField]=roundReportNumber(r[1]/r[0]);}
+    if(r){map['1:'+uoField]=roundReportNumber(r[1]);map['1:'+auField]=roundReportNumber(-Math.abs(r[1]/r[0]));}
   });
   [6,7,8,9].forEach((idx,row)=>{
     const r=mm(idx);
-    if(r){const base=8+row*4;map['1:'+base]=roundReportNumber(r[0]*1000);map['1:'+(base+1)]=roundReportNumber(r[1]);map['1:'+(base+2)]=roundReportNumber(r[1]/r[0]);}
+    if(r){const base=8+row*4;map['1:'+base]=roundReportNumber(r[0]*1000);map['1:'+(base+1)]=roundReportNumber(r[1]);map['1:'+(base+2)]=roundReportNumber(-Math.abs(r[1]/r[0]));}
   });
   const r10=mm(10);
   if(r10){const [us,ui]=r10;map['1:24']=roundReportNumber(us*1000);map['1:25']=roundReportNumber(ui*1000);map['1:26']=roundReportNumber(10*ui/(us-ui));}
@@ -65,7 +66,7 @@ function answer02(captures){
 // ---------- 实验 05 ----------
 const LAB05={
   '0:3':'差模电压增益 Ad = −β(Rc∥RL/2)/rbe，单端输出时 Ad1 = −β(Rc∥RL/2)/(2rbe)；共模电压增益 Ac ≈ −βRc/(rbe + 2(1+β)RE)，共模抑制比 KCMR = |Ad / Ac|，其中 rbe = rbb′ + (1+β)26mV/IEQ。',
-  '0:4':'减小','0:5':'基本不变','0:6':'同时增大','0:7':'共模负反馈','0:8':'抑制共模信号','0:9':'相等','0:10':'共模信号',
+  '0:4':'减小','0:5':'不变','0:6':'同时增大','0:7':'负','0:8':'降低','0:9':'相等','0:10':'共模',
   '1:42':'恒流源的交流等效电阻比尾电阻 RE 大得多，能显著增强共模负反馈，使共模增益更小、KCMR 更高（共模抑制能力提高）；因此恒流源差分电路的共模抑制比明显增大，抑制共模干扰和温漂的能力更强。'
 };
 function answer05(captures){
@@ -112,7 +113,7 @@ function answer05(captures){
 // ---------- 实验 08 ----------
 const LAB08_TEXT={
   '0:3':'反相比例：Uo = −(R_f/R_1) Ui；同相比例：Uo = (1 + R_f/R_1) Ui；反相加法：Uo = −(R_f/R_1)(Ui1 + Ui2)；减法：Uo = (R_f/R_1)(Ui2 − Ui1)；积分：Uo = −(1/RC)∫Ui dt；微分：Uo = −RC dUi/dt。',
-  '0:4':'开环电压增益 Aud → ∞（无穷大）','0:5':'输入电阻 Ri → ∞（无穷大）','0:6':'输出电阻 Ro → 0','0:7':'通频带 f_BW → ∞（无穷大）',
+  '0:4':'开环增益 → ∞','0:5':'输入电阻 → ∞','0:6':'输出电阻 → 0','0:7':'通频带 → ∞',
   '0:8':'虚短','0:9':'虚断',
   '1:49':'运算放大电路在比例、加法、积分和微分运算中依靠深度负反馈和虚短、虚断近似工作；实际运放存在失调电压、输入偏置电流、有限开环增益和带宽等非理想因素，会带来输出误差，积分电路还会因失调和偏置电流不断积分而产生漂移，因此需选择低失调运放并加调零电路减小误差。'
 };
@@ -153,7 +154,12 @@ function waveSketch08(){
     square.push([xAt(top,i),y],[xAt(top,i+1),y]);
     triangle.push([xAt(bottom,i+1),bottom.axisY+level*outputAmplitude]);
   }
-  return [square,triangle];
+  // Keep each period as a pair of distinct strokes in the report sketch.
+  const strokes=[];
+  for(let i=0;i<6;i+=2){
+    strokes.push(square.slice(i*2,i*2+5),triangle.slice(i,i+3));
+  }
+  return strokes;
 }
 function answer08(captures){
   const map={...LAB08_TEXT,...LAB08_THEORY};
@@ -197,7 +203,7 @@ function waveSketch09(){
   return [sineStroke(slot,slot.amp*.75,2)];
 }
 const ESSAY09='C₆ 是发射极旁路电容，对交流信号可视为短路，减小了交流通路中的负反馈，使电压增益提高；移除 C₆ 后交流负反馈增强、增益下降，输出幅值明显减小甚至停振。';
-const LAB09_PRE={'0:4':'串联负反馈','0:5':'f = 1/(2πRC) ≈ 994.7 Hz。'};
+const LAB09_PRE={'0:4':'电压串联负','0:5':'f = 1/(2πRC) ≈ 994.7 Hz。'};
 
 function answer09(captures){
   const map={};
@@ -208,10 +214,9 @@ function answer09(captures){
   const sweep=f=>captures['sweep:'+f];
   const base=sweep(800)?.[1];
   if(Number.isFinite(base))map['0:6']=roundReportNumber(base);
-  const pageFreqs=[800,900,950,1000,1050,1100,1200,1300];
   let best=-Infinity,bestF=null;
-  pageFreqs.forEach((f,index)=>{
-    const v=Number(sweep(f)?.[2]);
+  SWEEP_FREQUENCIES.forEach((f,index)=>{
+    const v=sweepOutputRms(sweep(f));
     if(Number.isFinite(v)){map['0:'+(7+index)]=roundReportNumber(v);if(v>best){best=v;bestF=f;}}
   });
   if(bestF!==null)map['0:15']=String(bestF);
@@ -232,7 +237,10 @@ function answer09(captures){
   if(Number.isFinite(fb[0]))map['1:17']=roundReportNumber(fb[0]);
   if(Number.isFinite(fb[1]))map['1:18']=roundReportNumber(fb[1]);
   if(Number.isFinite(uf))map['1:19']=roundReportNumber(uf);
-  if(Number.isFinite(res)&&res>0){map['1:20']=roundReportNumber(res);map['1:22']=roundReportNumber(1200/(1200+res));}
+  if(Number.isFinite(res)&&res>0){
+    map['1:20']=formatReportResistance(res);
+    map['1:22']=roundReportNumber(1200/(1200+res));
+  }
   if(fb[0]>0)map['1:21']=roundReportNumber(fb[1]/fb[0]);
   return map;
 }
@@ -266,7 +274,7 @@ function transistorJudgement(captures){
   return [base,collector,emitter,type,material];
 }
 const LAB01_PRE={
-  '0:4':'共地（黑表笔）','0:5':'公共端 / GND','0:6':'2√2 ≈ 2.828',
+  '0:4':'公共端','0:5':'公共端','0:6':'2√2',
   '0:7':'交流毫伏表或万用表误接大电压可能使输入过载，烧毁保险丝或表头。电阻档不得带电测量，应先断电再测。'
 };
 
@@ -314,11 +322,12 @@ const preLabQuestions={
 export function getPreLabQuestions(courseId){
   const answers=getPreLabAnswers(courseId);
   const mathAnswers={
-    '01':{6:'$2√2 ≈ 2.828$'},
+    '01':{4:'测量仪器的公共端（接地夹或黑表笔）',5:'被测电路的公共端（共地 / ⊥）',6:'$2√2 ≈ 2.828$'},
     '02':{11:'$V_CC$（12 V）'},
+    '05':{5:'基本不变',7:'共模负反馈',8:'抑制共模增益',10:'共模信号'},
     '08':{4:'开环电压增益 $A_ud → ∞$（无穷大）',5:'输入电阻 $R_i → ∞$（无穷大）',
       6:'输出电阻 $R_o → 0$',7:'通频带 $f_BW → ∞$（无穷大）'},
-    '09':{5:'$f_0 = {1|2πRC} ≈ 994.7$ Hz。'},
+    '09':{4:'电压串联负反馈',5:'$f_0 = {1|2πRC} ≈ 994.7$ Hz。'},
   }[courseId];
   return (preLabQuestions[courseId]??[]).map(([title,first,last])=>({
     title:courseId==='05'&&first===4?'增大尾电阻 $R_E$ 的影响':title,
@@ -388,14 +397,19 @@ function lab01Answer(step,captures){
   if(a.page===0&&a.row!==undefined&&a.column!==undefined){
     const arr=captures['signal:'+a.row];
     const v=arr?.[a.column-1];
-    return formatReportValue(v);
+    switch(a.column){
+      case 1:return v>=1000?formatReportMeasurement(v,'kHz',.001):formatReportMeasurement(v,'Hz');
+      case 2:return v>=1000?formatReportMeasurement(v,'ms',.001):formatReportMeasurement(v,'μs');
+      case 5:return v<1?formatReportMeasurement(v,'mV',1000):formatReportMeasurement(v,'V');
+      default:return formatReportMeasurement(v,'V');
+    }
   }
   if(a.page===1&&a.row===0){
     if(a.column===1||a.column===2){
       const v=captures['device:0:'+a.column]?.[0];
-      return formatReportValue(v);
+      return formatReportMeasurement(v,'V');
     }
-    if(a.column===3)return 'A 为正极（阳极），B 为负极（阴极）';
+    if(a.column===3)return 'A正极，B负极';
   }
   if(a.page===1&&a.row===1&&a.column>=1&&a.column<=5){
     return transistorJudgement(captures)[a.column-1];

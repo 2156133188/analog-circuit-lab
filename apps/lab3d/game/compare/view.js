@@ -1,10 +1,10 @@
-import { icon } from '../ui/icons.js?v=ui-24';
-import { COMPARE_THRESHOLDS, FIELD_STATES, getCompareSchema } from './schema.js';
+import { icon } from '../ui/icons.js?v=ui-26';
+import { FIELD_STATES, REVIEW_METHOD, getCompareSchema, isEditable } from './schema.js?v=ui-26';
 import {
-  createCompareStore, diagnoseRound, escapeHtml as html, evaluateRound, formatReading, formatSigned,
-  getRoundProgress, makeBaseline, numberFrom, readingText, renderPrintHtml, renderSweepSvg,
-  REVIEW_LABELS, SOURCE_LABELS, summarizeResults,
-} from './store.js';
+  createCompareStore, diagnoseRound, digitsFor, escapeHtml as html, evaluateRound, formatDb, formatReading, formatSigned,
+  getRoundProgress, isFlagged, makeBaseline, readingText, readingValueText, referenceValue, renderPrintHtml, renderSweepSvg, reportForActiveRound,
+  REVIEW_LABELS, ruleSummary, SOURCE_LABELS, summarizeResults,
+} from './store.js?v=ui-26';
 
 const button = (action, label, glyph, options = {}) => `<button type="button" class="lab-btn lab-btn--sm ${options.primary ? 'lab-btn--primary' : 'lab-btn--neutral'}" data-action="${action}"${options.attributes ?? ''}>${glyph ? icon(glyph) : ''}${label}</button>`;
 const abnormalLabel = status => status === 'ol' ? 'OL' : status === 'cannot-measure' ? '无法测出' : FIELD_STATES[status];
@@ -13,10 +13,8 @@ const abnormalChoices = item => (item.abnormalOptions ?? ['ol', 'cannot-measure'
   return `<button type="button" role="menuitem" data-abnormal-choice="${status}">${html(label)}</button>`;
 }).join('');
 const filters = { all: '全部', flagged: '仅异常', pending: '待测' };
-const flags = ['warn', 'fail', 'no-osc', 'unstable', 'ol', 'cannot-measure'];
 const notePhrases = ['已核对公共地', '重新调节 RP1 偏置', '复测输出波形无削波', '检查选频 RC 元件与探头衰减'];
 const badge = level => `<span class="cmp-badge" data-level="${level}">${REVIEW_LABELS[level]}</span>`;
-const digitsFor = item => item.unit === 'Hz' || item.unit === 'Ω' ? 0 : 2;
 
 export function createCompareWorkspace({ container, courseId, courseTitle, getSimSnapshot, onJumpToField, onClose, storage }) {
   const schema = getCompareSchema(courseId);
@@ -46,7 +44,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
     const state = store.getState();
     const round = state.rounds[state.activeRound];
     if (draft) round.fields[draft.id] = draft.field;
-    const results = evaluateRound(schema, round, round.baseline ?? makeBaseline(schema, snapshot));
+    const results = evaluateRound(schema, round, round.baseline ?? makeBaseline(schema, snapshot), reportForActiveRound(state, snapshot));
     const cards = diagnoseRound(schema, results);
     return { state, round, results, cards, summary: summarizeResults(results, cards) };
   }
@@ -57,12 +55,19 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
 
   function rowValues(item, blind) {
     const digits = digitsFor(item);
-    const withDb = value => item.dbOf && Number.isFinite(value) && value !== 0 ?
-      `${formatReading(value, digits)} · ${formatReading(20 * Math.log10(Math.abs(value)), 1)} dB` : formatReading(value, digits);
+    const withDb = value => {
+      const reading = readingValueText(value, digits);
+      const db = item.dbOf ? formatDb(value) : '';
+      return db ? `${reading} · ${db}` : reading;
+    };
+    const reported = item.reported;
+    const calculation = item.computed?.status === 'ok' ? readingValueText(item.computed.value, digits) : '';
+    const reportedText = reported?.source === 'report' ? '原表 ' + readingText(reported, item.unit) : '';
     return {
       sim: blind ? '<span class="cmp-masked">已遮盖</span>' : `<strong>${item.reference?.value === 'OL' ? 'OL' : withDb(item.reference?.value)}</strong>${item.reference ?
         `<small class="cmp-source">${SOURCE_LABELS[item.reference.source]}</small>` : '<small class="cmp-muted">缺参照</small>'}`,
-      field: item.field.status === 'ok' ? withDb(item.field.value) : item.field.status === 'ol' ? 'OL' : '—',
+      field: item.field.status === 'ok' ? (item.lowerBound ? '≥ ' : '') + withDb(item.field.value) : item.field.status === 'ol' ? 'OL' : '—',
+      calculation: html([reportedText, calculation ? '复算 ' + calculation : ''].filter(Boolean).join(' · ')),
       delta: blind || item.delta === null ? '—' : formatSigned(item.delta, digits),
       percent: blind || item.percent === null ? '—' : `${formatSigned(item.percent, 1)}%`,
       level: badge(blind && item.field.status === 'ok' ? 'blind' : item.level),
@@ -72,15 +77,19 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   function measurement(item, blind) {
     const values = rowValues(item, blind);
     const detail = item.formula || item.setting || (item.frequency ? '' : item.unit === 'Hz' ? '频率测量' : item.unit === 'μs' || item.unit === 'ms' ? '周期测量' : item.unit === 'V/V' ? '电压增益' : item.unit === 'kΩ' || item.unit === 'Ω' ? '电阻测量' : '对地 / 端电压');
-    return `<tr data-reading="${item.id}"${item.formula ? ' class="cmp-derived"' : ''}>
-      <th scope="row"><strong>${html(item.label)}</strong>${detail ? `<small>${html(detail)}</small>` : ''}</th>
+    const editable = isEditable(item);
+    const showInput = item.field.status === 'ok' || item.field.status === 'pending';
+    const inputValue = item.field.status === 'ok' && (!item.formula || item.reported?.source === 'field') &&
+      item.reported?.source !== 'report' ? formatReading(item.field.value, digitsFor(item)) : '';
+    return `<tr data-reading="${item.id}"${!editable ? ' class="cmp-derived"' : ''}>
+      <th scope="row"><strong>${html(item.label)}</strong>${detail ? `<small>${html(detail)}</small>` : ''}<small>${html(ruleSummary(item))}</small></th>
       <td class="cmp-sim" data-label="仿真参照" data-value="sim">${values.sim}</td>
-      <td class="cmp-field" data-label="现场实测">${item.formula ?
+      <td class="cmp-field" data-label="现场实测">${!editable ?
         `<div class="cmp-readonly"><strong data-value="field">${values.field}</strong><small>${item.unit} · 只读</small></div>` :
-        `<div class="cmp-entry">${['ok', 'pending'].includes(item.field.status) ? `<label class="cmp-entry-box"><span class="sr-only">${html(item.label)}实测值（${item.unit}）</span>
-          <input class="lab-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-input="${item.id}" value="${item.field.value ?? ''}" placeholder="—"><span aria-hidden="true">${item.unit}</span></label>
+        `<div class="cmp-entry">${showInput ? `<label class="cmp-entry-box"><span class="sr-only">${html(item.label)}实测值（${item.unit}）</span>
+          <input class="lab-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-input="${item.id}" value="${inputValue}" placeholder="—"><span aria-hidden="true">${item.unit}</span></label>
           <div class="cmp-abnormal-wrap"><button type="button" class="cmp-abnormal-trigger" data-abnormal-toggle="${item.id}" title="无法测出、超量程或异常现象时点此标记" aria-label="${html(item.label)}异常标记" aria-expanded="false">异常</button>
-            <div class="cmp-abnormal-menu" data-abnormal-menu="${item.id}" role="menu" hidden>${abnormalChoices(item)}</div></div>` : `<span class="cmp-state-badge" data-state="${item.field.status}" data-status="${item.id}">${html(abnormalLabel(item.field.status))}<button type="button" data-clear-status="${item.id}" aria-label="清除${html(abnormalLabel(item.field.status))}并恢复数字输入">×</button></span>`}</div>`}</td>
+            <div class="cmp-abnormal-menu" data-abnormal-menu="${item.id}" role="menu" hidden>${abnormalChoices(item)}</div></div>` : `<span class="cmp-state-badge" data-state="${item.field.status}" data-status="${item.id}">${html(abnormalLabel(item.field.status))}<button type="button" data-clear-status="${item.id}" aria-label="清除${html(abnormalLabel(item.field.status))}并恢复数字输入">×</button></span>`}</div>${item.acceptReported ? `<small class="cmp-source" data-value="calculation">${values.calculation}</small>` : ''}`}</td>
       <td data-label="差值 Δ" data-value="delta">${values.delta}</td><td data-label="相对偏差" data-value="percent">${values.percent}</td>
       <td data-label="复核状态" data-value="level">${values.level}</td></tr>`;
   }
@@ -131,7 +140,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       const row = rowNode(item.id);
       if (!row) return;
       row.hidden = filter === 'pending' ? item.field.status !== 'pending' : filter === 'flagged' &&
-        !(flags.includes(blind && item.field.status === 'ok' ? 'blind' : item.level));
+        !(isFlagged(item) && (!blind || item.field.status !== 'ok'));
     });
     node('.cmp-no-rows').hidden = Boolean(node('tr[data-reading]:not([hidden])'));
   }
@@ -145,7 +154,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   function render() {
     const { state, round, results, cards, summary } = context();
     const local = results.filter(item => table().rows.some(row => row.id === item.id));
-    const hasReport = results.some(item => item.key && !item.reference && numberFrom(snapshot.reportValues?.[item.key]) !== null);
+    const hasReport = results.some(item => item.key && !item.reference && referenceValue(snapshot.reportValues?.[item.key], item.unit) !== null);
     root.innerHTML = `<header class="cmp-header">
       <div class="cmp-heading"><div class="cmp-overline">实验 ${schema.id} <span></span> ${html(title)}</div>
       <h1>仿真与实测对照</h1></div>
@@ -173,7 +182,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
           <p class="cmp-no-rows" hidden>此筛选下没有读数。</p></div>
           ${tableId === 'sweep' ? `<figure class="cmp-chart">${chart(results, state.blind)}</figure>` : ''}
           <footer class="cmp-data-foot"><span>${icon('keyboard')} Enter 下一格 · Shift + Enter 上一格</span>
-            <span>✓ ≤ ${COMPARE_THRESHOLDS.PASS}%　△ ≤ ${COMPARE_THRESHOLDS.WARN}%　! 超出 ${COMPARE_THRESHOLDS.WARN}% · 待教师校准</span></footer>
+            <span>${REVIEW_METHOD}</span></footer>
         </main>
         <aside class="cmp-review cmp-glass" aria-label="复核与诊断"><div class="cmp-review-title">${icon('activity')}<h2>复核与诊断</h2></div>
           <div class="cmp-diagnoses">${diagnosis(cards, state.blind, local)}</div>
@@ -207,6 +216,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       const row = rowNode(item.id);
       row.querySelectorAll('[data-value]').forEach(cell => { cell.innerHTML = values[cell.dataset.value]; });
     }
+    if (!draft) applyFilter(local, state.blind);
     node('.cmp-summary').innerHTML = counts(summary, state.blind);
     node('.cmp-diagnoses').innerHTML = diagnosis(cards, state.blind, local);
     const graph = node('.cmp-chart');
@@ -274,7 +284,7 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   }
 
   function pasteModal() {
-    modal(`<h2>粘贴现场读数</h2><p>${tableId === 'sweep' ? '按频率（Hz）对齐，顺序不限。例如 1000,1.38 或 1100,,未稳定。' :
+    modal(`<h2>粘贴现场读数</h2><p>${tableId === 'sweep' ? '按频率（Hz）对齐，输出用有效值。例如 1000,0.985 或 1100,,未稳定。' :
       '每行输入字段名或原表键、数值，以及可选读数状态。例如 UB,2.56。'} 支持 TSV / CSV。</p>
       <textarea class="lab-input" data-paste rows="5" aria-label="粘贴现场数据">${html(pendingPaste)}</textarea>
       <div class="cmp-paste-preview" aria-live="polite"></div><div class="cmp-modal-actions">${cancel()}${button('preview-paste', '预览变更')}
@@ -367,7 +377,11 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
         const popup = win.open('', '_blank');
         if (!popup) throw new Error('请允许打开新窗口以打印附页。');
         popup.opener = null;
-        popup.document.open(); popup.document.write(renderPrintHtml(schema, store.getState(), title)); popup.document.close(); break;
+        const state = store.getState();
+        const round = state.rounds[state.activeRound];
+        round.reportValues = reportForActiveRound(state, snapshot);
+        round.baseline ??= makeBaseline(schema, snapshot);
+        popup.document.open(); popup.document.write(renderPrintHtml(schema, state, title)); popup.document.close(); break;
       }
       case 'jump': {
         const item = findItem(selection);
@@ -382,15 +396,29 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
   }
 
   function commitInput(input) {
-    const value = input.value.trim();
-    if (value && numberFrom(value) === null) {
+    if (input.value === input.defaultValue) {
+      input.removeAttribute('aria-invalid');
+      updateValues();
+      return true;
+    }
+    const item = findItem(input.dataset.input);
+    const text = input.value.trim();
+    const value = referenceValue(text, item.unit);
+    if (text && (value === null || (value === 'OL' && !item.diode))) {
       input.setAttribute('aria-invalid', 'true');
       showMessage('请输入有限数值，或用状态菜单标记异常。');
       updateValues();
       return false;
     }
     input.removeAttribute('aria-invalid');
-    store.setReading(input.dataset.input, value, value ? 'ok' : 'pending', snapshot);
+    const status = value === 'OL' ? 'ol' : value === null ? 'pending' : 'ok';
+    store.setReading(item.id, value, status, snapshot);
+    if (status === 'ol') {
+      render();
+      rowNode(item.id)?.querySelector('[data-clear-status]')?.focus();
+      return false;
+    }
+    input.defaultValue = input.value = status === 'ok' ? formatReading(value, digitsFor(item)) : '';
     updateValues();
     return true;
   }
@@ -455,9 +483,14 @@ export function createCompareWorkspace({ container, courseId, courseTitle, getSi
       node('.cmp-paste-preview').textContent = '';
     }
     if (input.matches('[data-input]')) {
-      const value = numberFrom(input.value);
+      const item = findItem(input.dataset.input);
+      const value = referenceValue(input.value, item.unit);
       input.removeAttribute('aria-invalid');
-      if (value !== null || !input.value.trim()) updateValues({ id: input.dataset.input, field: { value, status: value === null ? 'pending' : 'ok' } });
+      if (Number.isFinite(value) || !input.value.trim()) {
+        updateValues({ id: item.id, field: { value, status: value === null ? 'pending' : 'ok' } });
+      } else if (value === 'OL' && item.diode) {
+        updateValues({ id: item.id, field: { value: null, status: 'ol' } });
+      }
     }
   });
   listen('change', event => {

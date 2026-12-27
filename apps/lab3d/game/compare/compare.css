@@ -1,5 +1,5 @@
-@import url('../ui/tokens.css?v=ui-24');
-@import url('../ui/components.css?v=ui-24');
+@import url('../ui/tokens.css?v=ui-26');
+@import url('../ui/components.css?v=ui-26');
 
 .cmp-workspace {
   box-sizing: border-box;
@@ -162,8 +162,8 @@
 .cmp-table tbody tr.cmp-hovered > th { background: #f1f6f8; }
 .cmp-badge { display: inline-flex; align-items: center; gap: .2rem; max-width: 8rem; padding: .22rem .38rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: var(--surface-secondary); color: var(--text-secondary); font-size: .62rem; line-height: 1.25; }
 .cmp-badge[data-level="pass"] { border-color: var(--status-success-border); background: var(--status-success-soft); color: var(--text-success); }
-.cmp-badge[data-level="warn"], .cmp-badge[data-level="unstable"] { border-color: var(--status-warning-border); background: var(--status-warning-soft); color: var(--text-warning); }
-.cmp-badge[data-level="fail"], .cmp-badge[data-level="no-osc"], .cmp-badge[data-level="ol"] { border-color: var(--status-danger-border); background: var(--status-danger-soft); color: var(--text-danger); }
+.cmp-badge[data-level="warn"], .cmp-badge[data-level="unstable"], .cmp-badge[data-level="unresolved"] { border-color: var(--status-warning-border); background: var(--status-warning-soft); color: var(--text-warning); }
+.cmp-badge[data-level="fail"], .cmp-badge[data-level="sign-required"], .cmp-badge[data-level="no-osc"], .cmp-badge[data-level="ol"] { border-color: var(--status-danger-border); background: var(--status-danger-soft); color: var(--text-danger); }
 .cmp-badge[data-level="reference"], .cmp-badge[data-level="pending"], .cmp-badge[data-level="blind"] { color: var(--text-muted); }
 .cmp-masked { color: var(--text-muted); font-size: .69rem; }
 .cmp-no-rows { margin: 0; padding: 1rem; color: var(--text-muted); text-align: center; font-size: .8rem; }

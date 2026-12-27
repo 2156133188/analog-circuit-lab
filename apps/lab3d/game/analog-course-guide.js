@@ -367,14 +367,14 @@ function scoreExperiment02({captures,values}){
   [[1,2,'measure:3',30],[4,5,'measure:4',50],[6,7,'measure:5',70]].forEach(([uoField,auField,key,input],row)=>{
     const [,uo]=captures[key]??[];
     const uoValue=reportNumber(values,1,uoField),auValue=reportNumber(values,1,auField);
-    award(1,uoField,2,near(uoValue,uo,Math.max(.02,Math.abs(uo)*.03)),'表 2-2 · 第 '+(row+1)+' 行 Uo');
+    award(1,uoField,2,Number.isFinite(uoValue)&&near(Math.abs(uoValue),Math.abs(uo),Math.max(.02,Math.abs(uo)*.03)),'表 2-2 · 第 '+(row+1)+' 行 Uo');
     const target=uo/(input/1000);
-    award(1,auField,2,near(auValue,target,Math.max(.6,target*.06)),'表 2-2 · 第 '+(row+1)+' 行 Au');
+    award(1,auField,2,Number.isFinite(auValue)&&near(Math.abs(auValue),Math.abs(target),Math.max(.6,Math.abs(target)*.06)),'表 2-2 · 第 '+(row+1)+' 行 Au');
   });
   award(1,0,4,sketchPad(1,0),'图 2-1 · ui 和 uo 波形');
   [3,11,15,19,23].forEach((field,index)=>{
     const value=reportNumber(values,1,field);
-    award(1,field,.8,Number.isFinite(value)&&value>=4&&value<=40,['表 2-2 · Au 估算','表 2-3 · 第 1 行 Au 估算','表 2-3 · 第 2 行 Au 估算','表 2-3 · 第 3 行 Au 估算','表 2-3 · 第 4 行 Au 估算'][index]);
+    award(1,field,.8,Number.isFinite(value)&&Math.abs(value)>=4&&Math.abs(value)<=40,['表 2-2 · Au 估算','表 2-3 · 第 1 行 Au 估算','表 2-3 · 第 2 行 Au 估算','表 2-3 · 第 3 行 Au 估算','表 2-3 · 第 4 行 Au 估算'][index]);
   });
   // 3 表 2-3（18 分）
   [8,12,16,20].forEach((base,row)=>{
@@ -382,8 +382,8 @@ function scoreExperiment02({captures,values}){
     const uiValue=reportNumber(values,1,base),uoValue=reportNumber(values,1,base+1),auValue=reportNumber(values,1,base+2);
     const uiMeasured=ui*1000,au=uo/ui;
     award(1,base,1.5,near(uiValue,uiMeasured,Math.max(.5,uiMeasured*.03)),'表 2-3 · 第 '+(row+1)+' 行 Ui');
-    award(1,base+1,1.5,near(uoValue,uo,Math.max(.02,Math.abs(uo)*.03)),'表 2-3 · 第 '+(row+1)+' 行 Uo');
-    award(1,base+2,1.5,near(auValue,au,Math.max(.4,au*.06)),'表 2-3 · 第 '+(row+1)+' 行 Au');
+    award(1,base+1,1.5,Number.isFinite(uoValue)&&near(Math.abs(uoValue),Math.abs(uo),Math.max(.02,Math.abs(uo)*.03)),'表 2-3 · 第 '+(row+1)+' 行 Uo');
+    award(1,base+2,1.5,Number.isFinite(auValue)&&near(Math.abs(auValue),Math.abs(au),Math.max(.4,Math.abs(au)*.06)),'表 2-3 · 第 '+(row+1)+' 行 Au');
   });
   // 4 表 2-4（10 分）
   const [us,ui4]=captures['measure:10']??[];

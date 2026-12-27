@@ -1,205 +1,477 @@
-import { COMPARE_THRESHOLDS, FIELD_STATES, getCompareSchema } from './schema.js';
+import { COMPARE_PROFILES, COMPARE_THRESHOLDS, FIELD_STATES, METER_RANGES, REVIEW_METHOD, getCompareSchema, isEditable, sweepOutputRms } from './schema.js?v=ui-26';
+import { parseReportNumber, roundReportNumber } from '../report-number.js?v=ui-26';
 
 const FORMAT = 'bench-field-compare-v1';
-const SOURCES = ['capture', 'report', 'mixed'];
+const SOURCES = ['capture', 'report', 'mixed', 'same-round'];
 const EMPTY = Object.freeze({ status: 'pending', value: null });
-export const SOURCE_LABELS = Object.freeze({ capture: '仿真采集', report: '原表读数', mixed: '混合参照' });
+export const SOURCE_LABELS = Object.freeze({ capture: '仿真采集', report: '原表读数', mixed: '混合参照', 'same-round': '按本轮工况推算' });
 export const REVIEW_LABELS = Object.freeze({
   pass: '✓ 范围内', warn: '△ 建议复核', fail: '! 优先复核',
-  pending: '待测', reference: '缺参照', absolute: '仅比差值', blind: '盲测中',
+  pending: '待测', reference: '缺参照', blind: '盲测中',
+  'sign-required': '! 需标负号', blocked: '— 暂缓判定', unresolved: '△ 待确认', context: '工况记录',
   'no-osc': '! 未起振', unstable: '△ 未稳定', ol: '! 超量程', 'cannot-measure': '△ 无法测出',
 });
 
-export const numberFrom = value => {
-  if (typeof value === 'string') {
-    const text = value.trim().replaceAll('−', '-');
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
-    value = Number(text);
-  }
-  return Number.isFinite(value) ? value : null;
-};
+export const numberFrom = (value, targetUnit) => parseReportNumber(value, targetUnit === 'V / OL' ? 'V' : targetUnit);
 
-export function formatReading(value, digits = 2) {
+export const digitsFor = item => item.unit === 'Hz' || item.unit === 'Ω' ? 1 : 3;
+
+export function formatReading(value, digits = 3) {
   if (!Number.isFinite(value)) return '—';
-  if (Object.is(value, -0)) value = 0;
-  const magnitude = Math.abs(value);
-  if (magnitude >= 1e7 || (magnitude > 0 && magnitude < 10 ** -digits)) return value.toExponential(2).replace('-', '−');
-  return value.toFixed(digits).replace('-', '−');
+  return roundReportNumber(value, digits).replace('-', '−');
 }
 
-export const formatSigned = (value, digits = 2) => {
-  if (!Number.isFinite(value)) return '—';
-  if (Math.abs(value) >= 1e7) return value.toExponential(2).replace('-', '−');
-  const text = value.toFixed(digits);
-  if (Number(text) === 0) return (0).toFixed(digits);
-  return `${value > 0 ? '+' : ''}${text.replace('-', '−')}`;
+export const formatSigned = (value, digits = 3) => {
+  const text = formatReading(value, digits);
+  return value > 0 && text !== '0' && text !== '—' ? `+${text}` : text;
 };
+export const formatDb = value => Number.isFinite(value) && value !== 0
+  ? `${formatReading(20 * Math.log10(Math.abs(value)), 1)} dB` : '';
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 
 const itemsOf = schema => schema.tables.flatMap(table => table.rows);
-const referenceValue = value => typeof value === 'string' && value.trim().toUpperCase() === 'OL' ? 'OL' : numberFrom(value);
-const baseFrom = (item, snapshot, allowReport) => {
+export const reportForActiveRound = (state, snapshot) =>
+  (state.activeRound === 0 ? snapshot?.reportValues : undefined) ?? state.rounds[state.activeRound].reportValues;
+export const referenceValue = (value, targetUnit) =>
+  typeof value === 'string' && value.trim().toUpperCase() === 'OL' ? 'OL' : numberFrom(value, targetUnit);
+const observed = value => value === 'OL' ? { status: 'ol', value: null } :
+  Number.isFinite(value) ? { status: 'ok', value } : EMPTY;
+const within = (value, limit) => value <= limit ||
+  (Number.isFinite(value) && value - limit <= Number.EPSILON * 8 * Math.max(Math.abs(value), Math.abs(limit)));
+const band = (value, pass, warn) => within(value, pass) ? 'pass' : within(value, warn) ? 'warn' : 'fail';
+
+function baseFrom(item, snapshot, allowReport) {
   const descriptor = item.capture;
   const reading = descriptor && snapshot.captures?.[descriptor.key];
-  const captured = referenceValue(reading?.[descriptor?.index]);
+  const captured = referenceValue(item.frequency ? sweepOutputRms(reading) : reading?.[descriptor?.index]);
   if (captured !== null && (!item.frequency || numberFrom(reading[0]) === item.frequency)) {
     const value = captured === 'OL' ? 'OL' : numberFrom(captured * descriptor.scale);
     if (value !== null) return { value, source: 'capture' };
   }
-  const reported = item.key && allowReport ? referenceValue(snapshot.reportValues?.[item.key]) : null;
+  const reported = item.key && allowReport ? referenceValue(snapshot.reportValues?.[item.key], item.unit) : null;
   const value = reported === null ? null : reported === 'OL' ? 'OL' : numberFrom(reported * (item.reportScale ?? 1));
   return value === null ? null : { value, source: 'report' };
-};
+}
 
-const uniquePeak = (ids, valueFor) => {
-  const samples = ids.map(id => [Number(id.split(':')[1]), valueFor(id)]).filter(([, value]) => Number.isFinite(value));
-  if (samples.length < 3) return null;
-  const peak = Math.max(...samples.map(([, value]) => value));
-  const winners = samples.filter(([, value]) => value === peak);
-  return peak > 0 && winners.length === 1 ? winners[0][0] : null;
-};
+function peakRange(ids, valueFor, step) {
+  const samples = ids.map(id => ({ value: valueFor(id), frequency: Number(id.split(':')[1]) }));
+  const valid = samples.filter(sample => Number.isFinite(sample.value));
+  if (valid.length < 3) return { value: null, unresolved: false };
+  const max = Math.max(...valid.map(sample => sample.value));
+  const indices = samples.flatMap(({ value }, index) =>
+    Number.isFinite(value) && within(max - value, step + Number.EPSILON * Math.abs(max)) ? [index] : []);
+  const first = indices[0], last = indices.at(-1);
+  const bracketed = max > 0 && indices.length === last - first + 1 &&
+    Number.isFinite(samples[first - 1]?.value) && Number.isFinite(samples[last + 1]?.value);
+  if (!bracketed) return { value: null, unresolved: true };
+  return { value: first === last ? samples[first].frequency : [samples[first].frequency, samples[last].frequency] };
+}
 
 export function makeBaseline(schema, snapshot = {}, { allowReport = false, at = new Date().toISOString() } = {}) {
   const rows = {};
-  const items = itemsOf(schema);
-  for (const item of items) {
-    if (!item.formula) rows[item.id] = baseFrom(item, snapshot ?? {}, allowReport);
-  }
-  for (const item of items.filter(item => item.formula)) {
+  for (const item of itemsOf(schema)) {
+    const base = baseFrom(item, snapshot ?? {}, allowReport);
+    if (!item.formula) {
+      rows[item.id] = base;
+      continue;
+    }
     const dependencies = (item.inputs ?? item.peakOf).map(id => rows[id]);
+    const values = dependencies.map(reading => reading?.value);
+    const value = item.peakOf ? peakRange(item.peakOf, id => rows[id]?.value, 0).value :
+      values.every(Number.isFinite) ? numberFrom(item.calculate(...values)) : null;
     const sources = new Set(dependencies.filter(Boolean).map(reading => reading.source));
-    const value = item.peakOf ? uniquePeak(item.peakOf, id => rows[id]?.value) :
-      dependencies.every(Boolean) ? numberFrom(item.calculate(...dependencies.map(reading => reading.value))) : null;
-    rows[item.id] = value === null ? baseFrom(item, snapshot ?? {}, allowReport) :
-      { value, source: sources.size === 1 ? [...sources][0] : 'mixed' };
+    rows[item.id] = value === null ? base : { value, source: sources.size === 1 ? [...sources][0] : 'mixed' };
+    if (item.negative && Number.isFinite(rows[item.id]?.value)) {
+      rows[item.id].value = -Math.abs(rows[item.id].value);
+    }
   }
-  return { at, rows };
+  return { at, ruleVersion: COMPARE_THRESHOLDS.version, rows };
 }
 
-export function compareReading(sim, field, thresholds = COMPARE_THRESHOLDS) {
-  if (field.status === 'ol' && sim === 'OL') return { delta: 0, absolute: 0, percent: 0, level: 'pass' };
-  if (field.status !== 'ok' || !Number.isFinite(field.value)) {
-    return { delta: null, absolute: null, percent: null, level: field.status === 'ok' ? 'pending' : field.status };
-  }
-  if (!Number.isFinite(sim)) return { delta: null, absolute: null, percent: null, level: 'reference' };
-  const difference = field.value - sim;
+function limitsFor(item) {
+  const profile = COMPARE_PROFILES[item.profile] ?? COMPARE_PROFILES.instrument;
+  const unit = ['Vpp', 'Vrms', 'V / OL'].includes(item.unit) && !profile.floors?.[item.unit] ? 'V' : item.unit;
+  const [absPass, absWarn] = profile.floors?.[item.floor ?? unit] ?? [0, 0];
+  return { ...profile, absPass, absWarn };
+}
+
+function numericBand(sim, measured, { passPct, warnPct, absPass, absWarn }) {
+  const magnitude = Math.abs(sim);
+  const difference = measured - sim;
   const delta = Math.abs(difference) < 1e-9 ? 0 : numberFrom(difference);
   const absolute = delta === null ? null : Math.abs(delta);
-  const rawPercent = delta === null || Math.abs(sim) < 1e-9 ? null : numberFrom(delta / Math.abs(sim) * 100);
-  const percent = rawPercent === null ? null : Math.abs(rawPercent) < 1e-9 ? 0 : rawPercent;
-  const magnitude = Math.abs(percent);
-  const level = percent === null ? 'absolute' : magnitude <= thresholds.PASS ? 'pass' : magnitude <= thresholds.WARN ? 'warn' : 'fail';
-  return { delta, absolute, percent, level };
+  const nearZero = magnitude <= absPass;
+  const passLimit = nearZero ? absPass : Math.max(absPass, magnitude * passPct / 100);
+  const warnLimit = nearZero ? absWarn : Math.max(absWarn, magnitude * warnPct / 100);
+  const percent = delta === null || nearZero ? null : numberFrom(delta / magnitude * 100);
+  return { delta, absolute, percent, passLimit, warnLimit,
+    level: absolute === null ? 'fail' : band(Math.abs(difference), passLimit, warnLimit) };
 }
 
-export function evaluateRound(schema, round, baseline = round.baseline) {
-  const fields = { ...round.fields };
-  const items = itemsOf(schema);
-  for (const item of items.filter(item => item.formula)) {
-    const dependencies = item.inputs?.map(id => fields[id] ?? EMPTY);
-    const value = item.peakOf ? uniquePeak(item.peakOf, id => fields[id]?.value) :
-      dependencies.every(reading => reading.status === 'ok') ?
-        numberFrom(item.calculate(...dependencies.map(reading => reading.value))) : null;
-    fields[item.id] = value === null ? EMPTY : { value, status: 'ok' };
+const emptyComparison = level => ({ delta: null, absolute: null, percent: null, level });
+const factorBetween = (left, right) => Math.max(Math.abs(left / right), Math.abs(right / left));
+const handCalculationRule = { passPct: 5, warnPct: 15, absPass: .002, absWarn: .004 };
+const inside = (value, [lo, hi]) => value >= lo && value <= hi;
+const inRange = value => Array.isArray(value) ? value : [value, value];
+
+export function compareReading(sim, field, item = {}) {
+  const { status, value } = field;
+  if (status === 'pending' || (status === 'ok' && !Number.isFinite(value) && !Array.isArray(value))) return emptyComparison('pending');
+  if (status === 'ol' && (sim === 'OL' || item.diode === 'reverse')) {
+    return { delta: 0, absolute: 0, percent: 0, level: 'pass' };
   }
-  return items.map(item => {
-    const field = fields[item.id] ?? EMPTY;
-    const reference = baseline?.rows[item.id] ?? null;
-    return { ...item, field, reference, ...compareReading(reference?.value, field) };
-  });
+  if ((status === 'ok' && (sim === 'OL' || item.diode === 'reverse')) || (status === 'ol' && item.diode === 'forward')) {
+    return emptyComparison('fail');
+  }
+  if (status !== 'ok') return emptyComparison(status);
+
+  const rules = limitsFor(item);
+  if (item.negative && value > 0) return emptyComparison('sign-required');
+  if ((item.negative && value === 0) || (item.positive && value <= 0)) return emptyComparison('fail');
+  if (item.context) return emptyComparison('context');
+  if (item.diode === 'forward') {
+    const result = Number.isFinite(sim) ? numericBand(sim, value, rules) : emptyComparison('reference');
+    return { ...result, level: inside(value, rules.diodePass) ? 'pass' : inside(value, rules.diodeWarn) ? 'warn' : 'fail' };
+  }
+  if (item.peakOf && (Array.isArray(sim) || Array.isArray(value)) && sim != null) {
+    const [sLo, sHi] = inRange(sim), [mLo, mHi] = inRange(value);
+    if (mHi < sLo) return numericBand(sLo, mHi, rules);
+    if (mLo > sHi) return numericBand(sHi, mLo, rules);
+    return numericBand(sLo, sLo, rules);
+  }
+  if (!Number.isFinite(sim)) return emptyComparison('reference');
+  const measured = item.magnitude ? Math.abs(value) : value;
+  const reference = item.magnitude ? Math.abs(sim) : sim;
+  if (item.profile === 'spread') {
+    const scale = Math.abs(sim);
+    const { resolution } = rules;
+    const [passFactor, warnFactor] = item.deviceSpread ? rules.deviceFactors : [rules.factorPass, rules.factorWarn];
+    const metrics = numericBand(sim, value, { absPass: resolution, absWarn: resolution * 3, passPct: 0, warnPct: 0 });
+    const { delta, absolute, percent } = metrics;
+    if (scale <= resolution) return { delta, absolute, percent, level: metrics.level };
+    if (Math.abs(value) <= resolution || Math.sign(value) !== Math.sign(sim)) {
+      return { delta, absolute, percent, level: 'fail' };
+    }
+    const factor = factorBetween(sim, value);
+    return { delta, absolute, percent, factor, level: band(factor, passFactor, warnFactor) };
+  }
+  return numericBand(reference, measured, rules);
 }
 
-const isFlagged = item => ['warn', 'fail', 'no-osc', 'unstable', 'ol', 'cannot-measure'].includes(item.level);
+function compareCommon(item, byId) {
+  const rules = COMPARE_PROFILES.common;
+  const measure = item.field.value;
+  if (item.dbBand) {
+    if (item.upstream.some(id => isSevere(byId[id].level))) return emptyComparison('blocked');
+    if (!Number.isFinite(measure) || measure <= 0) return emptyComparison(item.level);
+    const db = 20 * Math.log10(measure);
+    const [passDb, warnDb] = rules[item.dbBand];
+    const commonGain = byId[item.inputs[1]].computed?.value;
+    const driveVolts = byId[item.inputs[2]].field.value / 1000;
+    const belowResolution = Math.abs(commonGain * driveVolts) <= rules.resolution;
+    item.lowerBound = belowResolution;
+    const level = db >= passDb ? 'pass' : belowResolution ? 'unresolved' : db >= warnDb ? 'warn' : 'fail';
+    return emptyComparison(level);
+  }
+  if (item.field.status !== 'ok') return emptyComparison(item.level);
+  const input = byId[item.drive].field.value / 1000;
+  if (!(input > .001)) return emptyComparison('unresolved');
+  const isGain = item.unit === 'V/V';
+  if (item.commonBand === 'tailSingle') {
+    const reference = item.reference?.value;
+    const simInput = byId[item.drive].reference?.value / 1000;
+    if (!Number.isFinite(reference) || !(simInput > .001)) return emptyComparison('reference');
+    const expected = Math.abs(reference) * (isGain ? 1 : input / simInput);
+    item.reference = { value: expected, source: 'same-round' };
+    const [absPass, absWarn] = rules.tailSingleFloor.map(floor => isGain ? floor : floor * input);
+    return numericBand(expected, Math.abs(measure), { ...COMPARE_PROFILES.transfer, absPass, absWarn });
+  }
+  const scale = isGain ? 1 : input;
+  const [absPass, absWarn] = rules.voltageFloor.map(floor => isGain ? floor / input : floor);
+  const [passGain, warnGain] = rules[item.commonBand];
+  const passLimit = Math.max(absPass, passGain * scale);
+  const warnLimit = Math.max(absWarn, warnGain * scale);
+  return { ...emptyComparison(band(Math.abs(measure), passLimit, warnLimit)), passLimit, warnLimit };
+}
+
+const isSevere = level => ['fail', 'sign-required', 'no-osc', 'unstable', 'ol', 'cannot-measure'].includes(level);
+export const isFlagged = item => item.level === 'warn' || item.level === 'blocked' ||
+  item.level === 'unresolved' || isSevere(item.level);
+const severity = level => isSevere(level) ? 2 : level === 'warn' ? 1 : 0;
+function raise(item, level, reason) {
+  if (severity(level) >= severity(item.level)) {
+    item.level = level;
+    item.reason = reason;
+  }
+}
+
+export function ruleSummary(item) {
+  if (item.context) return '本轮已知驱动，不按仿真驱动电平分级';
+  if (item.meterReading) return '合法档位，读数占量程 15%–100%';
+  if (item.diode === 'reverse') return '反向截止应显示 OL';
+  if (item.diode === 'forward') return '硅管正向 0.50–0.75 V 通过，0.40–0.85 V 内为边带';
+  if (item.dbBand) {
+    const [pass, warn] = COMPARE_PROFILES.common[item.dbBand];
+    return '双端 KCMR ≥ ' + pass + ' dB 通过，≥ ' + warn + ' dB 建议复核';
+  }
+  if (item.commonBand && item.commonBand !== 'tailSingle') {
+    const [pass, warn] = COMPARE_PROFILES.common[item.commonBand];
+    return '共模增益 ≤ ' + pass + ' / ' + warn + ' V/V，泄漏电压地板 2 / 5 mV';
+  }
+  if (item.commonBand === 'tailSingle') {
+    return '归一化单端增益 20% / 35%，绝对地板 0.02 / 0.06 V/V · 左右幅值差另查';
+  }
+  const rule = limitsFor(item);
+  if (item.profile === 'spread') {
+    const [pass, warn] = item.deviceSpread ? rule.deviceFactors : [rule.factorPass, rule.factorWarn];
+    return '同号且可分辨，倍率 ≤ ' + pass + ' / ' + warn;
+  }
+  const unit = item.unit === '1' ? '' : ' ' + item.unit;
+  const detail = item.negative ? ' · 反相增益须为负' : item.virtualPair ? ' · 虚短 ≤ 10 / 30 mV' :
+    item.feedbackVoltage ? ' · 本轮 F × Uo' : item.feedbackFactor ? ' · 本轮反馈电阻' :
+    item.normalizeDrive ? ' · 按本轮输入折算参照' : '';
+  return '通过 / 复核 ' + rule.passPct + '% / ' + rule.warnPct + '% · 绝对地板 ' +
+    formatReading(rule.absPass) + ' / ' + formatReading(rule.absWarn) + unit + detail;
+}
+
+export function evaluateRound(schema, round, baseline = round.baseline, reportValues = round.reportValues) {
+  const items = itemsOf(schema);
+  const fields = {}, computed = {}, reported = {};
+  const references = baseline?.rows ?? {};
+  const readField = (item, derivedField = EMPTY) => {
+    const entered = round.fields[item.id];
+    const fromReport = item.acceptReported && observed(referenceValue(reportValues?.[item.key], item.unit));
+    if (entered) {
+      if (entered.status !== 'pending' && item.formula) reported[item.id] = { ...entered, source: 'field' };
+      return entered.status === 'pending' && item.formula ? derivedField : entered;
+    }
+    if (fromReport && fromReport !== EMPTY) {
+      reported[item.id] = { ...fromReport, source: 'report' };
+      return fromReport;
+    }
+    return derivedField;
+  };
+  for (const item of items) {
+    let derivedField = EMPTY;
+    if (item.peakOf) {
+      const peak = peakRange(item.peakOf, id => fields[id]?.value, .001);
+      if (peak.value !== null) derivedField = { status: 'ok', value: peak.value };
+      else if (peak.unresolved) derivedField = { ...EMPTY, unresolved: true };
+    } else if (item.formula) {
+      const inputs = item.inputs.map(id => {
+        // KCMR and gain formulas use observed amplitudes, not hand-calculated gains.
+        return item.dbOf && computed[id] ? computed[id].value : fields[id]?.value;
+      });
+      if (inputs.every(Number.isFinite)) {
+        const result = numberFrom(item.calculate(...inputs));
+        derivedField = result === null ? { ...EMPTY, unresolved: true } : observed(result);
+      }
+      computed[item.id] = derivedField;
+    }
+    fields[item.id] = readField(item, derivedField);
+  }
+  const results = items.map(item => {
+    const reference = references[item.id] ?? null;
+    const field = fields[item.id];
+    const comparison = field.unresolved ? emptyComparison('unresolved') : compareReading(reference?.value, field, item);
+    return { ...item, field, reference, computed: computed[item.id], reported: reported[item.id], ...comparison };
+  });
+  const byId = Object.fromEntries(results.map(item => [item.id, item]));
+  for (const item of results) {
+    if (item.meterReading && item.field.status === 'ok') {
+      const meter = fields[item.meterReading];
+      const range = item.field.value;
+      const legal = METER_RANGES.some(value => within(Math.abs(value - range), 1e-9));
+      const level = !legal ? 'fail' : meter?.status !== 'ok' ? 'unresolved' :
+        within(range * .15, meter.value) && within(meter.value, range) ? 'pass' : 'fail';
+      Object.assign(item, emptyComparison(level));
+    }
+    if (item.commonBand) Object.assign(item, compareCommon(item, byId));
+    if (item.negative && item.reported?.value < 0 && item.computed?.value < 0) {
+      const expected = item.computed.value;
+      const agreement = numericBand(expected, item.reported.value, handCalculationRule);
+      if (agreement.level !== 'pass') raise(item, agreement.level, 'gainCalculation');
+    }
+    if (item.commonBand && item.reported?.status === 'ok' && item.computed?.status === 'ok') {
+      const agreement = numericBand(Math.abs(item.computed.value), Math.abs(item.reported.value), handCalculationRule);
+      if (agreement.level !== 'pass') raise(item, agreement.level, 'gainCalculation');
+    }
+    if (item.virtualPair && item.field.status === 'ok' && fields[item.virtualPair]?.status === 'ok') {
+      const gap = Math.abs(item.field.value - fields[item.virtualPair].value);
+      const level = band(gap, .01, .03);
+      if (level !== 'pass') {
+        raise(item, level, 'virtualShort');
+        item.groupGap = gap;
+      }
+    }
+  }
+
+  if (schema.id === '02') {
+    const ic = byId.ICQ.field.value, ib = byId.IBQ.field.value, beta = byId.beta.field.value;
+    if (byId.IBQ.reported?.status === 'ok' && byId.beta.reported?.status === 'ok' && ic > 0 && ib > 0 && beta > 0) {
+      const factor = factorBetween(1000 * ic, beta * ib);
+      const level = band(factor, 1.25, 2);
+      if (level !== 'pass') {
+        for (const id of ['IBQ', 'beta']) {
+          raise(byId[id], level, 'biasCurrent');
+          byId[id].groupFactor = factor;
+        }
+      }
+    }
+  }
+  if (schema.id === '05') {
+    const collectors = [byId.UCQ1, byId.UCQ2];
+    if (collectors.every(item => item.field.status === 'ok') &&
+        Math.abs(collectors[0].field.value - collectors[1].field.value) > 1.5) {
+      collectors.forEach(item => raise(item, 'warn', 'staticImbalance'));
+    }
+    const sides = [byId.uo1_1, byId.uo2_1];
+    if (sides.every(item => item.field.status === 'ok')) {
+      const [left, right] = sides.map(item => Math.abs(item.field.value));
+      const avg = (left + right) / 2;
+      const gap = Math.abs(left - right);
+      const { imbalanceFloor, imbalanceFraction } = COMPARE_PROFILES.common;
+      const limits = imbalanceFloor.map((floor, index) => Math.max(floor, avg * imbalanceFraction[index]));
+      const level = band(gap, ...limits);
+      if (level !== 'pass') for (const item of sides) {
+        raise(item, level, 'imbalance');
+        item.groupGap = gap;
+      }
+    }
+    for (const item of results.filter(item => item.dbBand)) Object.assign(item, compareCommon(item, byId));
+  }
+  if (schema.id === '09') {
+    const { fbUi, fbUo, fbUf, fbF, fbAuf } = byId;
+    const fieldInput = fbUi.field.value;
+    const simInput = fbUi.reference?.value;
+    const simOutput = fbUo.reference?.value;
+    if (fbUo.field.status === 'ok' && fieldInput > .001 && simInput > .001 && Number.isFinite(simOutput)) {
+      const value = numberFrom(simOutput / simInput * fieldInput);
+      fbUo.reference = value === null ? null : { value, source: 'same-round' };
+      Object.assign(fbUo, compareReading(value, fbUo.field, fbUo));
+    } else if (fbUo.field.status === 'ok') Object.assign(fbUo, emptyComparison('unresolved'));
+    if (fbAuf.reported?.status === 'ok' && fbAuf.computed?.status === 'ok') {
+      const agreement = numericBand(fbAuf.computed.value, fbAuf.reported.value, handCalculationRule);
+      if (agreement.level !== 'pass') raise(fbAuf, agreement.level, 'gainCalculation');
+    }
+    const factor = fbF.computed?.value;
+    for (const [item, expected] of [[fbF, factor], [fbUf, factor > 0 && fbUo.field.value > 0 ? factor * fbUo.field.value : null]]) {
+      item.reference = Number.isFinite(expected) ? { value: expected, source: 'same-round' } : null;
+      if (item.field.status === 'ok') Object.assign(item, item.reference ? compareReading(expected, item.field, item) : emptyComparison('unresolved'));
+    }
+  }
+  return results;
+}
+
+export const readingValueText = (value, digits = 3) => Array.isArray(value)
+  ? value.map(bound => formatReading(bound, digits)).join('–') : formatReading(value, digits);
 
 export function diagnoseRound(schema, results) {
   const byId = Object.fromEntries(results.map(item => [item.id, item]));
   const cards = [];
-  const add = (table, level, title, advice, ids, evidence = '') => cards.push({ table, level, title, advice, ids, evidence });
-  const valueOf = id => byId[id].field.value;
-  const gapIs = (id, direction) => Number.isFinite(byId[id].delta) && byId[id].delta * direction > 0;
+  const covered = new Set();
+  const add = (table, ids, title, advice, evidence = '') => {
+    const flagged = ids.filter(id => isFlagged(byId[id]) && !covered.has(id));
+    if (!flagged.length) return;
+    cards.push({ table, ids: flagged, title, advice, evidence, level: flagged.some(id => isSevere(byId[id].level)) ? 'fail' : 'warn' });
+    flagged.forEach(id => covered.add(id));
+  };
+  const flaggedWith = reason => results.filter(item => item.reason === reason).map(item => item.id);
+  const value = id => byId[id].field.value;
+  const volts = id => formatReading(value(id)) + ' V';
+  if (schema.id === '01') {
+    add('diode', ['diodeForward', 'diodeReverse'], '复核二极管正反向读数',
+      '先核对二极管档和表笔极性，再检查器件是否击穿或开路。正向读取压降，反向截止应显示 OL。');
+    add('signal', results.filter(item => item.meterReading).map(item => item.id), '复核毫伏表量程',
+      '选择能覆盖同行读数的合法档位，读数宜在满量程的 15%–100%。');
+    for (let group = 0; group < 4; group++) {
+      const ids = ['vpp', 'vrms', 'meter'].map(suffix => group + ':' + suffix);
+      const [vpp, vrms, meter] = ids.map(value);
+      if (![vpp, vrms, meter].every(Number.isFinite)) continue;
+      if (Math.abs(vpp / (2 * Math.SQRT2) - vrms) > Math.max(.03, vrms * .12) ||
+          Math.abs(meter - vrms) > Math.max(.03, vrms * .12)) {
+        const before = cards.length;
+        const advice = '检查探头倍率（1×/10×）、信号源 50Ω 负载设置及毫伏表量程。';
+        add('signal', ids, '信号读数一致性异常', advice);
+        if (cards.length === before && !ids.some(id => covered.has(id))) {
+          cards.push({ table: 'signal', level: 'warn', title: '信号读数一致性异常', advice, ids });
+        }
+      }
+    }
+  }
   if (schema.id === '02') {
-    const dc = ['UB', 'UC', 'UE', 'UBE', 'UCE'];
-    const uce = valueOf('UCE');
-    const saturation = Number.isFinite(uce) && uce <= 1 && gapIs('UB', 1) && gapIs('UE', 1) && gapIs('UC', -1);
+    add('qpoint', ['IBQ', 'beta'].filter(id => byId[id].reason === 'biasCurrent'), 'IBQ 与 β 联动异常',
+      '优先核对 IBQ 的 mA / μA 换算，再用同一工作点的 ICQ 和 IBQ 复算 β。',
+      'ICQ 与 β × IBQ 相差 ' + formatReading(byId.IBQ.groupFactor) + ' 倍');
+    const dc = ['UB', 'UC', 'UE', 'UBE', 'UCE', 'ICQ', 'IEQ', 'IBQ', 'beta'];
+    const uce = value('UCE');
+    const saturation = Number.isFinite(uce) && uce <= 1;
     const cutoff = Number.isFinite(uce) && uce >= 10.8;
-    if (saturation || cutoff || dc.some(id => isFlagged(byId[id]))) {
-      const evidence = ['UB', 'UC', 'UE', 'UCE'].filter(id => Number.isFinite(valueOf(id)))
-        .map(id => `${id} ${formatReading(valueOf(id))} V`).join(' · ');
-      add('qpoint', saturation || cutoff || dc.some(id => byId[id].level === 'fail') ? 'fail' : 'warn',
-        saturation ? '偏置过深，有饱和趋势' : cutoff ? 'UCE 接近 VCC，有截止趋势' : '复核静态偏置',
-        saturation ? '先核对参考地、+12 V 供电和 RP1 偏置，再观察小信号输出下沿是否削平。' :
-          cutoff ? '检查偏置支路、RP1 及三极管引脚连接，复测 UB、UC、UE。' :
-            '用同一参考地复测 UB、UC、UE，核对供电和 RP1 后再判断。', dc, evidence);
-    }
+    add('qpoint', dc, saturation ? '偏置过深，有饱和趋势' : cutoff ? 'UCE 接近 VCC，有截止趋势' : '复核静态偏置',
+      saturation ? '检查参考地、+12 V 供电和 RP1 偏置，再观察小信号输出是否削平。' :
+        cutoff ? '检查偏置支路、RP1 及三极管引脚连接，复测 UB、UC、UE。' :
+          '用同一参考地复测 UB、UC、UE，检查电流单位和 RP1 偏置。');
     for (const table of schema.tables.filter(table => table.id !== 'qpoint')) {
-      const flagged = table.rows.map(item => byId[item.id]).filter(isFlagged);
-      if (!flagged.length) continue;
-      const lowGain = flagged.some(item => item.id.startsWith('Au') && item.percent < 0);
-      add(table.id, flagged.some(item => item.level === 'fail') ? 'fail' : 'warn', lowGain ? '电压增益偏低' : `复核${table.title}`,
-        lowGain ? '检查旁路电容、负载接法以及输入信号是否失真，保持同一输入电平复测。' :
-          '核对信号源设置、有效值档位及负载接法，保持同一工况复测。', flagged.map(item => item.id));
+      add(table.id, table.rows.filter(item => byId[item.id].level === 'sign-required').map(item => item.id), 'Au 需标负号',
+        '共射输出相对输入反相。用 −|Uo| ÷ |Ui| 填写增益，输出电压可按有效值幅值记录。');
+      add(table.id, table.rows.filter(item => byId[item.id].reason === 'gainCalculation').map(item => item.id), '复核手算增益',
+        '按同组输入、输出复算，注意把 mV 换算为 V。');
     }
+  }
+  if (schema.id === '05') {
+    add('gain', flaggedWith('imbalance'), '尾电阻共模左右不平衡',
+      '保持同一共模输入，复测两侧输出，核对双管参数、偏置及尾电阻接线。',
+      '|Uo1 − Uo2| = ' + formatReading(byId.uo1_1.groupGap) + ' V');
+    for (const [config, kind, kcmr] of [[1, '尾电阻', 'kcmr_tail'], [3, '恒流源', 'kcmr_current']]) {
+      add('gain', ['ui' + config, ...['uo1_', 'uo2_', 'uo_', 'a1_', 'a2_', 'a_'].map(id => id + config), kcmr],
+        kind + '共模读数待复核',
+        '核对共模输入的 mV 单位、尾支路开关和同步双端输出，按同一输入复算共模增益。' +
+          (byId[kcmr].level === 'blocked' ? ' 上游异常，双端 KCMR 暂缓判定。' : ''));
+    }
+    add('static', ['UCQ1', 'UCQ2', 'UBQ1', 'UBQ2', 'UEQ1', 'UEQ2', 'URE', 'ICQ', 'IBQ', 'UCEQ'],
+      Math.abs(value('UCQ1') - value('UCQ2')) > 1.5 ? '静态工作点左右不对称' : '复核差分静态偏置',
+      '核对公共地及两侧静态电压，调节调零电位器 RP 后复测。');
+    add('gain', ['kcmr_tail', 'kcmr_current'], '复核双端共模抑制比', '用同步双端输出复测，共模输出低于分辨率时只能得到 KCMR 下界。');
+  }
+  if (schema.id === '08') {
+    for (const item of results.filter(item => item.virtualPair && item.id < item.virtualPair)) {
+      const pair = byId[item.virtualPair];
+      const gap = item.groupGap ?? pair.groupGap;
+      if (gap !== undefined) add('linear', [item.id, pair.id], '同工况虚短偏差',
+        '核对同相端、反相端、反馈接线及公共地。', '|U+ − U−| = ' + formatReading(gap) + ' V');
+    }
+    const saturated = results.filter(item => item.opampOutput && Number.isFinite(item.field.value) &&
+      Number.isFinite(item.reference?.value) && Math.abs(item.field.value) >= 10 && Math.abs(item.reference.value) < 8);
+    add('linear', saturated.map(item => item.id), '运放输出进入饱和限幅',
+      '检查 ±12 V 双电源、反馈电阻接线与输入幅值。');
+    add('linear', results.filter(item => item.opampOutput).map(item => item.id), '运放输出偏差',
+      '核对输出极性、输入设定和反馈电阻比，再测输出。');
   }
   if (schema.id === '09') {
     const peak = byId.sweepPeak;
-    const sweep = results.filter(item => item.frequency && isFlagged(item));
-    if (peak.delta || sweep.length) {
-      add('sweep', sweep.some(item => item.level === 'fail') || peak.level === 'fail' ? 'fail' : 'warn',
-        peak.delta ? `选频峰值${peak.delta > 0 ? '偏高' : '偏低'}` : '复测异常扫频点',
-        peak.delta ? '在候选峰值附近补扫，检查 R/C 标称误差及布线、探头引入的寄生电容。' :
-          '核对发生器频率、CH1 输入有效值与 CH2 幅值读法，复测标记的频点。',
-        sweep.length ? sweep.map(item => item.id) : [`sweep:${peak.field.value}`],
-        peak.delta ? `${peak.reference.value} → ${peak.field.value} Hz · 基于有效采样点` : sweep.map(item => item.label).join(' · '));
-    }
-    const closed = ['f0', 'Uopp', 'feedbackR'];
-    if (closed.some(id => byId[id].level === 'no-osc')) {
-      add('oscillator', 'fail', '闭环未起振', '检查正反馈环路增益、连接极性与电位器 RP 的调节点，稳定后再记录 f0 和 Uopp。', closed);
-    } else if (closed.some(id => isFlagged(byId[id]))) {
-      const shift = isFlagged(byId.f0) && Number.isFinite(byId.f0.delta);
-      add('oscillator', 'warn', shift ? `闭环频率${byId.f0.delta > 0 ? '偏高' : '偏低'}` : '复核闭环稳定性',
-        shift ? '检查选频 R/C 标称误差和寄生电容，再在稳定波形上复测频率。' :
-          '核对 RP 调节位置与反馈接法，等输出稳定后读取幅值。', closed);
-    }
-    if (isFlagged(byId.sweepInput)) {
-      add('sweep-reference', 'warn', '复核扫频输入校准', '先将 CH1 输入有效值调到 3 Vrms，再重测各频点。', ['sweepInput']);
-    }
+    const sweepIds = results.filter(item => item.frequency).map(item => item.id);
+    const peakTable = peak.level === 'unresolved' ? 'sweep' : 'sweep-reference';
+    add(peakTable, ['sweepPeak'], peak.level === 'unresolved' ? '补扫以确认选频峰' : '复核选频峰值区间',
+      '在候选峰两侧补测相邻频点，检查 R/C 和探头寄生电容。',
+      peak.field.status === 'ok' ? readingValueText(peak.reference?.value, 1) + ' → ' + readingValueText(peak.field.value, 1) + ' Hz' : '');
+    add('sweep', sweepIds, '复测异常扫频点', '核对 CH1 的 3 Vrms 校准，以及 CH2 输出有效值读法。');
+    add('sweep-reference', ['sweepInput'], '复核扫频输入校准', '先将 CH1 输入有效值调到 3 Vrms，再重测各频点。');
+    add('oscillator', ['f0', 'Uopp', 'feedbackR'], ['f0', 'Uopp'].some(id => byId[id].level === 'no-osc') ? '闭环未起振' : '复核闭环稳定性',
+      '核对选频 R/C、正反馈接法与电位器 RP，等输出稳定后复测幅值和频率。');
+    add('oscillator', ['fbUf'], '复核反馈电压 UF', '保持本轮驱动和 RP 不变，核对 CH2 探头倍率、反馈测点及接地。',
+      byId.fbUf.reference ? '本轮 F × Uo = ' + formatReading(byId.fbUf.reference.value) + ' V，实测 ' + volts('fbUf') : '');
   }
-  if (schema.id === '01') {
-    const signal = results.filter(item => item.frequencyGroup !== undefined && ['vpp', 'vrms', 'meter'].some(key => item.id.endsWith(`:${key}`)));
-    const inconsistent = signal.some(item => item.id.endsWith(':vpp') && (() => {
-      const prefix = item.id.slice(0, item.id.lastIndexOf(':'));
-      const vpp = byId[`${prefix}:vpp`].field.value;
-      const vrms = byId[`${prefix}:vrms`].field.value;
-      const meter = byId[`${prefix}:meter`].field.value;
-      return Number.isFinite(vpp) && Number.isFinite(vrms) && Number.isFinite(meter) &&
-        (Math.abs(vpp / (2 * Math.sqrt(2)) - vrms) > Math.max(.03, vrms * .12) || Math.abs(meter - vrms) > Math.max(.03, vrms * .12));
-    })());
-    if (inconsistent) add('signal', 'warn', '信号读数一致性异常', '检查探头倍率（1×/10×）、信号源 50Ω 负载设置或毫伏表量程。', signal.map(item => item.id));
-  }
-  if (schema.id === '05') {
-    const uc1 = valueOf('UCQ1'), uc2 = valueOf('UCQ2');
-    if (Number.isFinite(uc1) && Number.isFinite(uc2) && Math.abs(uc1 - uc2) > 1.5) {
-      add('static', 'warn', '静态工作点左右不对称', '调节调零电位器 RP，使双端输出接近零后复测。', ['UCQ1', 'UCQ2'], `UCQ1 ${formatReading(uc1)} V · UCQ2 ${formatReading(uc2)} V`);
-    }
-    const poorKcmr = ['kcmr_tail', 'kcmr_current'].filter(id => Number.isFinite(valueOf(id)) && valueOf(id) < 30);
-    if (poorKcmr.length || [1, 3].some(config => Number.isFinite(valueOf(`uo_${config}`)) && Math.abs(valueOf(`uo_${config}`)) > .1)) {
-      add('gain', 'warn', '共模抑制偏低或共模输出偏大', '核对尾电流开关位置与共模输入短接方式。', [...poorKcmr, 'uo_1', 'uo_3']);
-    }
-  }
-  if (schema.id === '08') {
-    const saturated = results.filter(item => item.opampOutput && Number.isFinite(item.field.value) &&
-      Number.isFinite(item.reference?.value) && Math.abs(item.field.value) >= 10 && Math.abs(item.reference.value) < 8);
-    if (saturated.length) add('linear', 'fail', '运放输出进入饱和限幅', '检查 ±12 V 双电源、反馈电阻接线与输入幅值。', saturated.map(item => item.id));
-    const inaccurate = results.filter(item => !item.opampOutput && item.level === 'fail');
-    if (inaccurate.length) add('linear', 'warn', '运放比例误差偏大', '检查虚短、虚断与接地公共端。', inaccurate.map(item => item.id));
+
+  for (const table of schema.tables) {
+    add(table.id, table.rows.map(item => item.id), '复核' + table.title, '按各行判据核对测量档位、单位、接线与工况。');
   }
   return cards;
 }
 
-export function readingText(reading, unit, digits = 2) {
-  return reading.status === 'ok' ? `${formatReading(reading.value, digits)} ${unit}` : FIELD_STATES[reading.status];
+export function readingText(reading, unit, digits = digitsFor({ unit })) {
+  return reading.status === 'ok' ? readingValueText(reading.value, digits) + ' ' + unit : FIELD_STATES[reading.status];
 }
 
 function parseDelimited(text, delimiter) {
@@ -229,26 +501,28 @@ function parseDelimited(text, delimiter) {
 const fieldStatus = text => Object.entries(FIELD_STATES).find(([key, label]) =>
   key === text.toLowerCase() || label === text)?.[0];
 
-function checkedReading(value, status = value == null || !String(value).trim() ? 'pending' : 'ok') {
+function checkedReading(value, status = value == null || !String(value).trim() ? 'pending' : 'ok', targetUnit) {
   if (!Object.hasOwn(FIELD_STATES, status)) throw new Error('未知读数状态。');
   if (status !== 'ok') return { status, value: null };
-  const numeric = numberFrom(value);
+  const numeric = numberFrom(value, targetUnit);
   if (numeric === null) throw new Error('请输入有限数值，或选择异常状态。');
   return { status, value: numeric };
 }
 
+const sameValue = (left, right) => left === right ||
+  (Array.isArray(left) && Array.isArray(right) && left[0] === right[0] && left[1] === right[1]);
 const sameReading = (left, right) => left.status === right.status &&
-  (left.status === 'pending' || left.value === right.value);
+  (left.status === 'pending' || sameValue(left.value, right.value));
 
 export function parseComparePaste(table, text) {
   const rows = parseDelimited(text, text.includes('\t') ? '\t' : ',');
-  const direct = table.rows.filter(item => !item.formula);
+  const direct = table.rows.filter(isEditable);
   const changes = [], errors = [];
   const used = new Set();
   rows.forEach(([key = '', raw = '', flag = '', ...extra], index) => {
     key = key.trim();
     if (index === 0 && /^(?:频率|frequency|hz|测量量|字段|field|id)(?:\s*[\[(（]?\s*hz\s*[\])）]?)?$/i.test(key)) return;
-    const hz = numberFrom(key.replace(/\s*hz$/i, ''));
+    const hz = numberFrom(key, 'Hz');
     const item = direct.find(item => item.id === key || item.key === key || item.label === key ||
       (item.frequency && item.frequency === hz));
     try {
@@ -257,7 +531,7 @@ export function parseComparePaste(table, text) {
       if (extra.some(cell => cell.trim())) throw new Error('只接受字段、数值、状态三列');
       const status = (flag.trim() && fieldStatus(flag.trim())) || (!flag.trim() && fieldStatus(raw.trim())) || undefined;
       if (flag.trim() && !status) throw new Error(`未知状态 ${flag.trim()}`);
-      const reading = checkedReading(raw, status);
+      const reading = checkedReading(raw, status, item.unit);
       changes.push({ id: item.id, ...reading });
       used.add(item.id);
     } catch (error) { errors.push(`第 ${index + 1} 行：${error.message}`); }
@@ -292,28 +566,45 @@ function readBackup(text, schema) {
   }
   const items = itemsOf(schema);
   const ids = new Set(items.map(item => item.id));
-  const editable = new Set(items.filter(item => !item.formula).map(item => item.id));
+  const peakIds = new Set(items.filter(item => item.peakOf).map(item => item.id));
   const invalid = () => { throw new Error('备份中的读数或复测记录无效。'); };
   const textValue = value => typeof value === 'string' ? value : invalid();
+  const peakInterval = value => Array.isArray(value) && value.length === 2 &&
+    value.every(Number.isFinite) && value[0] < value[1];
+  const restoreReading = (id, reading) => peakIds.has(id) && reading.status === 'ok' && peakInterval(reading.value)
+    ? { status: 'ok', value: reading.value } : checkedReading(reading.value, textValue(reading.status));
+  const restoreBaseline = baseline => {
+    const legacy = baseline.ruleVersion === undefined;
+    const rows = Object.fromEntries(Object.entries(baseline.rows).map(([id, reading]) => {
+      if (!ids.has(id) || (reading !== null && (!SOURCES.includes(reading.source) ||
+          (!Number.isFinite(reading.value) && reading.value !== 'OL' && !(peakIds.has(id) && peakInterval(reading.value)))))) invalid();
+      if (reading === null) return [id, null];
+      const item = items.find(item => item.id === id);
+      let value = reading.value;
+      if (legacy && Number.isFinite(value)) {
+        if (item.frequency && reading.source === 'capture') value /= Math.SQRT2;
+        if (item.negative) value = -Math.abs(value);
+      }
+      // Older KCMR references could use a single-ended fallback.
+      return [id, legacy && item.dbOf ? null : { value, source: reading.source }];
+    }));
+    return { at: textValue(baseline.at), ruleVersion: COMPARE_THRESHOLDS.version, rows };
+  };
   return {
     format: FORMAT, courseId: schema.id, activeRound: data.activeRound, blind: data.blind,
     rounds: data.rounds.map(round => ({
       createdAt: textValue(round.createdAt), condition: textValue(round.condition), note: textValue(round.note),
       fields: Object.fromEntries(Object.entries(round.fields).map(([id, reading]) => {
         if (!ids.has(id)) invalid();
-        return [id, checkedReading(reading.value, textValue(reading.status))];
+        return [id, restoreReading(id, reading)];
       })),
-      baseline: round.baseline === null ? null : {
-        at: textValue(round.baseline.at), rows: Object.fromEntries(Object.entries(round.baseline.rows).map(([id, reading]) => {
-          if (!ids.has(id) || (reading !== null && (!SOURCES.includes(reading.source) || !Number.isFinite(reading.value)))) invalid();
-          return [id, reading === null ? null : { value: reading.value, source: reading.source }];
-        })),
-      },
+      ...(round.reportValues ? { reportValues: Object.fromEntries(items.filter(item => item.acceptReported)
+        .map(item => [item.key, referenceValue(round.reportValues[item.key], item.unit)]).filter(([, value]) => value !== null)) } : {}),
+      baseline: round.baseline === null ? null : restoreBaseline(round.baseline),
       revisions: round.revisions.map(entry => {
-        if (!editable.has(entry.id) || !['edit', 'paste', 'undo'].includes(entry.kind)) invalid();
+        if (!ids.has(entry.id) || !['edit', 'paste', 'undo'].includes(entry.kind)) invalid();
         return { id: entry.id, kind: entry.kind, at: textValue(entry.at),
-          from: checkedReading(entry.from.value, textValue(entry.from.status)),
-          to: checkedReading(entry.to.value, textValue(entry.to.status)) };
+          from: restoreReading(entry.id, entry.from), to: restoreReading(entry.id, entry.to) };
       }),
     })),
   };
@@ -338,7 +629,10 @@ export function createCompareStore(courseId, options = {}) {
 
   const active = () => state.rounds[state.activeRound];
   const items = itemsOf(schema);
-  const editable = new Set(items.filter(item => !item.formula).map(item => item.id));
+  const editable = new Map(items.filter(isEditable).map(item => [item.id, item.unit]));
+  const rememberReport = snapshot => Object.fromEntries(items.filter(item => item.acceptReported)
+    .map(item => [item.key, referenceValue(snapshot?.reportValues?.[item.key], item.unit)])
+    .filter(([, value]) => value !== null));
   let undo = null;
   let preview = null;
 
@@ -353,23 +647,28 @@ export function createCompareStore(courseId, options = {}) {
 
   function changeFields(changes, kind, snapshot) {
     const round = active();
-    const before = evaluateRound(schema, round, round.baseline ?? makeBaseline(schema, snapshot));
+    const currentReport = reportForActiveRound(state, snapshot);
+    const reportValues = currentReport ? rememberReport({ reportValues: currentReport }) : undefined;
+    const before = evaluateRound(schema, round, round.baseline ?? makeBaseline(schema, snapshot), reportValues);
     const updates = changes.map(({ id, value, status }) => {
       if (!editable.has(id)) throw new Error('该字段为只读或不存在。');
-      return { id, from: round.fields[id] ?? EMPTY, to: checkedReading(value, status) };
+      return { id, from: round.fields[id] ?? EMPTY, to: checkedReading(value, status, editable.get(id)) };
     }).filter(({ from, to }) => !sameReading(from, to));
     if (!updates.length) return [];
     if (!round.baseline) round.baseline = makeBaseline(schema, snapshot, { at: now() });
+    if (reportValues) round.reportValues = reportValues;
     for (const change of updates) {
       if (kind === 'undo' && change.to.status === 'pending') delete round.fields[change.id];
       else round.fields[change.id] = change.to;
       if (change.from.status !== 'pending' || kind !== 'edit') round.revisions.push({ ...change, at: now(), kind });
     }
     const after = evaluateRound(schema, round, round.baseline);
-    for (const item of after.filter(item => item.formula)) {
+    const changedIds = new Set(updates.map(change => change.id));
+    for (const item of after.filter(item => item.formula && !changedIds.has(item.id))) {
       const old = before.find(previous => previous.id === item.id).field;
-      if (old.status !== item.field.status || old.value !== item.field.value) {
-        round.revisions.push({ id: item.id, from: old, to: item.field, at: now(), kind });
+      if (!sameReading(old, item.field)) {
+        const clean = ({ status, value }) => ({ status, value });
+        round.revisions.push({ id: item.id, from: clean(old), to: clean(item.field), at: now(), kind });
       }
     }
     save();
@@ -387,7 +686,7 @@ export function createCompareStore(courseId, options = {}) {
       save();
     },
     addRound() {
-      state.rounds.push(newRound(active()));
+      state.rounds.push({ ...newRound(active()), reportValues: {} });
       state.activeRound = state.rounds.length - 1;
       save();
       return state.activeRound;
@@ -399,12 +698,13 @@ export function createCompareStore(courseId, options = {}) {
     },
     lockBaseline(snapshot, { allowReport = false } = {}) {
       active().baseline = makeBaseline(schema, snapshot, { allowReport, at: now() });
+      if (snapshot?.reportValues) active().reportValues = rememberReport(snapshot);
       save();
     },
     setReading(id, value, status, snapshot) { changeFields([{ id, value, status }], 'edit', snapshot); },
     getResults(snapshot) {
       const baseline = active().baseline ?? makeBaseline(schema, snapshot, { at: now() });
-      return evaluateRound(schema, active(), baseline);
+      return evaluateRound(schema, active(), baseline, reportForActiveRound(state, snapshot));
     },
     previewPaste(tableId, text) {
       const table = schema.tables.find(item => item.id === tableId);
@@ -454,11 +754,11 @@ export function createCompareStore(courseId, options = {}) {
 }
 
 export function summarizeResults(results, cards) {
-  const direct = results.filter(item => !item.formula);
+  const direct = results.filter(isEditable);
   return {
     recorded: direct.filter(item => item.field.status !== 'pending').length,
     total: direct.length,
-    comparable: direct.filter(item => item.delta !== null).length,
+    comparable: direct.filter(item => ['pass', 'warn', 'fail', 'sign-required'].includes(item.level)).length,
     reviewGroups: cards.length,
   };
 }
@@ -472,10 +772,10 @@ export function getRoundProgress(schema, rounds, tableId) {
     const results = evaluateRound(schema, round);
     const featured = results.find(item => item.id === id);
     const count = results.filter(item => table.rows.includes(item) || table.rows.some(row => row.id === item.id))
-      .filter(item => !item.formula && item.field.status !== 'pending').length;
+      .filter(item => isEditable(item) && item.field.status !== 'pending').length;
     const current = featured.field.value;
-    const progression = current !== null && previous !== null && current !== previous ?
-      `${formatReading(previous)} → ${formatReading(current)} ${featured.unit}` : null;
+    const progression = current !== null && previous !== null && !sameValue(current, previous) ?
+      `${readingValueText(previous, digitsFor(featured))} → ${readingText(featured.field, featured.unit)}` : null;
     if (current !== null) previous = current;
     return { index, featured, count, progression };
   });
@@ -518,8 +818,8 @@ export function renderSweepSvg(results, { blind = false, interactive = false } =
     const xPos = pointX(item.frequency);
     const leftEdge = index ? (xPos + pointX(sweep[index - 1].frequency)) / 2 : left - 20;
     const rightEdge = index + 1 < sweep.length ? (xPos + pointX(sweep[index + 1].frequency)) / 2 : right + 20;
-    return `<text x="${xPos}" y="127" text-anchor="middle">${item.frequency}</text>${interactive ?
-      `<rect class="cmp-chart-hit" data-point="${item.id}" x="${leftEdge}" y="${top}" width="${rightEdge - leftEdge}" height="118" tabindex="0" role="button" aria-label="定位 ${item.frequency} Hz"><title>${item.frequency} Hz · ${escapeHtml(readingText(item.field, item.unit))}</title></rect>` : ''}`;
+    return `<text x="${xPos.toFixed(2)}" y="127" text-anchor="middle">${item.frequency}</text>${interactive ?
+      `<rect class="cmp-chart-hit" data-point="${item.id}" x="${leftEdge.toFixed(2)}" y="${top}" width="${(rightEdge - leftEdge).toFixed(2)}" height="118" tabindex="0" role="button" aria-label="定位 ${item.frequency} Hz"><title>${item.frequency} Hz · ${escapeHtml(readingText(item.field, item.unit))}</title></rect>` : ''}`;
   }).join('');
   return `<svg class="cmp-sweep-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 140" ${interactive ? 'role="group"' : 'role="img"'} aria-label="RC 幅频曲线，横轴频率 Hz，纵轴输出幅值 V">
     <g fill="#484c52" font-size="12" font-family="system-ui,sans-serif">${grid}<text x="12" y="16">V</text><text x="738" y="128">Hz</text>
@@ -536,11 +836,16 @@ export function renderPrintAppendix(schema, state, courseTitle = schema.title) {
     const results = evaluateRound(schema, round);
     const tables = schema.tables.map(table => `<section><h3>${escapeHtml(`${table.code} ${table.title}`)}</h3>
       <p>${escapeHtml(table.condition)}</p><table><thead><tr><th>测量量</th><th>仿真参照</th><th>现场实测</th><th>Δ</th><th>相对偏差</th><th>状态</th></tr></thead><tbody>
-      ${results.filter(item => table.rows.some(row => row.id === item.id)).map(item => `<tr>
-      <th scope="row">${escapeHtml(item.label)} · ${escapeHtml(item.unit)}${item.setting ? `<br><small>${escapeHtml(item.setting)}</small>` : ''}</th>
-      <td>${item.reference?.value === 'OL' ? 'OL' : formatReading(item.reference?.value)}${item.dbOf && Number.isFinite(item.reference?.value) && item.reference.value > 0 ? `<br>${formatReading(20 * Math.log10(Math.abs(item.reference.value)), 1)} dB` : ''}${item.reference ? `<br><small>${SOURCE_LABELS[item.reference.source]}</small>` : ''}</td>
-      <td>${escapeHtml(readingText(item.field, item.unit))}${item.dbOf && item.field.status === 'ok' && item.field.value > 0 ? `<br>${formatReading(20 * Math.log10(Math.abs(item.field.value)), 1)} dB` : ''}</td><td>${item.delta === null ? '—' : formatSigned(item.delta)}</td>
-      <td>${item.percent === null ? '—' : `${formatSigned(item.percent, 1)}%`}</td><td>${REVIEW_LABELS[item.level]}</td></tr>`).join('')}
+      ${results.filter(item => table.rows.some(row => row.id === item.id)).map(item => {
+        const sim = item.reference?.value;
+        const simDb = item.dbOf ? formatDb(sim) : '';
+        const fieldDb = item.dbOf && item.field.status === 'ok' ? formatDb(item.field.value) : '';
+        return `<tr>
+      <th scope="row">${escapeHtml(item.label)} · ${escapeHtml(item.unit)}${item.setting ? `<br><small>${escapeHtml(item.setting)}</small>` : ''}<br><small>${escapeHtml(ruleSummary(item))}</small></th>
+      <td>${sim === 'OL' ? 'OL' : readingValueText(sim, digitsFor(item))}${simDb ? `<br>${simDb}` : ''}${item.reference ? `<br><small>${SOURCE_LABELS[item.reference.source]}</small>` : ''}</td>
+      <td>${escapeHtml(readingText(item.field, item.unit))}${fieldDb ? `<br>${item.lowerBound ? '≥ ' : ''}${fieldDb}` : ''}${item.reported?.source === 'report' ? '<br><small>原表实测</small>' : ''}${item.reported && item.computed?.status === 'ok' ? `<br><small>复算 ${readingValueText(item.computed.value, digitsFor(item))}</small>` : ''}</td><td>${formatSigned(item.delta, digitsFor(item))}</td>
+      <td>${item.percent === null ? '—' : `${formatSigned(item.percent, 1)}%`}</td><td>${REVIEW_LABELS[item.level]}</td></tr>`;
+      }).join('')}
       </tbody></table>${table.id === 'sweep' ? `<figure>${renderSweepSvg(results)}<figcaption>青蓝实线 · 仿真　｜　琥珀虚线 · 实测</figcaption></figure>` : ''}</section>`).join('');
     const revisions = round.revisions.map(({ id, from, to, at }) => {
       const item = results.find(item => item.id === id);
@@ -555,7 +860,7 @@ export function renderPrintAppendix(schema, state, courseTitle = schema.title) {
   const progression = schema.tables.flatMap(table => getRoundProgress(schema, state.rounds, table.id).filter(item => item.progression)
     .map(item => `<li>${escapeHtml(table.code)} · 第 ${item.index + 1} 轮 · ${escapeHtml(item.featured.label)}　${escapeHtml(item.progression)}</li>`)).join('');
   return `<h1>${escapeHtml(title)}</h1>
-    <p>默认复核阈值：✓ ≤ ${COMPARE_THRESHOLDS.PASS}% · △ ≤ ${COMPARE_THRESHOLDS.WARN}% · ! 超出 ${COMPARE_THRESHOLDS.WARN}%（待教师校准）</p>
+    <p>${REVIEW_METHOD}</p>
     ${progression ? `<h2>复测演进</h2><ul>${progression}</ul>` : ''}${rounds}`;
 }
 
