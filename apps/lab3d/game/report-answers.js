@@ -1,6 +1,6 @@
 import {metrics05,kcmr05} from './analog-course-guide.js';
 import {lab01Specs} from './guide-lab01.js';
-import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-28';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-29';
 import {waveformTarget} from './waveform-card.js';
 import {formatReportMeasurement,formatReportResistance,roundReportNumber} from './report-number.js';
 

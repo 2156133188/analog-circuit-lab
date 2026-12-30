@@ -1,6 +1,6 @@
 import { icon } from './ui/icons.js';
 
-import {allowedKey, loadShortcuts, movementKeys} from './shortcuts.js?v=ui-28';
+import {allowedKey, loadShortcuts, movementKeys} from './shortcuts.js?v=ui-29';
 
 const bindings=loadShortcuts();
 window.addEventListener('lab:shortcuts-changed',({detail})=>{

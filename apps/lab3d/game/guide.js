@@ -21,7 +21,7 @@ function overlapArea(a,b){
     Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 }
 
-export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
+export function createGuide({camera,canvas,report,read,anchor,visible,meterLabelPositions,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
   const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
   const legacyProgressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
@@ -641,6 +641,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     if(current.expected?.port)return '导线接入目标孔后自动推进';
     if(current.alert||current.wrong)return '排除提示中的异常后继续';
     if(current.waiting)return '等待仪表给出有效读数';
+    if(current.completion)return current.completion;
     const command=current.automation;
     if(command?.type==='patch')return command.connected?'两端接通后自动推进':'拔除指定跳线后自动推进';
     if(command?.type==='chip')return '芯片装入插座后自动推进';
@@ -873,6 +874,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   // Edge arrows for objects that are outside the current view: an arrow says which
   // way the probe/port is, and clicking it brings that view back.
   function cueLabel(ref,data){
+    if(ref.type==='control'&&ref.id==='dmmMode')return '量程旋钮';
     if(ref.type==='lead')return data.leadName?.(ref.id)||'表笔';
     if(ref.type==='port')return data.portLabel?.(ref.id)||'接线点';
     if(ref.type==='control')return data.controlLabel?.(ref.id)||step.portName||'面板按键';
@@ -969,14 +971,27 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       button.onclick=()=>jumpToCue(entry.item.ref);
     });
   }
+  // Retain the last placement so moving the pointer can restore the cue without
+  // running projection and scene visibility checks on every mouse move.
+  let pointerTip=null,placedLabel=null;
+  function setPointerTip(rect){
+    pointerTip=rect;
+    if(!placedLabel)return;
+    const sameControl=rect?.key&&rect.key===placedLabel.key;
+    const hidden=Boolean(sameControl||rect&&overlapArea(rect,placedLabel.rect));
+    bubble.hidden=hidden;
+    line.style.visibility=hidden||placedLabel.blocked?'hidden':'';
+  }
   function hideCues(){
+    placedLabel=null;
     bubble.hidden=true;target.hidden=true;secondary.hidden=true;cues.hidden=true;
     line.style.visibility='hidden';
   }
-  function positionLabel(point,width,height,occupied,protect,unit){
+  function positionLabel(point,width,height,occupied,protect,unit,ref){
     const {width:bw,height:bh}=bubble.getBoundingClientRect();
     const gap=28*unit,edgeGap=8*unit;
-    const candidates=[
+    const meter=ref.type==='control'&&ref.id==='dmmMode';
+    const candidates=meter?meterLabelPositions(bw,bh):[
       {x:point.x+gap,y:point.y-bh/2},{x:point.x-bw-gap,y:point.y-bh/2},
       {x:point.x-bw/2,y:point.y-bh-gap},{x:point.x-bw/2,y:point.y+gap},
       {x:point.x+gap,y:point.y-bh-gap},{x:point.x-bw-gap,y:point.y-bh-gap},
@@ -1007,7 +1022,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const leadRect={left:Math.min(x,point.x)-1,right:Math.max(x,point.x)+1,
       top:Math.min(y,point.y)-1,bottom:Math.max(y,point.y)+1};
     const blocked=(protect&&overlapArea(leadRect,protect))||occupied.some(rect=>overlapArea(leadRect,rect));
-    line.style.visibility=blocked?'hidden':'';
+    placedLabel={key:ref.type==='control'?ref.id:null,rect:winner.rect,blocked:blocked||meter};
+    setPointerTip(pointerTip);
     path.setAttribute('d','M '+x+' '+y+' L '+point.x+' '+point.y);
     linkAnchor.setAttribute('cx',String(point.x));linkAnchor.setAttribute('cy',String(point.y));
   }
@@ -1050,6 +1066,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     if(step.id==='done'&&!linger&&!reaction){hideCues();return more();}
     const unit=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
     updateCues(data,width,height,occupied,unit);
+    placedLabel=null;
     line.style.visibility='hidden';
     bubble.hidden=true;target.hidden=true;secondary.hidden=true;
     if(!real)return more();
@@ -1059,7 +1076,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const detail=step.subtle||step.action==='capture'?visible(world,ref,true):false;
     const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!detail;
     const reading=step.action==='capture'&&detail&&!forced&&!dmm;
-    const blocked=data.interacting&&ref.type==='control'&&!dmm;
+    const blocked=data.interacting&&ref.type==='control';
     if(!linger&&(quiet||reading||blocked))return more();
 
     const warning=Boolean(step.alert||step.wrong||reaction==='confus');
@@ -1084,11 +1101,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const face=['scope','gen','dmm','millivolt'].includes(data.framedStation)||(detail&&ref.type==='display');
     const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
       data.framedStation==='record'&&ref.type!=='report'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
-    positionLabel(point,width,height,occupied,protect,unit);
+    positionLabel(point,width,height,occupied,protect,unit,ref);
     return more();
   }
   return {
     get step(){return step;},
+    setPointerTip,
     isViewVisible,
     getCaptures:()=>structuredClone(captures),
     getReferences:()=>structuredClone(references),

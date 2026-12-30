@@ -21,7 +21,7 @@ export function instrumentFace(station){
 
 export async function loadInstruments(loader){
   return Object.fromEntries(await Promise.all(Object.entries(models).map(async ([station,spec])=>{
-    const {scene:asset}=await loader.loadAsync('game/assets/instruments/'+spec.model+'.glb?v=ui-28');
+    const {scene:asset}=await loader.loadAsync('game/assets/instruments/'+spec.model+'.glb?v=ui-29');
     const group=new THREE.Group();
     group.name=spec.model;
     group.userData.station=station;

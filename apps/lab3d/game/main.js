@@ -391,8 +391,28 @@ function show(text,ms=3000){
   if(down?.device?.kind==='dial'&&tip.style.display==='block')return;
   hint.textContent=text;hint.classList.remove('hidden');clearTimeout(show.timer);if(ms)show.timer=setTimeout(()=>hint.classList.add('hidden'),ms);
 }
+// Keep both kinds of labels outside the printed scale as the user zooms.
+const dialCenter=new THREE.Vector3();
+function meterLabelPositions(w,h){
+  const mesh=devices.controls.get('dmmMode')?.mesh;
+  if(!mesh)return [];
+  mesh.getWorldPosition(dialCenter).applyMatrix4(camera.matrixWorldInverse);
+  if(dialCenter.z>=0)return [];
+  const gap=screenPixels(faces.dmm.width/2,-dialCenter.z)+h/3;
+  dialCenter.applyMatrix4(camera.projectionMatrix);
+  const x=(dialCenter.x+1)*canvasRect.width/2,y=(1-dialCenter.y)*canvasRect.height/2;
+  const edge=h/3,right=canvasRect.width-w-edge;
+  const top=courseNavigation.getBoundingClientRect().bottom+edge;
+  const bottom=canvasRect.height-(guide?.bottomClearance??0)-edge-h;
+  const candidates=[{x:x+gap,y:y-h/2},{x:x-gap-w,y:y-h/2},
+    {x:x-w/2,y:y+gap},{x:x-w/2,y:y-gap-h}];
+  const available=candidates.filter(p=>p.x>=edge&&p.x<=right&&p.y>=top&&p.y<=bottom);
+  if(available.length)return available;
+  // At high zoom the dial can fill the viewport. Use the far clear corner.
+  return [{x:x<canvasRect.width/2?right:edge,y:y<(top+bottom+h)/2?bottom:top}];
+}
 let tipText='',tipW=0,tipH=0;
-function showTip(text){
+function showTip(text,device){
   text=text||'';
   if(text!==tipText){
     tipText=text;
@@ -400,10 +420,15 @@ function showTip(text){
     tip.style.display=text?'block':'none';
     if(text){tipW=tip.offsetWidth;tipH=tip.offsetHeight;}
   }
-  if(text){
-    tip.style.left=Math.min(mouseX+16,innerWidth-tipW-8)+'px';
-    tip.style.top=Math.min(mouseY+19,innerHeight-tipH-8)+'px';
-  }
+  if(!text){guide?.setPointerTip(null);return;}
+  const edge=tipH/4;
+  const right=innerWidth-tipW-edge,bottom=innerHeight-tipH-edge;
+  const placement=device?.key==='dmmMode'?meterLabelPositions(tipW,tipH)[0]:null;
+  const left=placement?.x??Math.min(mouseX+16,right);
+  const top=placement?.y??Math.min(mouseY+19,bottom);
+  tip.style.left=left+'px';
+  tip.style.top=top+'px';
+  guide?.setPointerTip({key:device?.key,left,top,right:left+tipW,bottom:top+tipH});
 }
 function controlTip(device,hover=false){
   const label=typeof device.label==='function'?device.label():device.label;
@@ -412,7 +437,7 @@ function controlTip(device,hover=false){
   return label+' · 点击操作';
 }
 function showControlTip(device){
-  if(device)showTip(controlTip(device));
+  if(device)showTip(controlTip(device),device);
 }
 let circuitKey;
 const stationMeshes=new Map();
@@ -717,7 +742,7 @@ function updateHover(){
  }
  canvas.style.cursor=hardware?.patchHeld?'crosshair':
    (id||hit.type==='patch'||hit.type==='chip'||hit.type==='report'||hit.type==='research'||names[hit.station]||hit.station==='lamp')?'pointer':'default';
- showTip(describe(hit));
+ showTip(describe(hit),hoverControl);
 }
 window.addEventListener('contextmenu',event=>{
   if(!playing||transitioning||!course?.guided||!guide||guide.drawerOpen||document.querySelector('dialog[open]'))return;
@@ -934,7 +959,13 @@ document.addEventListener('focusin',event=>{
     shiftHeld=false;
   }
 });
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(qualityPixelRatio());renderer.setSize(innerWidth,innerHeight);measureCanvas();updateBackgroundVisibility(true);redraw()});
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setPixelRatio(qualityPixelRatio());renderer.setSize(innerWidth,innerHeight);
+  measureCanvas();updateBackgroundVisibility(true);
+  if(tipText&&!down){showTip('');pendingHover={clientX:mouseX,clientY:mouseY};}
+  redraw();
+});
 document.addEventListener('close',()=>{redraw();syncSampling();},true);
 document.addEventListener('visibilitychange',()=>{
   syncSampling();
@@ -1457,7 +1488,7 @@ function prepareGuide(handout,onIntroComplete){
         pulseTimer=setTimeout(()=>button.classList.remove('is-pulse'),1800);
       }
     },
-    camera,canvas,report,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
+    camera,canvas,report,meterLabelPositions,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
     lesson:course.id==='00'?createLab00Guide(shortcuts):course.id==='01'?undefined:createCourseGuide(course,{terminal:hardware.terminal,portLabel}),onIntroComplete,
     read:()=>({state,result:devices.measuredResult(),rawResult:result,panel:devices.panel,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,patchOrigin:hardware.patchOrigin??null,
       candidate:leads.candidate??hardware.patchTarget??null,framedStation,interacting:!!down?.device,

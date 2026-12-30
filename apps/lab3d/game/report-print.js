@@ -1,5 +1,5 @@
 import {getCompareSchema} from './compare/schema.js';
-import {createCompareStore,escapeHtml,hasFieldRecords,makeBaseline,renderPrintAppendix,reportForActiveRound} from './compare/store.js?v=ui-28';
+import {createCompareStore,escapeHtml,hasFieldRecords,makeBaseline,renderPrintAppendix,reportForActiveRound} from './compare/store.js?v=ui-29';
 import {icon} from './ui/icons.js';
 import {getPrincipleReference,isPrincipleHelperValue,loadPrincipleFigures,renderMath} from './report-answers.js';
 

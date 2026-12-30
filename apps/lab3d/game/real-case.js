@@ -287,7 +287,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   function sendNext(){
     if(busy||!queued||!active)return;
     if(!worker){
-      worker=new Worker(new URL('./real-case-solver.js?v=ui-28',import.meta.url),{type:'module'});
+      worker=new Worker(new URL('./real-case-solver.js?v=ui-29',import.meta.url),{type:'module'});
       worker.onmessage=e=>{
         if(!active)return;
         busy=false;

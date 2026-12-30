@@ -1,5 +1,5 @@
 import {parseReportNumber} from './report-number.js';
-import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-28';
+import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-29';
 
 export const lab01Specs=[
   {hz:1000,vpp:2.263,amplitude:.8,unit:'Vrms'},
@@ -100,7 +100,8 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
         if(values[ans(1,row,col)])continue;
         return sample(4,'record:'+key,'记录器件读数','把万用表显示的数值或 OL 写到这一格。',report(1,row,col),{action:'report',subtle:row>0,secondary:display('dmm')});
       }
-      if(state.dmmMode!=='DIODE')return sample(4,'diode-mode','切换到二极管档','转动万用表旋钮，直到屏幕显示 DIODE。',control('dmmMode','dmm'),{automation:{type:'setting',key:'dmmMode',value:'DIODE'}});
+      if(state.dmmMode!=='DIODE')return sample(4,'diode-mode','切换到二极管档','拖动或点击量程旋钮，让小三角指向左上方的二极管符号。',control('dmmMode','dmm'),
+        {completion:'屏幕显示 DIODE 后自动推进',automation:{type:'setting',key:'dmmMode',value:'DIODE'}});
       if(state.dmmHold||state.dmmRelativeOn)return sample(4,'dmm-live','读即时测量值','关掉 HOLD／REL，再记录万用表的即时读数。',control(state.dmmHold?'dmmHold':'dmmRel','dmm'),
         {automation:{type:'setting',key:state.dmmHold?'dmmHold':'dmmRelativeOn',value:false}});
       const [a,b]=col===1?samples[row]:[...samples[row]].reverse();

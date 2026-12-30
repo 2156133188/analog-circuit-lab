@@ -101,15 +101,18 @@ canvas {
   display: none;
   z-index: var(--z-tip);
   pointer-events: none;
+  width: max-content;
   max-width: min(70vw, 26.25rem);
   padding: .4375rem .875rem;
   border-radius: var(--radius-pill);
   background: rgba(255,255,255,.90);
   backdrop-filter: var(--filter-thin);
   box-shadow: var(--glass-shadow-sm);
-  font-variant-numeric: tabular-nums lining-nums;
   color: var(--text-primary);
   font: 500 .84375rem/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

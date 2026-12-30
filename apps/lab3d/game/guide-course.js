@@ -1,7 +1,7 @@
 import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
 import {formatReportResistance,formatReportValue,roundReportNumber as formatReading} from './report-number.js';
 
-import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-28';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-29';
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
 const substitutionResistors={

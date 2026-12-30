@@ -1,7 +1,7 @@
-import {courses} from './courses.js?v=ui-28';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-28';
+import {courses} from './courses.js?v=ui-29';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-29';
 
-import { icon } from './ui/icons.js?v=ui-28';
+import { icon } from './ui/icons.js?v=ui-29';
 
 for(const slot of document.querySelectorAll('[data-icon]')){
   slot.setAttribute('aria-hidden','true');
@@ -127,7 +127,7 @@ async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
   setLoading('正在准备实验 '+course.id+'…');
   try{
     if(intro)tutorial.hide();
-    runtime=await import('./runtime.js?v=ui-28');
+    runtime=await import('./runtime.js?v=ui-29');
     await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);

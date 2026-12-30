@@ -382,7 +382,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   function clearSolveTimer(){if(solveTimer){clearTimeout(solveTimer);solveTimer=0;}}
   function ensureWorker(){
     if(worker||closed)return worker;
-    worker=new Worker(new URL('./real-case-solver.js?v=ui-28',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./real-case-solver.js?v=ui-29',import.meta.url),{type:'module'});
     worker.onmessage=({data})=>{
       if(closed)return;
       if(data?.type==='backend'){

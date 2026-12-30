@@ -1,10 +1,10 @@
-import { icon } from '../ui/icons.js?v=ui-28';
-import { FIELD_STATES, REVIEW_METHOD, getCompareSchema, isEditable } from './schema.js?v=ui-28';
+import { icon } from '../ui/icons.js?v=ui-29';
+import { FIELD_STATES, REVIEW_METHOD, getCompareSchema, isEditable } from './schema.js?v=ui-29';
 import {
   createCompareStore, diagnoseRound, digitsFor, escapeHtml as html, evaluateRound, formatDb, formatReading, formatSigned,
   getRoundProgress, isFlagged, makeBaseline, readingText, readingValueText, referenceValue, renderPrintHtml, renderSweepSvg, reportForActiveRound,
   REVIEW_LABELS, ruleSummary, SOURCE_LABELS, summarizeResults,
-} from './store.js?v=ui-28';
+} from './store.js?v=ui-29';
 
 const button = (action, label, glyph, options = {}) => `<button type="button" class="lab-btn lab-btn--sm ${options.primary ? 'lab-btn--primary' : 'lab-btn--neutral'}" data-action="${action}"${options.attributes ?? ''}>${glyph ? icon(glyph) : ''}${label}</button>`;
 const abnormalLabel = status => status === 'ol' ? 'OL' : status === 'cannot-measure' ? '无法测出' : FIELD_STATES[status];

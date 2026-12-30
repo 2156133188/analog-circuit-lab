@@ -5,7 +5,7 @@ import {createGeneratorPanel} from './generator-panel.js';
 import {createPanelTraining,seedPractice} from './panel-training.js';
 import {drawGenerator,drawScope} from './instruments.js';
 import {DMM_RED_SOCKETS,DMM_VOLTAGE_SOCKET,dmmHasVoltageSocket} from './real-case-circuit.js';
-import {METER_RANGES} from './compare/schema.js?v=ui-28';
+import {METER_RANGES} from './compare/schema.js?v=ui-29';
 
 // Bounded teaching model of repeatability, independent of the circuit solution.
 // Only sample on acquisition. LCD drawing and report reads must agree.
@@ -52,11 +52,18 @@ export const DMM_DIAL=[
 const DMM_DEFAULT=7;
 const dmmById=Object.fromEntries(DMM_DIAL.map((entry,index)=>[entry.id,index]));
 const DMM_ALIASES={V:'dc20v',mV:'dc200mv',OHM:'ohm20k',DIODE:'diode',ACV:'ac20v',A:'dc20a',CONT:'cont'};
-// Each detent points at its printed mark on the VC9806+ faceplate. The marks are
-// spaced around the panel (degrees, right=0, CCW positive); the knob pointer reads
-// -45° at zero Y rotation, so rotation = printedAngle + 45°.
-const DMM_ANGLES=[150,137,123,107,95,80,73,66,60,51,37,23,11,0,-10,-25,-32,-43,-58,-74,-95,-105,-117,-125,-135,-144,-153,-163,-172,-180,-185,-197];
-const dmmAngle=index=>(DMM_ANGLES[index]??150)*Math.PI/180;
+// VC9806+ panel_print angles (degrees, right=0, CCW positive). DIODE and
+// CONT sit under a shared symbol. The GLB's small triangle starts at -45°.
+const DMM_MARKS=[
+  110,82,68,52,38,                 // 20 kΩ … 200 MΩ
+  29,22,15,7,-9,                  // DC voltage
+  -23,-32,-41,-50,-59,            // AC voltage
+  -70,-79,-87,-104,-115,          // nS, AC current
+  -126,-138,-150,-162,-171,       // DC current
+  -182,-199,-209,-218,-220,       // hFE, Hz, F, diode, continuity
+  -224,-236                       // 200 Ω, 2 kΩ
+];
+const dmmAngle=index=>THREE.MathUtils.degToRad((DMM_MARKS[index]??DMM_MARKS[DMM_DEFAULT])+45);
 
 const highlightStyles={
   enabled:{color:new THREE.Color(0x64e69c),mix:.46,emissive:new THREE.Color(0x20a467),intensity:.35},
@@ -264,7 +271,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
     waveform:['切换波形'],genEnter:['确认输入'],genLeft:['选择左侧数位'],genRight:['选择右侧数位'],
     genOffset:['选择偏移'],genDuty:['选择占空比'],genPercent:['确认百分比'],genShift:['Shift 功能键'],
     genUnit:['确认 Hz／Vpp／偏置 V'],genKiloRms:['以 kHz 或 Vrms 确认'],genMegaDbm:['MHz／dBm · dBm 仅限 50 Ω 标定'],
-    dmmMode:['万用表量程','dial'],dmmHold:['保持读数'],dmmPower:['万用表电源'],dmmBacklight:['万用表背光']
+    dmmMode:['当前档位','dial'],dmmHold:['保持读数'],dmmPower:['万用表电源'],dmmBacklight:['万用表背光']
   };
   for(const [station,instrument] of Object.entries(instruments)){
     for(const [key,physical] of instrument.controls){
@@ -431,7 +438,9 @@ export function createDevices({scene, state, course, extraControls, instruments,
     let entries=highlightedMaterials.get(item);
     if(!entries){
       if(!style)return;
-      entries=item.visuals.map(mesh=>{
+      // Preserve the dark direction mark while the grip and disc light up.
+      const visuals=key==='dmmMode'?item.visuals.filter(mesh=>!mesh.name.includes('三角指针')):item.visuals;
+      entries=visuals.map(mesh=>{
         const source=mesh.material;
         const originals=Array.isArray(source)?source:[source];
         const materials=originals.map(original=>({
