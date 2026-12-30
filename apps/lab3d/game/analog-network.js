@@ -1,5 +1,6 @@
 import {emptyReading,dmmHasCourseInput,dmmTestConfig,dmmUsesVoltageInput,wienBridgeFrequency} from './real-case-circuit.js';
 import {GENERATOR_RESISTANCE,generatorSource} from './generator-panel.js';
+import {analogConductors} from './analog-connectivity.js';
 
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
@@ -14,22 +15,8 @@ const componentValue=value=>{
 
 export function analogNetwork(panel,kit,state,patches,settings){
   const {course,terminal,rails}=panel;
-  const pinNets=new Map(panel.ports.map(port=>[port.id,port.net]));
-  const parent=new Map();
-  function find(net){
-    if(parent.has(net))parent.set(net,find(parent.get(net)));
-    return parent.get(net)??net;
-  }
+  const {find,node}=analogConductors(panel.ports,terminal,patches,settings.freeSwitch);
   const ground='gnd';
-  function physical(id){return pinNets.get(terminal(id));}
-  function node(id){return find(physical(id)??id);}
-  function connect(a,b){
-    a=find(a);b=find(b);
-    if(!a||!b||a===b)return;
-    if(b===ground)parent.set(a,b);else parent.set(b,a);
-  }
-  for(const [a,b] of patches)connect(physical(a),physical(b));
-  if(settings.freeSwitch)connect(physical('RESET.A'),physical('RESET.B'));
   const reading=emptyReading(), elements=[], drivers=new Map();
   const lead=Object.fromEntries(Object.entries(state.leads).map(([key,id])=>[key,id?node(id):null]));
   if(!dmmHasCourseInput(state))lead.dmmRed=lead.dmmBlack=null;

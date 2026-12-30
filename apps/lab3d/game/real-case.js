@@ -391,6 +391,8 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   }
   updateLamps();
   return {board,targets,equivalent,terminal,chipHolder,controls,sockets,sharedGeometries,sharedMaterials,components:kit.components,task,
+    schematicBackend:'real-case',schematicFixed:fixedConnections,schematicParts:kit.components,
+    schematicDefaults:new Set(physicalPairs(defaults).map(([a,b])=>[a,b].sort().join('/'))),
     surface,supports,describePort,patch,cancelPatch,measure,update,tick,
     setPatch,hasPatch:(a,b)=>leads.has(portKey(terminal(a),terminal(b))),restoreCase,setPower,
     get powered(){return settings.power;},

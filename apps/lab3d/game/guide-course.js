@@ -4,11 +4,11 @@ import {formatReportResistance,formatReportValue,roundReportNumber as formatRead
 import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-29';
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
-const substitutionResistors={
+export const substitutionResistors={
   parts:[['KIT.Ra','KIT.Rb'],['KIT.Ra2','KIT.Rb2']],
   branches:[['KIT.C','KIT.SER'],['KIT.A','KIT.GND']],
 };
-const substitutionCapacitors={
+export const substitutionCapacitors={
   parts:[['KIT.Ca','KIT.Cb'],['KIT.Ca2','KIT.Cb2']],
   branches:[['C3.A','C3.B'],['C4.A','C4.B']],
 };
@@ -71,7 +71,7 @@ const leadStation=id=>id.startsWith('dmm')?'dmm':'home';
 const diagramNames={'KIT.C':'C（输出）','KIT.GND':'D（公共地）','KIT.A':'A','KIT.B':'B','KIT.VCC':'+UCC（+12 V）',
   'KIT.B1':'V₁ 基极 B₁','KIT.C1':'V₁ 集电极 C₁','KIT.E1':'V₁ 发射极 E₁',
   'KIT.B2':'V₂ 基极 B₂','KIT.C2':'V₂ 集电极 C₂','KIT.E2':'V₂ 发射极 E₂'};
-const staticNodes=['B1','C1','E1','B2','C2','E2'];
+export const staticNodes=['B1','C1','E1','B2','C2','E2'];
 const groundingSockets={genGnd:'GND.2',ch1Gnd:'GND.3',ch2Gnd:'GND.4'};
 
 function experiment09Steps(data={}){
@@ -86,9 +86,9 @@ function experiment09Steps(data={}){
   const display=station=>({type:'display',station});
   const steps=[];
   let phase=1;
-  let finished=false;
+  let finished=false, diagramStage='sweep';
   function add(id,title,text,anchor,complete,extra={}){
-    steps.push({phase,id,title,text,anchor,complete:finished||complete,...extra});
+    steps.push({phase,id,title,text,anchor,complete:finished||complete,diagramStage,...extra});
   }
   function set(id,title,text,station,key,value,controlId=key,tolerance=0){
     const matches=typeof value==='number'?Math.abs(state[key]-value)<=tolerance:state[key]===value;
@@ -273,6 +273,7 @@ function experiment09Steps(data={}){
     [recordField(0,15,peakSweep?.[0])]);
 
   phase=3;
+  diagramStage='static:B1';
   finished=staticNodes.every(name=>captures['static:'+name]!==undefined);
   sourceDisconnected('static');
   supply('static');
@@ -303,6 +304,7 @@ function experiment09Steps(data={}){
   wire('static-meter-black-reset','dmmBlack',null);
 
   phase=4;
+  diagramStage='osc';
   finished=!!captures.oscillator;
   if(!equivalent(terminal('KIT.A'),terminal('KIT.B')))
     casePower('osc-power-off','关电后改接 A–B','关闭实验箱电源，再改接反馈跳线。',false);
@@ -324,6 +326,7 @@ function experiment09Steps(data={}){
   const resistors=connectBank(substitutionResistors), capacitors=connectBank(substitutionCapacitors);
   const removeResistors=disconnectBank(substitutionResistors), removeCapacitors=disconnectBank(substitutionCapacitors);
   for(const {id,title,field} of RC_SUBSTITUTIONS){
+    diagramStage=id;
     const key='sub:'+id;
     finished=captures[key]!==undefined;
     const connect=id==='rr'?resistors:id==='rrc'?[...resistors,...capacitors]:capacitors;
@@ -342,6 +345,7 @@ function experiment09Steps(data={}){
   substitutionWires('restore','恢复原选频网络','关电后拆下两颗并联电容，恢复原选频网络，再继续表 9-5。',[],removeCapacitors);
 
   phase=6;
+  diagramStage='feedback-output';
   finished=!!captures.feedbackReference;
   casePower('reference-power','打开蓝箱电源','恢复原阻容后，开启实验箱电源并保持 A–B 闭合。',true);
   adjustRp('reference-rp','调 RP 恢复稳幅','保持原阻容，调 RP 至输出正弦波稳定。记录参考值后保持 RP 不动。');

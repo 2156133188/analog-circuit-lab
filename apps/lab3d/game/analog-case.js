@@ -30,16 +30,17 @@ function splitSliderBody(mesh){
 }
 
 let assetPromise;
-async function json(url){
-  const response=await fetch(url);
+async function json(url,signal){
+  const response=await fetch(url,{signal});
   if(!response.ok)throw new Error('无法读取 '+url+'（'+response.status+'）');
   return response.json();
 }
 
-export async function loadAnalogCase({loader,root,course,state,notify,redraw,onReading,onWireEdit}){
+export async function loadAnalogCase({loader,root,course,state,notify,redraw,onReading,onWireEdit,signal}){
   assetPromise??=Promise.all([json(path+'geometry.json'),loader.loadAsync(path+'trainer.glb')])
     .catch(error=>{assetPromise=null;throw error;});
-  const [[geometry,source],kit]=await Promise.all([assetPromise,json('game/assets/real-case/kits/'+course.id+'.json')]);
+  const [[geometry,source],kit]=await Promise.all([assetPromise,json('game/assets/real-case/kits/'+course.id+'.json',signal)]);
+  signal?.throwIfAborted();
   const panel=analogCaseData(course.id,geometry,kit);
   const board=new THREE.Group();
   board.name=geometry.model;
@@ -514,6 +515,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   const supports=[{x:center.x,y:center.y,width:extent.x,depth:extent.y,z:surface}];
   return {board,targets,controls,chipHolder,sockets:{},sharedGeometries,sharedMaterials,supports,surface,focusBounds:bounds,
     chipAnchor:()=>chipHolder?.guideAnchor?.()??null,
+    schematicBackend:'analog-v2',schematicAliases:panel.lookup,schematicParts:[...panel.passives,...panel.pots],
     terminal,pickPatch,describePatch,patch,movePatch,cancelPatch,measure,equivalent,setPatch,setPower,
     stepPatch:dt=>cables.update(dt),
     patchAnchor(id){const port=byId.get(id);return port?atSocket(port):null;},

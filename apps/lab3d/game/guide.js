@@ -22,7 +22,7 @@ function overlapArea(a,b){
     Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 }
 
-export function createGuide({camera,canvas,report,read,anchor,visible,nearInstrument,meterLabelPositions,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
+export function createGuide({camera,canvas,report,read,anchor,visible,nearInstrument,meterLabelPositions,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete,onStep,schematicBounds}){
   const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
   const legacyProgressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
@@ -689,6 +689,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,nearInstru
     const changed=step?.id!==next.id;
     const previous=step;
     step=next;
+    onStep?.();
     syncCoach();
     if(step.anchor.type==='chip')layoutDirty=true;
     const operationsLocked=Boolean(helper?.locked||helper?.busy||navigating);
@@ -920,8 +921,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,nearInstru
     focusRef(ref);
   }
   function occupiedRects(){
-    return [card,navigation,hudPills,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect())
-      .filter(rect=>rect?.width&&rect.height);
+    return [...[card,navigation,hudPills,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect()),
+      schematicBounds?.()].filter(rect=>rect?.width&&rect.height);
   }
   function isViewVisible(ref){
     if(!ref||document.querySelector('dialog[open]'))return false;
@@ -1154,6 +1155,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,nearInstru
   }
   return {
     get step(){return step;},
+    schematicLayoutChanged(){layoutDirty=true;wake();},
     setPointerTip,
     isViewVisible,
     getCaptures:()=>structuredClone(captures),

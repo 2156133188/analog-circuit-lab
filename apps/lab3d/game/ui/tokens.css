@@ -169,6 +169,7 @@ html {
   --z-spatial: 10;
   --z-tip: 15;
   --z-hud: 20;
+  --z-schematic: 22;
   --z-drawer: 25;
   --z-demo: 28;
   --z-reader: 30;

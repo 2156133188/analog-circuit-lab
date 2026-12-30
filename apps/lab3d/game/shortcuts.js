@@ -1,13 +1,15 @@
 export const defaults = Object.freeze({
   forward:'W', back:'S', left:'A', right:'D', up:'E', down:'Q',
-  overview:'Home', undo:'Ctrl+Z', handout:'T', report:'J', help:'?', mute:'M'
+  overview:'Home', undo:'Ctrl+Z', handout:'T', report:'J', help:'?', mute:'M', schematic:'F'
 });
 export const actionNames = {
   forward:'前进', back:'后退', left:'左移', right:'右移', up:'镜头上升', down:'镜头下降',
-  overview:'回总览', undo:'撤销接线', handout:'实验讲义', report:'记录表', help:'操作指南', mute:'切换静音'
+  overview:'回总览', undo:'撤销接线', handout:'实验讲义', report:'记录表', help:'操作指南', mute:'切换静音', schematic:'电路图'
 };
 const storageKey = 'analog-lab-shortcuts-v1';
 const actions = Object.keys(defaults);
+const legacyActions=actions.filter(action=>action!=='schematic');
+const schematicKeys=[...'FGHBNABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789','Home','End','PageUp','PageDown'];
 export const movement = actions.slice(0, 6);
 
 export function allowedKey(action, key) {
@@ -29,6 +31,14 @@ export function loadShortcuts() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     const keys = Object.fromEntries(actions.map(action => [action, saved?.[action] ?? defaults[action]]));
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved)&&!Object.hasOwn(saved,'schematic')){
+      const used=new Set(legacyActions.map(action=>keys[action]));
+      if(used.size===legacyActions.length&&legacyActions.every(action=>allowedKey(action,keys[action]))){
+        keys.schematic=schematicKeys.find(key=>!used.has(key));
+        saveShortcuts(keys);
+        return keys;
+      }
+    }
     if (actions.every(action => allowedKey(action, keys[action])) &&
         new Set(Object.values(keys)).size === actions.length) return keys;
   } catch {}
