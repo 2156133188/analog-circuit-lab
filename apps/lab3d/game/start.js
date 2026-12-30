@@ -1,7 +1,8 @@
 import {courses} from './courses.js?v=ui-29';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-29';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-34';
 
-import { icon } from './ui/icons.js?v=ui-29';
+import { icon } from './ui/icons.js?v=ui-34';
+import {createNavigation,createTransitionView,foregroundClock,paintOpportunity} from './transition.js?v=ui-34';
 
 for(const slot of document.querySelectorAll('[data-icon]')){
   slot.setAttribute('aria-hidden','true');
@@ -50,7 +51,15 @@ function lessonUrl(id){
 }
 function menuUrl(){return (mode==='case'?'?mode=case':'?mode=teaching')+(guided?'&guide=1':'&guide=0')+'#experiments';}
 clearTimeout(window.menuBootTimeout);
-let runtime, ready=false, pending=false;
+let runtime, visibleScreen;
+const nav=createNavigation();
+const actions=document.getElementById('boot-actions');
+const view=createTransitionView(loading,[menu,navigation,document.getElementById('view'),document.getElementById('hud-pill-row')]);
+function block(value){
+  view.block(value);
+  document.body.toggleAttribute('data-transitioning',value);
+  runtime?.setNavigationBlocked(value);
+}
 
 const courseTopics={
   '00':['2–3 分钟 · 接线到交卷'],
@@ -101,7 +110,8 @@ for(const [id,definition] of Object.entries(courses).sort(([a],[b])=>a.localeCom
     void open(names.get(id));
   });
 }
-function showMenu(select=true){
+function showMenu(screen){
+  const select=screen==='selection';
   tutorial.hide();
   controlsGuide.setIntro(false);
   runtime?.pause();
@@ -109,56 +119,175 @@ function showMenu(select=true){
   cover.hidden=select;
   selection.hidden=!select;
   navigation.hidden=true;
-  if(!pending)loading.hidden=true;
+  visibleScreen=screen;
   document.title='模拟电子技术实验室';
 }
-function setLoading(message){
-  loading.hidden=false;
-  loadingMessage.textContent=message;
-  loading.dataset.state='loading';
-  loading.querySelector('button')?.remove();
+function action(label,run){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='lab-btn lab-btn--secondary lab-btn--md';
+  button.textContent=label;
+  button.addEventListener('click',run);
+  actions.append(button);
+  actions.hidden=false;
 }
-async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
+function clearActions(){actions.replaceChildren();actions.hidden=true;}
+function lessonHref(to){
+  const url=new URL(location.href);
+  url.searchParams.set('lab',to.lab);
+  url.searchParams.delete('preview');
+  url.searchParams.set('mode',to.mode);
+  url.searchParams.set('guide',to.guided?'1':'0');
+  if(to.tutorial==='0'||to.tutorial==='1')url.searchParams.set('tutorial',to.tutorial);
+  else url.searchParams.delete('tutorial');
+  url.hash='';
+  return url.href;
+}
+function open(definition,options={mode,guided,tutorial:tutorialOption()},historyMode='push'){
   const intro=definition.id==='00';
-  const course={...definition,mode:intro?'case':options.mode,guided:intro||options.guided};
-  if(pending)return;
-  pending=true;
-  const wasReady=ready;
-  setLoading('正在准备实验 '+course.id+'…');
-  try{
-    if(intro)tutorial.hide();
-    runtime=await import('./runtime.js?v=ui-33');
-    await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
-    const url=new URL(location.href);
-    url.searchParams.set('lab',course.id);
-    url.searchParams.delete('preview');
-    url.searchParams.set('mode',course.mode);
-    url.searchParams.set('guide',course.guided?'1':'0');
-    if(!intro&&(options.tutorial==='0'||options.tutorial==='1'))url.searchParams.set('tutorial',options.tutorial);
-    else url.searchParams.delete('tutorial');
-    url.hash='';
-    if(url.href!==location.href)history.pushState({},'',url);
-    document.title=course.title+' · 模拟电子技术实验室';
-    ready=true;
-    menu.hidden=true;
-    navigation.hidden=false;
-    linkBack.href=menuUrl();
-    controlsGuide.setIntro(intro);
-    if(!intro&&options.tutorial==='1')tutorial.enter('1');else tutorial.hide();
-  }catch(error){
-    console.error(error);
-    showMenu();
-    setLoading(error.message||'实验加载失败，请重试。');
-    const retry=document.createElement('button');
-    loading.dataset.state='error';
-    retry.type='button';
-    retry.className='lab-btn lab-btn--secondary lab-btn--md';
-    retry.textContent='返回选课';
-    retry.onclick=()=>{loading.hidden=true;if(wasReady)runtime.pause();};
-    loading.append(retry);
-  }finally{pending=false;}
+  return navigate({screen:'bench',lab:definition.id,mode:intro?'case':options.mode,
+    guided:intro||options.guided,tutorial:intro?null:options.tutorial??null},historyMode);
 }
-window.addEventListener('benchpainted',()=>{loading.hidden=true;});
+function writeURL(to,historyMode){
+  if(!historyMode)return;
+  const target=to.screen==='bench'?lessonHref(to):to.screen==='selection'?menuUrl():location.pathname;
+  if(new URL(target,location.href).href!==location.href)history[historyMode+'State']({},'',target);
+}
+async function crossfade(to,signal){
+  const incoming=to==='cover'?cover:selection;
+  const outgoing=to==='cover'?selection:cover;
+  if(view.reduced){showMenu(to);return;}
+  menu.dataset.crossfade='';
+  incoming.hidden=false;
+  outgoing.setAttribute('aria-hidden','true');
+  const animations=[outgoing.animate([{opacity:1},{opacity:0}],{duration:160,fill:'both'}),
+    incoming.animate([{opacity:0,transform:'translateY(.375rem)'},{opacity:1,transform:'none'}],
+      {duration:160,easing:'ease-out',fill:'both'})];
+  const abort=()=>animations.forEach(animation=>animation.cancel());
+  signal.addEventListener('abort',abort,{once:true});
+  try{await Promise.all(animations.map(animation=>animation.finished));}
+  finally{
+    signal.removeEventListener('abort',abort);
+    abort();
+    delete menu.dataset.crossfade;
+    outgoing.removeAttribute('aria-hidden');
+    showMenu(signal.aborted?visibleScreen:to);
+  }
+}
+async function navigate(to,historyMode,{dismiss=false}={}){
+  const request=nav.begin(to,{force:dismiss&&loading.dataset.state==='error'&&!loading.hidden});
+  if(!request)return;
+  const {signal}=request;
+  block(true);
+  clearActions();
+  const isBench=to.screen==='bench';
+  let reload=false, timer;
+  const clock=foregroundClock(undefined,!document.hidden);
+  const visibility=()=>clock.setVisible(!document.hidden);
+  const context=()=>updateStatus();
+  function updateStatus(){
+    if(!nav.owns(request)||signal.aborted)return;
+    const elapsed=clock.elapsed();
+    if(elapsed>=30000){request.controller.abort(new Error('加载超时，请重新尝试。'));return;}
+    if(elapsed>=1500&&actions.hidden)action('返回选课',()=>void navigate({screen:'selection'},'replace',{dismiss:true}));
+    const phase=request.phase==='WAITING_FRAME'?'正在绘制实验台':'正在准备实验 '+to.lab;
+    const message=runtime?.contextLost()?'图形设备连接正在恢复…':phase+(elapsed>=8000?' · 加载时间较长…':'…');
+    if(loadingMessage.textContent!==message)loadingMessage.textContent=message;
+  }
+  try{
+    if(!isBench&&!visibleScreen){
+      showMenu(to.screen);
+      await view.reveal(signal,160);
+    }else if(!isBench&&loading.hidden&&visibleScreen&&visibleScreen!=='bench'){
+      await crossfade(to.screen,signal);
+    }else{
+      loading.dataset.state='loading';
+      loadingMessage.textContent=isBench?'正在准备实验 '+to.lab+'…':'正在返回…';
+      if(isBench){
+        document.addEventListener('visibilitychange',visibility);
+        window.addEventListener('lab:context-lost',context);
+        window.addEventListener('lab:context-restored',context);
+        timer=setInterval(updateStatus,200);
+      }
+      // Start importing while the old screen is still fading underneath the overlay.
+      const loadingRuntime=isBench?import('./runtime.js?v=ui-34').catch(error=>{reload=true;throw error;}):null;
+      void loadingRuntime?.catch(()=>{});
+      await view.cover(signal,isBench?110:100);
+      signal.throwIfAborted();
+      if(isBench){
+        request.phase='PREPARING';
+        runtime=await abortable(loadingRuntime,signal);
+        const course={...names.get(to.lab),mode:to.mode,guided:to.guided};
+        const session=await abortable(nav.serialize(request,()=>runtime.enter(course,
+          ()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}),{
+            transitionId:request.id,signal,onCommit:()=>{request.phase='COMMITTING';request.committed=true;}
+          })),signal);
+        request.phase='WAITING_FRAME';
+        await session.firstPaint;
+        request.paintConfirmed=true;
+        do{await paintOpportunity(signal);}while(!runtime.hasPaint(request.id));
+        signal.throwIfAborted();
+        visibleScreen='bench';
+        menu.hidden=true;
+        navigation.hidden=false;
+        linkBack.href=menuUrl();
+        controlsGuide.setIntro(to.lab==='00');
+        document.title=new URLSearchParams(location.search).has('startup-check')
+          ? '实验 '+course.id+(course.mode==='case'?' 实验箱':'')+' 已出图 · '+window.BenchGame.adapter
+          : course.title+' · 模拟电子技术实验室';
+        tutorial.hide();
+      }else showMenu(to.screen);
+      request.phase='REVEALING';
+      if(isBench){
+        while(!await view.reveal(signal,180,()=>runtime.hasPaint(request.id))){
+          request.phase='WAITING_FRAME';
+          do{await paintOpportunity(signal);}while(!runtime.hasPaint(request.id));
+          request.phase='REVEALING';
+        }
+      }else await view.reveal(signal,140);
+    }
+    signal.throwIfAborted();
+    writeURL(to,historyMode);
+    nav.complete(request);
+    block(false);
+    focusScreen(to.screen);
+    if(isBench&&to.lab!=='00'&&to.tutorial==='1')tutorial.enter('1');
+  }catch(error){
+    if(!nav.owns(request))return;
+    if(!signal.aborted)console.error(error);
+    nav.fail(request,{screen:'selection'});
+    // The opaque error surface owns input until a recovery action is selected.
+    loading.style.opacity='1';
+    loading.hidden=false;
+    showMenu('selection');
+    writeURL({screen:'selection'},'replace');
+    loading.dataset.state='error';
+    loadingMessage.textContent=reload?error.message:(signal.aborted&&signal.reason===error?error.message:'实验资源加载失败。'+(error.message?' '+error.message:''));
+    clearActions();
+    if(reload){
+      action('重新加载',()=>{history.replaceState({},'',lessonHref(to));location.reload();});
+    }else action('重新尝试',()=>void navigate(to,'push'));
+    action('返回选课',()=>void navigate({screen:'selection'},'replace',{dismiss:true}));
+    actions.firstElementChild?.focus();
+  }finally{
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange',visibility);
+    window.removeEventListener('lab:context-lost',context);
+    window.removeEventListener('lab:context-restored',context);
+  }
+}
+function focusScreen(screen){
+  if(screen==='cover')cover.querySelector('.start-link').focus({preventScroll:true});
+  if(screen==='selection')selection.querySelector('.selection-back').focus({preventScroll:true});
+}
+function abortable(promise,signal){
+  return new Promise((resolve,reject)=>{
+    const abort=()=>reject(signal.reason);
+    if(signal.aborted)abort();
+    else signal.addEventListener('abort',abort,{once:true});
+    promise.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+  });
+}
 function route(){
   const query=new URLSearchParams(location.search);
   const id=query.get('lab');
@@ -166,17 +295,16 @@ function route(){
   guided=guideOption==='1'||(guideOption===null&&query.get('mode')!=='teaching');
   mode=names.has(id)&&query.get('mode')==='teaching'?'teaching':'case';
   updateChoice();
-  if(names.has(id))void open(names.get(id));
-  else showMenu(location.hash==='#experiments');
+  if(names.has(id))void open(names.get(id),{mode,guided,tutorial:tutorialOption()},null);
+  else void navigate({screen:location.hash==='#experiments'?'selection':'cover'},null,{dismiss:true});
 }
-linkBack.addEventListener('click',event=>{
-  event.preventDefault();
-  if(pending)return;
-  mode='case';
-  updateChoice();
-  history.pushState({},'',menuUrl());
-  showMenu();
-});
+for(const [link,screen] of [[cover.querySelector('.start-link'),'selection'],[selection.querySelector('.selection-back'),'cover'],[linkBack,'selection']]){
+  link.addEventListener('click',event=>{
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    void navigate({screen},'push');
+  });
+}
 window.addEventListener('popstate',route);
 window.addEventListener('hashchange',route);
 route();

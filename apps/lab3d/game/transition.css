@@ -1,0 +1,10 @@
+#boot { flex-direction: column; pointer-events: auto; padding: 1.5rem; text-align: center; }
+#boot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+#boot-actions button { margin: 0; }
+#boot .boot-mark { width: 1.5rem; height: 1.5rem; }
+#boot-message { max-width: 36rem; }
+#menu[data-crossfade] { display: grid; }
+#menu[data-crossfade] > section { grid-area: 1 / 1; min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  #boot .boot-mark { animation: none; }
+}

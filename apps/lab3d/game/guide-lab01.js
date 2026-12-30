@@ -10,13 +10,13 @@ export const lab01Specs=[
   hz,vpp,amplitude,unit,amplitudeLabel:`${amplitude} ${unit}`,
   setting:`${hz>=1000?hz/1000+' kHz':hz+' Hz'} · ${amplitude.toFixed(3)} ${unit}`
 }));
-const samples=[['A','B'],['1','2'],['1','3'],['2','3']];
+export const lab01Samples=[['A','B'],['1','2'],['1','3'],['2','3']];
 const signalColumns=['实测频率 Hz','周期 μs','CH1 Vpp','CH1 Vrms','毫伏表量程 V','毫伏表读数 V'];
 export const guidedTables=[
   ['信号测量',['设定频率 Hz',...signalColumns],lab01Specs.map(spec=>String(spec.hz))],
-  ['器件测量',['表笔组合','按顺序 V / OL','交换表笔 V / OL'],samples.map(pair=>pair.join(' / '))]
+  ['器件测量',['表笔组合','按顺序 V / OL','交换表笔 V / OL'],lab01Samples.map(pair=>pair.join(' / '))]
 ];
-const wiring=[
+export const lab01Wiring=[
   ['genTip','信号源探头','KIT.SIG'],
   ['genGnd','信号源地夹','GND.1'],
   ['ch1Tip','CH1 探头','SIGNAL.CH1'],
@@ -54,7 +54,7 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
     const row=incompleteSignal,spec=lab01Specs[row],signalKey='signal:'+row;
     const signal=(...args)=>({...stage(...args),signalRow:row});
     if(captures[signalKey])return signal(3,'record:'+row,'记录 '+spec.setting,'把这组实测数据填入记录表的对应行。',report(0,row,Array.from({length:6},(_,col)=>col+1).find(col=>!values[ans(0,row,col)])),{action:'report',subtle:row>0,secondary:display('scope')});
-    const missing=wiring.map(([id,name,pin])=>connect(2,id,name,terminal(pin),portLabel(terminal(pin)))).filter(Boolean);
+    const missing=lab01Wiring.map(([id,name,pin])=>connect(2,id,name,terminal(pin),portLabel(terminal(pin)))).filter(Boolean);
     const next=missing.find(step=>step.id.startsWith('wire:'+held+':'))??missing[0];
     if(next)return next;
     const shared=[state.leads.ch1Tip,state.leads.meterTip];
@@ -90,7 +90,7 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
       {action:'capture',subtle:row>0,secondary:control('meterRange','millivolt'),page:0,row,key:signalKey,reading:[scope.frequency,1e6/scope.frequency,scope.vpp1,rms,meterRange,meter]});
   }
   if(state.genOn)return stage(4,'output-off','关闭信号源输出','测器件前，按 OUTPUT 关掉 MAIN 输出。',control('genOn','gen'),{alert:true,automation:{type:'setting',key:'genOn',value:false}});
-  const sampleRows=samples.length;
+  const sampleRows=lab01Samples.length;
   for(let row=0;row<sampleRows;row++){
     for(let col=1;col<=2;col++){
       const key='device:'+row+':'+col;
@@ -104,7 +104,7 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
         {completion:'屏幕显示 DIODE 后自动推进',automation:{type:'setting',key:'dmmMode',value:'DIODE'}});
       if(state.dmmHold||state.dmmRelativeOn)return sample(4,'dmm-live','读即时测量值','关掉 HOLD／REL，再记录万用表的即时读数。',control(state.dmmHold?'dmmHold':'dmmRel','dmm'),
         {automation:{type:'setting',key:state.dmmHold?'dmmHold':'dmmRelativeOn',value:false}});
-      const [a,b]=col===1?samples[row]:[...samples[row]].reverse();
+      const [a,b]=col===1?lab01Samples[row]:[...lab01Samples[row]].reverse();
       const red=terminal('KIT.'+a),black=terminal('KIT.'+b);
       const leads=[['dmmRed','红表笔',red,portLabel(red)],['dmmBlack','黑表笔',black,portLabel(black)]];
       const next=leads.map(args=>connect(4,...args)).filter(Boolean);

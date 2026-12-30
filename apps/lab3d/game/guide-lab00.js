@@ -14,7 +14,7 @@ const labels=['频率 Hz','峰峰值 V'];
 const buildDefinitions=keys=>[
   ['intro:view',`移动镜头 · ${keys.up} 上升，${keys.down} 下降`,`按 ${movementKeys(keys)} 任一键平移。按 ${keys.up} 上升、${keys.down} 下降，左键拖动或滚轮缩放，右键切换提示。`,display('board'),1],
   ['intro:focus','查看函数发生器和示波器，再回总览',`点击函数发生器和示波器的外壳，可直接切换近景。看完两台仪器后，按 ${keys.overview} 或点击「回总览」。`,display('gen'),1],
-  ['wire:genTip','拉近接线区，接好信号源探头','先看清探头和接线孔，再把信号源探头接到分立器件区上接线孔。',lead('genTip'),2],
+  ['wire:genTip','拉近接线区，接好信号源探头',`先看清探头和接线孔，再把信号源探头接到分立器件区上接线孔。按 ${keys.schematic} 可查看电路图。`,lead('genTip'),2],
   ['chip','用芯片夹将 µA741 装入第二组 8P（可跳过）','点夹具，再点架上的 µA741。移到第二组 8P，亮圈后点下，再点架子放回夹具。',chip,2],
   ['power','打开实验箱总电源','点击总电源，看指示灯亮起。',control('case:POWER','board'),2],
   ['dc','拖动「直流可调 1」观察万用表读数','拖动「直流可调 1」一小格，看鼠标旁的电压，再看万用表。',control('case:DC.1','board'),2],

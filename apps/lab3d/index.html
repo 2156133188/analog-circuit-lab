@@ -7,17 +7,20 @@
 <link rel="icon" href="favicon.ico?v=gdpu-1" sizes="any">
 <link rel="icon" type="image/png" href="game/assets/gdpu-emblem.png?v=gdpu-1" sizes="256x256">
 <link rel="apple-touch-icon" href="game/assets/gdpu-emblem.png?v=gdpu-1">
-<link rel="stylesheet" href="game/ui/tokens.css?v=ui-29">
+<link rel="stylesheet" href="game/ui/tokens.css?v=ui-34">
 <link rel="stylesheet" href="game/ui/components.css?v=ui-29">
-<link rel="stylesheet" href="game/style.css?v=ui-33">
-<link rel="stylesheet" href="game/controls-guide.css?v=ui-29">
+<link rel="stylesheet" href="game/style.css?v=ui-34">
+<link rel="stylesheet" href="game/transition.css?v=ui-34">
+<link rel="stylesheet" href="game/schematic/panel.css?v=ui-34">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-34">
 <link rel="stylesheet" href="game/compare/compare.css?v=ui-29">
 </head>
 <body>
 <div id="view"></div>
-<div id="boot" role="status">
+<div id="boot">
   <span class="boot-mark" aria-hidden="true"></span>
-  <span id="boot-message">正在打开实验台…</span>
+  <span id="boot-message" role="status">正在打开实验台…</span>
+  <div id="boot-actions" hidden></div>
 </div>
 <script>
   const boot = document.getElementById('boot');
@@ -83,6 +86,9 @@
     <button id="nav-handout" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="实验讲义" title="实验讲义 (T)" aria-expanded="false">
       <span data-icon="book-open"></span><span class="nav-label">讲义</span>
     </button>
+    <button id="nav-schematic" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="电路图" title="电路图 (F)" aria-controls="schematic-panel" aria-expanded="false" aria-keyshortcuts="F">
+      <span data-icon="git-branch"></span><span class="nav-label">电路图</span>
+    </button>
     <button id="nav-report" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="记录表" title="记录表 (J)" aria-expanded="false">
       <span data-icon="file-text"></span><span class="nav-label">记录表</span>
     </button>
@@ -108,7 +114,7 @@
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=ui-33"></script>
+<script type="module" src="game/start.js?v=ui-34"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>

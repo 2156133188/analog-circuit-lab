@@ -23,6 +23,8 @@ import {createDemoCursor} from './demo-cursor.js';
 import {loadShortcuts, movement, shortcutKey, actionNames} from './shortcuts.js';
 import {bindShortcutSettings} from './shortcut-settings.js';
 import { icon } from './ui/icons.js';
+import {createFirstPaint} from './transition.js';
+import {createSchematicPanel} from './schematic/panel.js';
 
 const host=document.getElementById('view'), hint=document.getElementById('hint'), error=document.getElementById('error');
 const feedback=createFeedback();
@@ -42,7 +44,10 @@ if(/swiftshader|llvmpipe|basic render driver|software rasterizer/i.test(adapter)
   throw new Error('当前窗口使用软件渲染。请关闭实验台窗口，再双击「启动实验台.cmd」打开。');
 }
 const renderer=new THREE.WebGLRenderer({canvas,context:gl,antialias:!contextFallback,powerPreference:contextFallback?'default':'high-performance'});
-let frameDirty=true, benchPainted=false, playing=false;
+let frameDirty=true, benchPainted=false, playing=false, paintSession;
+const inputBlocked=()=>document.body.hasAttribute('data-transitioning');
+export const contextLost=()=>gl.isContextLost();
+export const hasPaint=id=>benchPainted&&paintSession?.id===id&&!gl.isContextLost();
 let rafId=0, lastFrameTime=0;
 let canvasRect={left:0,top:0,width:innerWidth,height:innerHeight};
 let backgroundChunks=[], backgroundVersion=0, backgroundVisibilityKey='';
@@ -301,7 +306,7 @@ try{
   if(saved){if(Number.isFinite(+saved.orbit))viewSettings.orbit=THREE.MathUtils.clamp(+saved.orbit,.4,2.5);if(Number.isFinite(+saved.zoom))viewSettings.zoom=THREE.MathUtils.clamp(+saved.zoom,.5,2);if(typeof saved.damping==='boolean')viewSettings.damping=saved.damping;}
 }catch{}
 function saveViewSettings(){try{localStorage.setItem(viewSettingsKey,JSON.stringify(viewSettings));}catch{}}
-let course, state, lessonRoot, lessonDisposers=[], guide, transitioning=false;
+let course, state, lessonRoot, lessonDisposers=[], guide, schematic, transitioning=false;
 const startupCheck=new URLSearchParams(location.search).has('startup-check');
 const names={millivolt:'交流毫伏表',task:'实验讲义',manual:'仪器手册',research:'实验研究手册',record:'数据记录表',negPsu:'负电源',chalk:'黑板',board:'实验板',psu:'直流电源',gen:'AFG-2005 函数发生器',scope:'GDS-1102A-U 示波器',dmm:'万用表'};
 const instrumentStations=new Set(['scope','gen','psu','negPsu','dmm','millivolt']);
@@ -517,6 +522,7 @@ function refresh(solved=false){
   hardware?.update?.(result);
   updateReadouts();
   guide?.refresh?.();
+  schematic?.refresh();
   syncSampling();
 }
 function stationOf(obj){
@@ -540,16 +546,20 @@ function registerVisual(root,castsShadow){
   });
 }
 function shiftForGuidePanel(fov){
-  const inset=guide?.cardInset??0;
-  const fraction=Math.min(.44,inset/innerWidth);
-  if(fraction<=.01)return;
+  const rect=schematic?.bounds();
+  if(!rect)return;
+  const top=rect.width>innerWidth/2;
+  const fraction=Math.min(.44,top?rect.bottom/innerHeight:rect.width/innerWidth);
   const distance=goalPos.distanceTo(goalTarget);
   if(distance<.01)return;
   const half=Math.tan(THREE.MathUtils.degToRad(fov/2))*camera.aspect*distance;
   const right=new THREE.Vector3().subVectors(goalTarget,goalPos).cross(camera.up);
   if(right.lengthSq()<.0001)right.set(1,0,0);right.normalize();
-  const shift=half*fraction;
-  goalPos.addScaledVector(right,shift);goalTarget.addScaledVector(right,shift);
+  const forward=new THREE.Vector3().subVectors(goalTarget,goalPos).normalize();
+  const up=right.clone().cross(forward);
+  const offset=top?up.multiplyScalar(half*fraction/camera.aspect):right.multiplyScalar(half*fraction*(rect.left<innerWidth/2?-1:1));
+  const retreat=forward.multiplyScalar(-distance*fraction);
+  goalPos.add(offset).add(retreat);goalTarget.add(offset);
 }
 function focusStation(station){
   if(!model||!Object.hasOwn(names,station))return;
@@ -792,7 +802,7 @@ function updateHover(){
  showTip(describe(hit),hoverControl);
 }
 window.addEventListener('contextmenu',event=>{
-  if(!playing||transitioning||!course?.guided||!guide||guide.drawerOpen||document.querySelector('dialog[open]'))return;
+  if(!playing||transitioning||inputBlocked()||!course?.guided||!guide||guide.drawerOpen||document.querySelector('dialog[open]'))return;
   const {target}=event;
   if(target?.closest?.('input, textarea, select, [contenteditable="true"], .scope-wave-card'))return;
   event.preventDefault();
@@ -801,7 +811,7 @@ window.addEventListener('contextmenu',event=>{
   tutorialEvent('hints');
 });
 canvas.addEventListener('pointerdown',event=>{
- if(!playing||!leads||down||event.button!==0||document.querySelector('dialog[open]'))return;
+ if(!playing||inputBlocked()||!leads||down||event.button!==0||document.querySelector('dialog[open]'))return;
  const demoOrbit=Boolean(guide?.demoLocked);
  feedback.unlock();
  if(!demoOrbit)setRay(event);
@@ -844,7 +854,7 @@ canvas.addEventListener('pointermove',event=>{
   requestFrame();
 });
 canvas.addEventListener('pointerup',event=>{
- if(down?.pointerId!==event.pointerId||event.button!==0)return;
+ if(inputBlocked()||down?.pointerId!==event.pointerId||event.button!==0)return;
  const pressed=down,wasMoving=moving||Math.hypot(event.clientX-down.x,event.clientY-down.y)>3;
  down=null;moving=false;redraw();setRay(event);
  if(pressed.demoOrbit||guide?.demoLocked)return;
@@ -905,13 +915,16 @@ canvas.addEventListener('pointerleave',()=>{if(!down)clearPointer(false);});
 window.addEventListener('blur',()=>clearPointer(true));
 canvas.addEventListener('webglcontextlost',event=>{
  event.preventDefault();
+ benchPainted=false;
  error.textContent='显卡渲染连接中断，正在等待浏览器恢复。';
- if(startupCheck)document.title='实验 '+course.id+' 显卡连接中断 · '+adapter;
+ syncSampling();
+ window.dispatchEvent(new Event('lab:context-lost'));
+ if(startupCheck&&course&&!inputBlocked())document.title='实验 '+course.id+' 显卡连接中断 · '+adapter;
 });
-canvas.addEventListener('webglcontextrestored',()=>{error.textContent='';renderer.shadowMap.needsUpdate=true;redraw();syncSampling();});
+canvas.addEventListener('webglcontextrestored',()=>{error.textContent='';renderer.shadowMap.needsUpdate=true;redraw();syncSampling();window.dispatchEvent(new Event('lab:context-restored'));});
 canvas.addEventListener('wheel',event=>{
   event.preventDefault();
-  if(!playing||(down&&!down.orbit)||document.querySelector('dialog[open]'))return;
+  if(!playing||inputBlocked()||(down&&!down.orbit)||document.querySelector('dialog[open]'))return;
   if(!event.deltaY)return;
   manualView();
   if(dampActive)freezeView();
@@ -928,7 +941,7 @@ canvas.addEventListener('wheel',event=>{
 },{passive:false});
 const arrowKeys=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
 window.addEventListener('keydown',event=>{
-  if(!playing||transitioning||event.defaultPrevented||event.isComposing||event.altKey)return;
+  if(!playing||transitioning||inputBlocked()||event.defaultPrevented||event.isComposing||event.altKey)return;
   const key=shortcutKey(event);
   if(!key||document.querySelector('dialog:modal'))return;
   const reader=document.querySelector('.original-reader[open]');
@@ -936,16 +949,18 @@ window.addEventListener('keydown',event=>{
     if(key==='Escape'&&!event.repeat){event.preventDefault();reader.close();}
     return;
   }
-  if(document.querySelector('dialog[open]'))return;
+  if(document.querySelector('dialog[open]')||guide?.drawerOpen)return;
   if(key==='Escape'){
     if(event.repeat)return;
     event.preventDefault();
     if(guide?.demoLocked)guide.stopDemo();
     else if(down)clearPointer(true);
+    else if(schematic?.cancelDrag())return;
     else if(leads?.held)leads.cancel();
     else if(hardware?.patchHeld)hardware.cancelPatch();
     else if(hardware?.chipHolder?.active)hardware.chipHolder.cancel();
     else if(waveformCard&&!waveformCard.element.hidden)waveformCard.close();
+    else if(schematic?.visible)schematic.close();
     else if(travel||dampActive||Math.abs(goalFov-camera.fov)>.001)freezeView();
     showTip('');redraw();
     return;
@@ -978,6 +993,12 @@ window.addEventListener('keydown',event=>{
     }
     return;
   }
+  if(!guide?.demoLocked&&key===shortcuts.schematic){
+    event.preventDefault();
+    if(!event.repeat)schematic?.toggle();
+    return;
+  }
+  if(schematic?.contains(event.target))return;
   shiftHeld=!!event.shiftKey;
   const isArrow=arrowKeys.includes(key);
   if(isArrow&&!guide?.demoLocked){
@@ -1122,11 +1143,12 @@ function initViewSettings(){
   });
   const syncShortcuts=()=>{
     keys.clear();
-    for(const [action,id] of Object.entries({overview:'nav-overview',undo:'nav-undo',handout:'nav-handout',report:'nav-report',help:'controls-help'})){
+    for(const [action,id] of Object.entries({overview:'nav-overview',undo:'nav-undo',handout:'nav-handout',schematic:'nav-schematic',report:'nav-report',help:'controls-help'})){
       const item=document.getElementById(id),key=shortcuts[action];
       item.title=actionNames[action]+' ('+key+')';
       item.setAttribute('aria-keyshortcuts',key==='Ctrl+Z'?'Control+z Meta+z':key);
     }
+    schematic?.setKey(shortcuts.schematic);
     window.dispatchEvent(new CustomEvent('lab:shortcuts-changed',{detail:{...shortcuts}}));
     guide?.refresh();
   };
@@ -1146,6 +1168,8 @@ function initViewSettings(){
   sync();
 }
 initViewSettings();
+const schematicNav=document.getElementById('nav-schematic');
+schematicNav.onclick=()=>{if(playing&&!inputBlocked()&&!guide?.demoLocked)schematic?.toggle(schematicNav);};
 
 function releaseLesson(root,disposers,asset){
   root.removeFromParent();
@@ -1288,10 +1312,16 @@ async function prepareRoom(){
   }catch(error){console.warn('教室陈设加载失败',error);dressingDone=true;}
 }
 
+export function setNavigationBlocked(blocked){
+  if(blocked)clearPointer(true);
+  schematic?.setSuspended(blocked);
+}
+
 export function pause(){
   playing=false;
   syncSampling();
   waveformCard?.close();
+  schematic?.close(false);
   for(const reader of document.querySelectorAll('.original-reader[open]'))reader.close();
   if(rafId){cancelAnimationFrame(rafId);rafId=0;}
   guide?.stopDemo?.();
@@ -1305,11 +1335,15 @@ export function pause(){
 
 const panelDefaults={genLoad:'High-Z',genOffset:0,genDuty:null,genAmplitudeUnit:'Vpp',
   genFrequencyUnit:'Hz',dmmSocket:'dmmRed',scopePanel:undefined};
-export async function enter(nextCourse,onIntroComplete){
+export async function enter(nextCourse,onIntroComplete,{transitionId,signal,onCommit}={}){
+  signal?.throwIfAborted();
   if(transitioning)throw new Error('上一课正在加载');
-  if(gl.isContextLost())throw new Error('显卡连接尚未恢复，请稍候重试。');
+
   if(lessonRoot&&nextCourse.id===course.id&&nextCourse.mode===course.mode&&nextCourse.guided===course.guided){
-    benchPainted=false;playing=true;guide?.setActive(true);redraw();syncSampling();return;
+    onCommit?.();
+    paintSession=createFirstPaint(transitionId,signal);
+    benchPainted=false;playing=true;guide?.setActive(true);redraw();syncSampling();
+    return paintSession;
   }
   transitioning=true;
   syncSampling();
@@ -1328,16 +1362,17 @@ export async function enter(nextCourse,onIntroComplete){
   if(nextCourse.id==='09')nextState.vpp=1;
   if(nextCourse.dual)Object.assign(nextState.leads,{negMinus:null,negCommon:null});
   if(nextCourse.meter)Object.assign(nextState.leads,{meterTip:null,meterGnd:null});
-  let nextHardware;
+  let nextHardware, installed=false;
   try {
     if(!workbenchPromise)workbenchPromise=prepareWorkbench().catch(error=>{workbenchPromise=null;throw error;});
     // Start loading the modern ENV_Classroom immediately in parallel with workbench & documents.
     const roomTask=ensureRoomCore();
-    const [,documents]=await Promise.all([workbenchPromise,loadCourseDocuments(nextCourse.id)]);
+    const [,documents]=await Promise.all([workbenchPromise,loadCourseDocuments(nextCourse.id,signal)]);
     if(!roomReady){
       await Promise.race([roomTask,new Promise(resolve=>setTimeout(resolve,650))]);
       if(!roomReady)ensureFallbackDesk();
     }
+    signal?.throwIfAborted();
     const notify=message=>{
       feedback.play('button');show(message,2800);
       if(hardware===nextHardware&&hardware){
@@ -1345,11 +1380,14 @@ export async function enter(nextCourse,onIntroComplete){
         refresh();
       }
     };
-    const args={loader,root:nextRoot,course:benchCourse,caseModel,state:nextState,notify,redraw,onWireEdit:recordWiring,
+    const args={loader,root:nextRoot,course:benchCourse,caseModel,signal,state:nextState,notify,redraw,onWireEdit:recordWiring,
       sound:kind=>feedback.play(kind),
       onReading:()=>{if(hardware===nextHardware&&hardware)refresh(true);}};
     nextHardware=await (nextCourse.mode==='case'?loadAnalogCase:loadBoard)(args);
+    nextDisposers.push(nextHardware.dispose);
+    signal?.throwIfAborted();
     const updateMeter=await loadAcMeter({...args,controls:nextHardware.controls,sockets:nextHardware.sockets});
+    signal?.throwIfAborted();
     nextHardware.meterFace=updateMeter.face;
     nextHardware.updateMeter=updateMeter;
     nextRoot.updateMatrixWorld(true);
@@ -1386,10 +1424,13 @@ export async function enter(nextCourse,onIntroComplete){
         nextState.leads[id]=port;
       }
     }
+    signal?.throwIfAborted();
+    onCommit?.();
     clearPointer();
     hardware?.cancelPatch?.();
     if(lessonRoot)releaseLesson(lessonRoot,lessonDisposers,hardware);
-    guide=null;
+    installed=true;
+    guide=null;schematic=null;
     wiringHistory=[];
     lessonRoot=nextRoot;lessonDisposers=nextDisposers;
     hardware=nextHardware;course=nextCourse;state=nextState;
@@ -1397,11 +1438,10 @@ export async function enter(nextCourse,onIntroComplete){
     waveformCard?.dispose();
     nearInstruments.clear();
     waveformCard=createWaveformCard({courseId:course.id,report,getState:()=>({reading:devices.scopeReading(),state}),
-      onToggle:open=>guide?.waveformToggled(open)});
+      onToggle:open=>{guide?.waveformToggled(open);schematic?.waveformChanged(open);}});
     const waveNav=document.getElementById('nav-waveform');
     waveNav.hidden=!waveformCard;
     waveNav.onclick=()=>{if(!guide?.demoLocked)waveformCard?.open();};
-    lessonDisposers.push(hardware.dispose);
     positive.visible=benchCourse.id!=='01';negative.visible=course.mode!=='case'&&!!course.dual;
     scene.add(lessonRoot);
     registerVisual(lessonRoot,true);
@@ -1417,10 +1457,15 @@ export async function enter(nextCourse,onIntroComplete){
       lessonDisposers.push(thisGuide.dispose);
       guide.setActive(true);
     }
+    schematic=createSchematicPanel({course,hardware,nav:schematicNav,read:()=>({state,step:guide?.step}),
+      onLayout:()=>guide?.schematicLayoutChanged()});
+    schematic.setKey(shortcuts.schematic);
+    lessonDisposers.push(schematic.dispose);
     error.replaceChildren();
     circuitKey=null;result=null;
     refresh();
     renderer.shadowMap.needsUpdate=true;
+    paintSession=createFirstPaint(transitionId,signal);
     benchPainted=false;
     playing=true;
     measureCanvas();
@@ -1434,7 +1479,7 @@ export async function enter(nextCourse,onIntroComplete){
     navMode.classList.toggle('lab-badge--accent',Boolean(course.guided));
     navMode.classList.toggle('lab-badge--neutral',!course.guided);
     courseNavigation.querySelector('#nav-timeline-toggle').hidden=!course.guided;
-    if(course.guided&&!intro)show(`点击仪器靠近 · ${shortcuts.up} 上升 · ${shortcuts.down} 下降 · ${shortcuts.report} 记录表 · ${shortcuts.handout} 讲义`,5500);
+    if(course.guided&&!intro)show(`点击仪器靠近 · ${shortcuts.up} 上升 · ${shortcuts.down} 下降 · ${shortcuts.report} 记录表 · ${shortcuts.handout} 讲义 · ${shortcuts.schematic} 电路图`,5500);
     else hint.classList.add('hidden');
     if(!roomPromise)roomPromise=prepareRoom();
     const activeRoot=lessonRoot, activeHardware=hardware;
@@ -1448,9 +1493,14 @@ export async function enter(nextCourse,onIntroComplete){
         activeRoot.add(prop);registerVisual(prop,false);registerBackground(prop);redraw();
       },benchCourse);
     }).catch(error=>console.warn('实验陈设加载失败',error));
+    return paintSession;
   }catch(error){
+    if(installed){
+      pause();
+      lessonRoot=null;lessonDisposers=[];guide=null;schematic=null;hardware=null;
+      waveformCard?.dispose();waveformCard=null;
+    }
     releaseLesson(nextRoot,nextDisposers,nextHardware);
-    nextHardware?.dispose();
     throw error;
   }finally{transitioning=false;syncSampling();}
 }
@@ -1566,6 +1616,7 @@ function prepareGuide(handout,onIntroComplete){
       }
     },
     camera,canvas,report,meterLabelPositions,nearInstrument,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
+    onStep:()=>schematic?.refresh(),schematicBounds:()=>schematic?.bounds(),
     lesson:course.id==='00'?createLab00Guide(shortcuts):course.id==='01'?undefined:createCourseGuide(course,{terminal:hardware.terminal,portLabel}),onIntroComplete,
     read:()=>({state,result:devices.measuredResult(),rawResult:result,panel:devices.panel,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,patchOrigin:hardware.patchOrigin??null,
       candidate:leads.candidate??hardware.patchTarget??null,framedStation,interacting:!!down?.device,
@@ -1766,10 +1817,12 @@ function frame(now){
   const guideActive=guide?.frame?.(now,true)??false;
   updateBackgroundVisibility();
   renderer.render(scene,camera);
-  if(!benchPainted&&leads&&renderer.info.render.calls>0&&!gl.isContextLost()){
+  if(!benchPainted&&leads&&renderer.info.render.calls>0&&!gl.isContextLost()&&
+      canvas.width>0&&canvas.height>0&&canvasRect.width>0&&canvasRect.height>0){
     benchPainted=true;
+    paintSession?.confirm(paintSession.id);
     window.dispatchEvent(new CustomEvent('benchpainted',{detail:course.id}));
-    if(startupCheck)document.title='实验 '+course.id+(course.mode==='case'?' 实验箱':'')+' 已出图 · '+adapter;
+
   }
   frameDirty=false;
   const more=toolMoved||movingLeadAfter||leads?.connecting||hardware?.patchMoving||patchMoving||demoActive||dampActive||!!travel||Math.abs(goalFov-camera.fov)>.001||moveKeysHeld()||guideActive;

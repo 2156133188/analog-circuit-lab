@@ -51,7 +51,7 @@ const differentialLeads=ac('KIT.A','KIT.Uo1','KIT.Uo2');
 const load24=[['KIT.Uo','RL24.A'],['KIT.GND','RL24.B']];
 const load51=[['KIT.Uo','RL.A'],['KIT.GND','RL.B']];
 const rc12=[['RC.P','KIT.RC2'],['RC.C','RC.EXTRA.B']];
-const stages={
+export const analogRecipes={
   '02':[
     ...[['KIT.B','基极'],['KIT.C','集电极'],['KIT.E','发射极']].map(([pin,label],index)=>({
       title:'表 2-1 · 测'+label+'对地电压',phase:'静态工作点',
@@ -171,7 +171,7 @@ export function patchCue(first,second,connected,origin,portLabel,text){
 }
 
 export function createAnalogCourseGuide(course){
-  const recipes=stages[course.id];
+  const recipes=analogRecipes[course.id];
   const phases=['读讲义',...new Set(recipes.map(recipe=>recipe.phase)),'填写报告'];
   const keyOf=([a,b])=>[a,b].sort().join('/');
   const allPairs=[...new Map(recipes.flatMap(r=>r.patches??[]).map(pair=>[keyOf(pair),pair])).values()];

@@ -1,0 +1,99 @@
+{
+  "figures": {
+    "signal": {
+      "viewBox": [0,0,730,303],
+      "art": [
+        ["g", {"fill":"none","stroke":"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round"}, "", [
+          ["rect",{"x":"16","y":"155","width":"142","height":"128"},"",[]],
+          ["rect",{"x":"278","y":"115","width":"184","height":"168"},"",[]],
+          ["rect",{"x":"565","y":"155","width":"149","height":"128"},"",[]],
+          ["rect",{"x":"157","y":"12","width":"140","height":"72"},"",[]],
+          ["rect",{"x":"338","y":"12","width":"149","height":"72"},"",[]],
+          ["rect",{"x":"580","y":"177","width":"32","height":"25"},"",[]],
+          ["circle",{"cx":"147","cy":"219","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"147","cy":"271","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"229","cy":"73","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"251","cy":"73","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"307","cy":"219","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"307","cy":"257","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"366","cy":"73","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"430","cy":"73","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"430","cy":"150","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"432","cy":"219","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"432","cy":"257","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"579","cy":"219","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"579","cy":"271","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"251","cy":"219","r":"3","fill":"currentColor","stroke":"none"},"",[]],
+          ["circle",{"cx":"229","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
+          ["circle",{"cx":"307","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
+          ["circle",{"cx":"432","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
+          ["path",{"d":"M188 231v27"},"",[]],
+          ["polygon",{"points":"188.00,258.00 184.64,251.00 191.36,251.00","fill":"currentColor","stroke":"none"},"",[]],
+          ["path",{"d":"M502 231v27"},"",[]],
+          ["polygon",{"points":"502.00,258.00 498.64,251.00 505.36,251.00","fill":"currentColor","stroke":"none"},"",[]]
+        ]],
+        ["g", {"fill":"currentColor","font-family":"Segoe UI, Microsoft YaHei, sans-serif","font-size":"16"}, "", [
+          ["text",{"x":"87","y":"187","text-anchor":"middle","font-weight":"600"},"信号发生器",[]],
+          ["text",{"x":"121","y":"248","text-anchor":"middle"},"输出",[]],
+          ["text",{"x":"338","y":"151","text-anchor":"middle","font-weight":"600"},"被测",[]],
+          ["text",{"x":"338","y":"178","text-anchor":"middle","font-weight":"600"},"电路",[]],
+          ["text",{"x":"338","y":"249","text-anchor":"middle"},"输入",[]],
+          ["text",{"x":"416","y":"247","text-anchor":"end"},"输出",[]],
+          ["text",{"x":"452","y":"176","text-anchor":"end","font-size":"15"},"+VCC",[]],
+          ["text",{"x":"663","y":"195","text-anchor":"middle","font-weight":"600"},"示波器",[]],
+          ["text",{"x":"605","y":"249","text-anchor":"middle"},"Y轴输入",[]],
+          ["text",{"x":"227","y":"50","text-anchor":"middle","font-weight":"600"},"毫伏表",[]],
+          ["text",{"x":"413","y":"37","text-anchor":"middle","font-weight":"600"},"稳压电源",[]],
+          ["text",{"x":"366","y":"58","text-anchor":"middle"},"−",[]],
+          ["text",{"x":"430","y":"58","text-anchor":"middle"},"+",[]],
+          ["text",{"x":"203","y":"249","text-anchor":"start"},"uᵢ",[]],
+          ["text",{"x":"517","y":"249","text-anchor":"start"},"uₒ",[]]
+        ]]
+      ],
+      "routes": {
+        "lead.genTip": "M147 219H307",
+        "lead.genGnd": "M147 271H307",
+        "lead.meterTip": "M251 73V219H307",
+        "lead.meterGnd": "M229 73V271H307",
+        "lead.ch1Tip": "M579 219H547V197H307V219",
+        "lead.ch1Gnd": "M579 271H307"
+      }
+    },
+    "sample": {
+      "viewBox": [0,0,535,252],
+      "art": [
+        ["g", {"fill":"none","stroke":"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round"}, "", [
+          ["path",{"d":"M109 108H426 M267 108V48"},"",[]],
+          ["path",{"d":"M163 99L175 108L163 117Z","fill":"currentColor"},"",[]],
+          ["path",{"d":"M175 98v20"},"",[]],
+          ["path",{"d":"M372 99L360 108L372 117Z","fill":"currentColor"},"",[]],
+          ["path",{"d":"M360 98v20"},"",[]],
+          ["circle",{"cx":"109","cy":"108","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"426","cy":"108","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"267","cy":"48","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"267","cy":"108","r":"3","fill":"currentColor","stroke":"none"},"",[]],
+          ["path",{"d":"M109 225H426 M267 225V165"},"",[]],
+          ["path",{"d":"M187 216L175 225L187 234Z","fill":"currentColor"},"",[]],
+          ["path",{"d":"M175 215v20"},"",[]],
+          ["path",{"d":"M348 216L360 225L348 234Z","fill":"currentColor"},"",[]],
+          ["path",{"d":"M360 215v20"},"",[]],
+          ["circle",{"cx":"109","cy":"225","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"426","cy":"225","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"267","cy":"165","r":"3.5","fill":"#FFFFFF"},"",[]],
+          ["circle",{"cx":"267","cy":"225","r":"3","fill":"currentColor","stroke":"none"},"",[]]
+        ]],
+        ["g", {"fill":"currentColor","font-family":"Segoe UI, Microsoft YaHei, sans-serif","font-size":"16"}, "", [
+          ["text",{"x":"94","y":"113","text-anchor":"end"},"e",[]],
+          ["text",{"x":"441","y":"113","text-anchor":"start"},"c",[]],
+          ["text",{"x":"282","y":"53","text-anchor":"start"},"b",[]],
+          ["text",{"x":"282","y":"89","text-anchor":"start","font-size":"17","font-weight":"600"},"PNP",[]],
+          ["text",{"x":"94","y":"230","text-anchor":"end"},"e",[]],
+          ["text",{"x":"441","y":"230","text-anchor":"start"},"c",[]],
+          ["text",{"x":"282","y":"170","text-anchor":"start"},"b",[]],
+          ["text",{"x":"282","y":"206","text-anchor":"start","font-size":"17","font-weight":"600"},"NPN",[]]
+        ]]
+      ],
+      "routes": {}
+    }
+  }
+}

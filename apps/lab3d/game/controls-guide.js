@@ -1,6 +1,6 @@
 import { icon } from './ui/icons.js';
 
-import {allowedKey, loadShortcuts, movementKeys} from './shortcuts.js?v=ui-29';
+import {allowedKey, loadShortcuts, movementKeys} from './shortcuts.js?v=ui-34';
 
 const bindings=loadShortcuts();
 window.addEventListener('lab:shortcuts-changed',({detail})=>{
@@ -28,6 +28,10 @@ const sections = k => [
   {
     symbol: 'cable', title: '接线与撤销', keys: [k.undo],
     body: `依次点两个插孔接线，点线身拔线，Esc 取消取线。误拔跳线或接错探头时，按 ${k.undo} 或点顶部「撤销」可逐步恢复。`
+  },
+  {
+    symbol:'git-branch', title:'查看实时电路图', keys:[k.schematic],
+    body:'按 '+k.schematic+' 打开电路图。选择「查缺补漏」查看已经接正确的线路。'
   },
   {
     symbol: 'cpu', title: '夹取并安装芯片', keys: ['实验 08'],
