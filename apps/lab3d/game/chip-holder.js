@@ -51,7 +51,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
     return raycaster.intersectObject(group,true).length>0;
   };
   const near=(ray,target,radius)=>delta.copy(target).sub(ray.origin).dot(ray.direction)>0&&ray.distanceToPoint(target)<radius;
-  let phase='parked',installed=false,aligned=false,animation=null;
+  let phase='parked',installed=false,animation=null;
   function setPose(){
     if(installed){
       loose.position.copy(seat);
@@ -63,13 +63,21 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
   }
   setPose();
   function change(next,message){
-    phase=next;aligned=false;ring.visible=false;setPose();changed(message);
+    phase=next;ring.visible=false;setPose();
+    if(phase==='parked'){
+      // Scene picking can run before the next render updates these matrices.
+      holder.updateWorldMatrix(true,true);
+      loose.updateWorldMatrix(true,true);
+    }
+    changed(message);
   }
   function describe(ray){
+    if(animation)return animation.kind==='extract'?'正在拔出 µA741 · Esc 取消':'正在安装 µA741 · Esc 取消';
     if(phase==='parked'&&(find(ray,holder)||find(ray,station)))return '芯片架 · 点击拿起夹具';
     if(phase==='tool'&&near(ray,pocket,1.1))return 'µA741 · 点击夹取芯片';
-    if(phase==='chip')return aligned?socketName+' · 点击安装 µA741':'移动夹具到 '+socketName+' · 缺口会自动对齐';
-    if(phase==='return')return '点击桌面上的芯片架归位';
+    if(phase==='chip')return near(ray,seat,1.05)?socketName+' · 点击安装 µA741':'移动夹具到 '+socketName+' · 缺口会自动对齐';
+    if(phase==='extract')return near(ray,seat,1.05)?socketName+' · 点击拔出 µA741':'点击芯片架归位或移到 '+socketName+' · Esc 放回';
+    if(phase==='return')return '点击桌面上的芯片架归位 · Esc 放回';
     if(phase==='tool')return '移到芯片上点击夹取 · Esc 放回';
     return '';
   }
@@ -81,28 +89,25 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
       change(installed?'extract':'tool',installed?'夹具已拿起 · 点击 '+socketName+' 可拔出芯片':'夹具已拿起 · 点击架上 µA741');
       return true;
     }
-    if((phase==='tool'||phase==='return'||phase==='extract')&&find(ray,station)&&!near(ray,pocket,1.1)){
-      cancel();return true;
-    }
     if(phase==='tool'&&near(ray,pocket,1.1)){
       holder.position.copy(pocket);
       change('chip','夹住 µA741 · 移到 '+socketName+' 插座，缺口将自动对齐');return true;
     }
+    if((phase==='tool'||phase==='return'||phase==='extract')&&find(ray,station))return cancel();
     if(phase==='extract'&&near(ray,seat,1.05)){
-      if(powered()){notify('先关掉实验箱及外置电源，再拔芯片');return true;}
+      if(powered()){notify('先按 Esc 放回夹具，关掉实验箱及外置电源后再拔芯片');return true;}
       holder.position.copy(seat);
-      animation={kind:'extract',from:seat.clone(),elapsed:0};
+      animation={kind:'extract',elapsed:0};
       redraw();return true;
     }
     if(phase==='chip'&&near(ray,pocket,1.1)){
       change('return','芯片已放回架上 · 点击底座放下夹具');return true;
     }
     if(phase==='chip'&&near(ray,seat,1.05)){
-      if(powered()){notify('先关掉实验箱及外置电源，再插芯片');return true;}
+      if(powered()){notify('先按 Esc 放回夹具，关掉实验箱及外置电源后再插芯片');return true;}
       animation={kind:'insert',from:holder.position.clone(),elapsed:0};
       ring.visible=false;redraw();return true;
     }
-    if(phase==='return'&&find(ray,station)){cancel();return true;}
     return true;
   }
   function update(dt,ray){
@@ -112,7 +117,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
         animation=null;
         ring.visible=false;
         setPose();
-        notify('电源已开启，操作中止。请断电后再试。');
+        notify('电源已开启，操作中止。按 Esc 放回夹具，断电后再试。');
         return true;
       }
       animation.elapsed=Math.min(.30,animation.elapsed+dt);
@@ -136,7 +141,7 @@ export function createChipHolder({board,chip,box,surface,installedPosition,rotat
       return true;
     }
     if(phase==='parked'||!ray.intersectPlane(plane,point))return false;
-    aligned=phase==='chip'&&near(ray,seat,1.05);
+    const aligned=phase==='chip'&&near(ray,seat,1.05);
     ring.visible=aligned;
     if(aligned)point.copy(seat).add(new THREE.Vector3(0,0,1.3));
     else if(phase==='tool'&&near(ray,pocket,1.1))point.copy(pocket).add(new THREE.Vector3(0,0,.8));

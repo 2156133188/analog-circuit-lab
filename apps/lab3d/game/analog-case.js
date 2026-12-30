@@ -534,7 +534,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     restoreCase(saved){
       restorePatches(saved);
       settings=structuredClone(saved.settings);
-      if(chipHolder&&chipHolder.installed!==settings.chip)chipHolder.setInstalled(settings.chip);
+      if(chipHolder&&(chipHolder.active||chipHolder.installed!==settings.chip))chipHolder.setInstalled(settings.chip);
       for(const update of visuals)update();
       updateLamps();changed();
     },

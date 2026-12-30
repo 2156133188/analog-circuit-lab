@@ -698,6 +698,9 @@ function screenPixels(worldSize,depth){
  return worldSize*canvasRect.height*camera.projectionMatrix.elements[5]/(2*depth);
 }
 function hitScene(){
+ const tool=hardware?.chipHolder;
+ // A carried holder owns the canvas click, including rays through its meshes.
+ if(tool?.active&&!leads?.held&&!hardware.patchHeld)return {type:'chip',target:tool};
  let sceneHit=null;
  for(const meshes of stationMeshes.values()){
    const hit=raycaster.intersectObjects(meshes,false).find(entry=>isVisible(entry.object));
@@ -738,8 +741,7 @@ function hitScene(){
  if(rh&&rh.distance<=limit&&(!lead||rh.distance<lead.distance)&&(!device||rh.distance<device.distance))return {type:'research',target:research.hit(rh.object),intersection:rh,sceneHit};
  if(lead&&(!device||lead.distance<=device.distance))return {type:'lead',id:lead.id,sceneHit,sceneStation};
  if(device?.target)return {type:'device',target:device.target,sceneHit,sceneStation};
- const tool=hardware?.chipHolder;
- if(tool&&!leads?.held&&!hardware.patchHeld&&(tool.active||sceneStation==='board')&&tool.describe(raycaster.ray)){
+ if(sceneStation==='board'&&tool&&!leads?.held&&!hardware.patchHeld&&tool.describe(raycaster.ray)){
    return {type:'chip',target:tool,sceneHit,sceneStation};
  }
  return {type:'scene',hit:sceneHit,sceneHit,station:sceneStation,sceneStation};
@@ -866,7 +868,11 @@ canvas.addEventListener('pointerup',event=>{
    }
    return;
  }
- if(pressed.hit?.type==='chip'&&hit.type==='chip'){hit.target.press(raycaster.ray);redraw();return;}
+ if(pressed.hit?.type==='chip'){
+   if(hit.type==='chip'&&hit.target===pressed.hit.target)hit.target.press(raycaster.ray);
+   pendingHover=event;
+   return;
+ }
  if(leads.held){
    if(guide?.step?.id==='intro:wiringView'){
      if(hit.sceneStation==='board')focusStation('board');
@@ -941,10 +947,12 @@ window.addEventListener('keydown',event=>{
     if(event.repeat)return;
     event.preventDefault();
     if(guide?.demoLocked)guide.stopDemo();
-    else if(down)clearPointer(true);
+    else if(hardware?.chipHolder?.active){
+      if(down)clearPointer(true);
+      hardware.chipHolder.cancel();
+    }else if(down)clearPointer(true);
     else if(leads?.held)leads.cancel();
     else if(hardware?.patchHeld)hardware.cancelPatch();
-    else if(hardware?.chipHolder?.active)hardware.chipHolder.cancel();
     else if(waveformCard&&!waveformCard.element.hidden)waveformCard.close();
     else if(travel||dampActive||Math.abs(goalFov-camera.fov)>.001)freezeView();
     showTip('');redraw();
