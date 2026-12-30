@@ -3,6 +3,7 @@ import {getLab01Step,scoreLab01,reference01,lab01Specs} from './guide-lab01.js';
 import {roundReportNumber} from './report-number.js';
 import {bindDemoSyncSwitch,buildQuestNodes,createTimeline,createTimelineTools,demoSyncSwitch,helperLabels,timelineIndex,timelineEntries,updateDemoToggle} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
+import {createGuideCoach} from './guide-coach.js';
 import {instrumentStep,practiceOptions} from './instrument-guide.js';
 import { icon } from './ui/icons.js';
 
@@ -11,7 +12,7 @@ const lab01Phases=['领任务','并联接线','测量并记录','器件测试','
 const stationNames={board:'实验箱',scope:'GDS-1102A-U 示波器',gen:'AFG-2005 函数发生器',
   dmm:'万用表',millivolt:'交流毫伏表',psu:'直流电源',negPsu:'负电源'};
 const actionLabels={task:'打开讲义',capture:'确认读数',report:'在记录表填写',submit:'提交报告',
-  result:'查看结果',advance:'完成这一步',openReport:'打开记录表填写'};
+  result:'查看结果',advance:'完成这一步',openReport:'打开记录表填写',wiringView:'拉近接线区'};
 const completionLabels={task:'查阅并关闭讲义',capture:'读数稳定后，点击「确认读数」',
   report:'填写并保存记录表中的对应数据',openReport:'打开记录表，填写并保存所需数据',
   submit:'核对数据后，点击「提交报告」',result:'报告已提交，可查看核对结果',advance:'操作完成后，点击「完成这一步」'};
@@ -21,7 +22,7 @@ function overlapArea(a,b){
     Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
 }
 
-export function createGuide({camera,canvas,report,read,anchor,visible,meterLabelPositions,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
+export function createGuide({camera,canvas,report,read,anchor,visible,nearInstrument,meterLabelPositions,focus,onLocate,focusLead,task,onTrace,lesson,assist,cursor,onFrame,onNotice,onIntroComplete}){
   const intro=lesson?.id==='00';
   const phases=lesson?.phases??lab01Phases;
   const legacyProgressKey=lesson?'modian-guided-progress-v1-'+lesson.id+'-'+(lesson.mode??'case'):storageKey;
@@ -122,6 +123,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
       <footer><p>点击任意待复核参数可直接跳转至对应测点或记录表单元格</p><button type="button" class="lab-btn lab-btn--secondary lab-btn--md" data-export-report>导出已完成报告</button><button type="button" class="lab-btn lab-btn--secondary lab-btn--md">返回实验台</button><button type="button" class="lab-btn lab-btn--primary lab-btn--md" data-intro-complete hidden>已完成入门，前往实验 01 →</button></footer>
     </dialog>`;
   document.body.append(root);
+  const coach=intro?createGuideCoach(root,()=>focus('board')):null;
   const card=root.querySelector('.guide-card'),heading=card.querySelector('h2');
   const drawer=root.querySelector('.guide-drawer'),drawerToggle=card.querySelector('[data-drawer-toggle]');
   const shade=root.querySelector('.guide-shade'),closeDrawer=drawer.querySelector('[data-drawer-close]');
@@ -207,6 +209,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
   demoExitPill?.addEventListener('pointerdown',stopPillPointer);
   function syncBook(){
     shade.hidden=drawer.hidden;
+    syncCoach();
     syncDemoExitPill();
     updateTimeline.setView('topology',!drawer.hidden);
     layoutDirty=true;wake();
@@ -257,6 +260,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
   shade.onclick=()=>setDrawer(false);
   window.addEventListener('keydown',closeOnEscape,true);
   const openReaders=new Set();
+  let waveformOpen=false,restoreTimer;
   let restoreGuideAfterReading=false;
   let hintsVisible=true;
   const checklist=card.querySelector('.guide-todo');
@@ -265,7 +269,25 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
   const demoStep=card.querySelector('[data-panel-demo-step]');
   const demoStop=card.querySelector('[data-panel-demo-stop]');
   const demoSync=bindDemoSyncSwitch(card,enabled=>helper?.setDemoSync(enabled));
+  function syncCoach(){
+    if(!coach)return;
+    let prompt=null;
+    if(active&&drawer.hidden&&!helper?.locked&&!helper?.busy&&!practice&&!navigating){
+      if(hintsVisible&&step?.id==='compare'&&openReaders.has('report')){
+        const target=document.querySelector('.report-reader[open] [data-compare]');
+        if(target)prompt={target,label:'切换到「仿真与实测」'};
+      }else if(!waveformOpen&&!openReaders.size){
+        if(hintsVisible)prompt=step?.coach;
+        else if(restoreTimer)prompt={gesture:'hints',label:'再点右键恢复提示'};
+      }
+    }
+    coach.show(prompt);
+  }
   function setHintsVisible(value){
+    clearTimeout(restoreTimer);restoreTimer=null;
+    if(!value&&hintsVisible&&step?.id==='intro:view'&&!read().state.lab00.hints){
+      restoreTimer=setTimeout(()=>{restoreTimer=null;syncCoach();},4500);
+    }
     hintsVisible=Boolean(value);
     card.classList.toggle('hints-minimal',!hintsVisible);
     restoreHints.hidden=hintsVisible;
@@ -327,6 +349,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
       }
     }
     updateReaderClearance();
+    syncCoach();
+    layoutDirty=true;wake();
   }
   window.addEventListener('lab:reader-toggle',onReaderToggle);
   collapseButton.onclick=()=>{
@@ -620,6 +644,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
   function resetCurrentStep(){return rewind(activeIndex());}
   function describeObject(current,data){
     if(current.id==='intro:view')return '键盘与鼠标 · 镜头控制';
+    if(current.id==='intro:wiringView')return '蓝色实验箱 · 接线区';
+    if(current.coach?.button)return '顶栏 · '+(document.getElementById(current.coach.button)?.getAttribute('aria-label')??current.coach.label);
     const ref=current.anchor;
     const expected=current.expected;
     if(expected?.port){
@@ -663,6 +689,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     const changed=step?.id!==next.id;
     const previous=step;
     step=next;
+    syncCoach();
     if(step.anchor.type==='chip')layoutDirty=true;
     const operationsLocked=Boolean(helper?.locked||helper?.busy||navigating);
     updateTimeline(activeStep,index,{locked:operationsLocked});
@@ -672,14 +699,14 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
         orderOf(step)>orderOf(previous)&&!bubble.hidden){
       linger={anchor:previous.anchor,end:performance.now()+490};
     }
-    const anchorChanged=previous?.anchor?.type!==step.anchor?.type||previous?.anchor?.id!==step.anchor?.id||
+    const anchorChanged=previous?.anchor?.type!==step.anchor?.type||previous?.anchor?.id!==step.anchor?.id||previous?.anchor?.station!==step.anchor.station||
       previous?.portName!==step.portName;
     if(anchorChanged){
       layoutDirty=true;
       lastSide=-1;
       if(!changed)linger=null;
     }
-    if(step.alert||step.wrong)linger=null;
+    if(step.alert||step.wrong||step.coach)linger=null;
     const signature=[step.id,step.anchor?.type,step.anchor?.id,step.portName,step.title,step.text,step.detail,step.action,step.wrong,step.alert].join('|');
     if(changed){
       forced=false;detailsOpen=false;lastSide=-1;
@@ -687,6 +714,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     }
     if(signature!==keySignature){
       keySignature=signature;layoutDirty=true;
+      card.toggleAttribute('data-wiring',step.wiringReady!==undefined);
       heading.textContent=step.title;
       summary.textContent=step.text;
       heading.title=step.title;
@@ -788,6 +816,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     refresh();
     if(helper?.locked||navigating)return;
     helper?.saveCheckpoint(orderOf(activeStep));
+    if(step.action==='wiringView'){focus('board');return;}
     if(activeStep?.automation){helper?.auto();return;}
     if(step.action==='task'){task();return;}
     if(step.action==='advance'){lesson.advance?.();refresh();return;}
@@ -834,6 +863,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
   }
   // 找位置：一次点击就把镜头带到当前目标所在的仪器/箱面，不再需要先点一次“锁定”再点一次。
   function focusRef(ref){
+    if(step?.wiringReady)return focus('board');
     if(!ref)return focus('home');
     if(ref.type==='task'){task();return;}
     if(ref.type==='lead'){
@@ -1033,10 +1063,15 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     // A lead plug/unplug tween only flips the helper button out of "请稍候…" once
     // the animation finishes; refresh as soon as the connection settles.
     if(assist&&!!assist.busy!==connectionBusy){connectionBusy=!!assist.busy;if(!connectionBusy)refresh();}
-    if(!hintsVisible){hideCues();layoutDirty=false;return false;}
     layoutDirty||=sceneChanged;
     if(now-lastFrame<40)return more();
     lastFrame=now;
+    // Camera movement can change the first wiring instruction without a circuit edit.
+    if(step.wiringReady!==undefined&&layoutDirty){
+      const {id,port}=step.automation;
+      if(step.wiringReady!==assist.wiringReady(id,port))refresh();
+    }
+    if(!hintsVisible){hideCues();layoutDirty=false;return false;}
     const dialogOpen=document.hidden||!drawer.hidden||!!document.querySelector('dialog[open]');
     if(dialogOpen!==sceneDialog){sceneDialog=dialogOpen;layoutDirty=true;}
     if(dialogOpen){
@@ -1052,9 +1087,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     }
     if(!layoutDirty)return more();
     layoutDirty=false;
-    const data=read();
-    if(!peek.hidden)updatePeek();
-    const occupied=occupiedRects();
+    if(intro&&(step.coach||waveformOpen)){
+      locate.hidden=true;
+      card.classList.remove('guide-offscreen');
+      hideCues();return more();
+    }
+    if(intro&&linger?.anchor.type==='display'&&nearInstrument(linger.anchor.station))linger=null;
     const ref=linger?.anchor??step.anchor;
     const world=anchor(ref);
     const {clientWidth:width,clientHeight:height}=canvas;
@@ -1063,6 +1101,15 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     const dmm=ref.station==='dmm';
     card.classList.toggle('guide-offscreen',!real);
     locate.classList.toggle('lab-btn--accent-soft',!real||Boolean(locateTimer));
+    // A close panel can still be behind the camera. Keep the route back to it.
+    if(intro){
+      const closePanel=!linger&&real&&ref.type==='display'&&nearInstrument(ref.station);
+      locate.hidden=closePanel||Boolean(step.wiringReady&&real);
+      if(closePanel){hideCues();return more();}
+    }
+    const data=read();
+    if(!peek.hidden)updatePeek();
+    const occupied=occupiedRects();
     if(step.id==='done'&&!linger&&!reaction){hideCues();return more();}
     const unit=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
     updateCues(data,width,height,occupied,unit);
@@ -1075,7 +1122,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     const aligned=!linger&&step.aim&&world.distanceTo(camera.position)<43&&data.candidate===ref.id;
     const detail=step.subtle||step.action==='capture'?visible(world,ref,true):false;
     const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!detail;
-    const reading=step.action==='capture'&&detail&&!forced&&!dmm;
+    const reading=!intro&&step.action==='capture'&&detail&&!forced&&!dmm;
     const blocked=data.interacting&&ref.type==='control';
     if(!linger&&(quiet||reading||blocked))return more();
 
@@ -1085,7 +1132,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     target.dataset.kind=ref.type;
     target.style.transform='translate('+point.x+'px,'+point.y+'px)';
     target.hidden=occupied.some(rect=>point.x>=rect.left&&point.x<=rect.right&&point.y>=rect.top&&point.y<=rect.bottom);
-    const reference=step.secondary&&forced&&!reading?project(anchor(step.secondary),width,height):null;
+    const nearbySecondary=intro&&step.secondary?.type==='display'&&nearInstrument(step.secondary.station);
+    const reference=step.secondary&&forced&&!reading&&!nearbySecondary?project(anchor(step.secondary),width,height):null;
     if(reference){
       secondary.hidden=false;
       secondary.textContent=step.secondary.type==='port'?cueLabel(step.secondary,data):step.secondary.station==='millivolt'?'毫伏表':'对照仪表';
@@ -1093,7 +1141,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     }
     if(target.hidden||(aligned&&!forced))return more();
 
-    const label=ref.type==='chip'?'µA741':step.portName?'→ '+step.portName:cueLabel(ref,data)||step.title;
+    const label=ref.type==='chip'?'µA741':step.portName&&!(intro&&ref.type==='lead')?'→ '+step.portName:cueLabel(ref,data)||step.title;
     const characters=Array.from(label.trim());
     bubble.textContent=linger?'✓ 完成':characters.length>18?characters.slice(0,17).join('')+'…':label;
     bubble.dataset.mood=linger?'done':warning?'confus':'attentif';
@@ -1114,6 +1162,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     get hintsVisible(){return hintsVisible;},
     toggleHints:()=>setHintsVisible(!hintsVisible),
     setHintsVisible,
+    waveformToggled(open){
+      if(!intro)return;
+      waveformOpen=open;
+      syncCoach();layoutDirty=true;wake();
+    },
     get demoLocked(){return !!helper?.locked;},
     get operationLocked(){return Boolean(helper?.locked||helper?.busy||navigating);},
     get wiringLocked(){return Boolean(helper?.locked||helper?.running||navigating);},
@@ -1125,7 +1178,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
       active=value;layoutDirty=true;root.hidden=!value;
       syncDemoExitPill();
       if(value)refresh();
-      else {setDrawer(false);linger=null;reaction=null;hideCues();}
+      else {setDrawer(false);linger=null;reaction=null;hideCues();syncCoach();}
       if(openReaders.size)updateReaderClearance();
     },
     taskRead,
@@ -1155,9 +1208,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,meterLabel
     get cardInset(){return 0;},
     get bottomClearance(){return root.hidden?0:Math.max(0,innerHeight-card.getBoundingClientRect().top);},
     dispose(){
+      active=false;
       window.removeEventListener('pagehide',saveOnExit);
       clearTimeout(resetTimer);
       clearTimeout(locateTimer);
+      clearTimeout(restoreTimer);
+      coach?.dispose();
       if(demoExitPill){
         demoExitPill.hidden=true;
         demoExitPill.removeEventListener('click',exitDemoFromPill);

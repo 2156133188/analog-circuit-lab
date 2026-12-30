@@ -127,7 +127,7 @@ async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
   setLoading('正在准备实验 '+course.id+'…');
   try{
     if(intro)tutorial.hide();
-    runtime=await import('./runtime.js?v=ui-29');
+    runtime=await import('./runtime.js?v=ui-33');
     await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);

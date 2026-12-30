@@ -15,7 +15,7 @@ import { applyMaterialQuality,registerBakedAsset,isSharedBakedMaterial } from '.
 import { worldPoint,stationAngle,modelPlacement } from './layout.js';
 import { instrumentFace,loadInstruments } from './instruments.js';
 import {createCourseGuide} from './guide-course.js';
-import {createLab00Guide,lab00Connections,restoreLab00View} from './guide-lab00.js';
+import {createLab00Guide,lab00Connections,nearLab00Instrument,restoreLab00View} from './guide-lab00.js';
 import {createGuide} from './guide.js';
 import {createWaveformCard} from './waveform-card.js';
 import {applyView,createViewTravel,sameView,snapshotView} from './bench-camera.js';
@@ -450,6 +450,22 @@ const faces={
   board:{center:[-5,-12.4,4.35],width:47.35,height:30.54},
   dmm:instrumentFace('dmm')
 };
+const nearInstruments=new Map(),panelCenter=new THREE.Vector3();
+function nearInstrument(station){
+  if(course?.id!=='00'||!course.guided||!instrumentStations.has(station))return false;
+  const face=station==='millivolt'?hardware?.meterFace:faces[station];
+  if(!face)return false;
+  if(face.center.isVector3)panelCenter.copy(face.center);
+  else panelCenter.fromArray(worldPoint(station,face.center));
+  const distance=panelCenter.distanceTo(camera.position);
+  panelCenter.project(camera);
+  // Only count magnification when the instrument is in view, not its neighbor.
+  const centered=Math.abs(panelCenter.x)<.75&&Math.abs(panelCenter.y)<.75&&Math.abs(panelCenter.z)<1;
+  const fill=centered?Math.max(face.width/camera.aspect,face.height)*camera.projectionMatrix.elements[5]/(2*distance):0;
+  const near=nearLab00Instrument(distance,fill,nearInstruments.get(station));
+  nearInstruments.set(station,near);
+  return near;
+}
 // Sample the instruments independently of the solver and the animation loop.
 let sampleTimer=0, instrumentInput;
 function syncSampling(){
@@ -528,6 +544,11 @@ function focusStation(station){
   if(!model||!Object.hasOwn(names,station))return;
   if(station==='task'){openTask?.();return;}
   if(station==='record')return focusReport();
+  if(station==='board'&&guide?.step?.wiringReady!==undefined&&hardware?.focusBounds){
+    const {id,port}=guide.step.automation;
+    const socket=hardware.targets.find(item=>item.id===port)?.pos;
+    if(socket)return focusWiring(leads.held===id?[socket]:[leads.leadPosition(id),socket]);
+  }
   const face=station==='board'?null:station==='millivolt'?hardware?.meterFace:faces[station];
   const meshes=stationMeshes.get(station);
   if(!meshes?.some(isVisible))return;
@@ -596,12 +617,22 @@ function focusWiring(points){
   goalFov=baseFov();
   const vertical=Math.tan(THREE.MathUtils.degToRad(goalFov/2)),horizontal=vertical*camera.aspect;
   const fullBoardDistance=Math.max(board.x/(2*horizontal),board.y/(2*vertical))*1.28;
-  const spanX=Math.max(size.x+12,22),spanY=Math.max(size.y+10,15);
-  const distance=THREE.MathUtils.clamp(Math.max(spanX/(2*horizontal),spanY/(2*vertical))*1.22,16,fullBoardDistance);
+  const introWiring=guide?.step?.wiringReady!==undefined;
+  const spanX=Math.max(size.x+(introWiring?4:12),22),spanY=Math.max(size.y+10,15);
+  let distance=THREE.MathUtils.clamp(Math.max(spanX/(2*horizontal),spanY/(2*vertical))*1.22,16,fullBoardDistance);
+  if(introWiring){
+    // Fit the endpoints and their cue rings between the toolbar and the task panel.
+    const top=courseNavigation.getBoundingClientRect().bottom,bottom=guide.bottomClearance;
+    const available=Math.max(1,innerHeight-top-bottom-2*26);
+    const fitHeight=size.y*innerHeight/(2*vertical*available);
+    distance=Math.min(fullBoardDistance,Math.max(distance,fitHeight));
+    center.y-=distance*vertical*(bottom-top)/innerHeight;
+  }
   goalTarget.copy(center);
   goalPos.copy(center).add(new THREE.Vector3(0,-distance*.30,distance));
   shiftForGuidePanel(goalFov);
   beginTravel('board');
+  return true;
 }
 function focusReport(){
  if(!report)return;
@@ -671,6 +702,8 @@ function hitScene(){
  const paper=report&&raycaster.intersectObject(report.surface,false).find(entry=>isVisible(entry.object));
  const rh=research&&raycaster.intersectObjects(research.targets,true).find(entry=>isVisible(entry.object));
  const leadHit=leads?.pickHit(raycaster);
+ if(guide?.step?.id==='intro:wiringView'&&!leads.held&&!hardware.patchHeld&&
+    (sceneStation==='board'||leadHit?.id==='genTip'))return {type:'scene',hit:sceneHit,sceneHit,station:'board',sceneStation};
  const dh=devices&&raycaster.intersectObjects(devices.targets,true).find(({object})=>
    isVisible(object.userData.pickOnly?object.parent:object));
  const physical=sceneHit&&devices?.hit(sceneHit.object);
@@ -700,7 +733,9 @@ function hitScene(){
  }
  return {type:'scene',hit:sceneHit,sceneHit,station:sceneStation,sceneStation};
 }
-function describe(hit){if(hit.type==='chip')return hit.target.describe(raycaster.ray);
+function describe(hit){
+ if(guide?.step?.id==='intro:wiringView')return '';
+ if(hit.type==='chip')return hit.target.describe(raycaster.ray);
  if(hit.type==='patch'||hardware?.patchHeld)return hardware.describePatch(hit.target);
  if(leads?.held){const name=leads.info[leads.held]?.name||'导线';return leads.candidate?`${name} → ${leads.candidateLabel||pointNames[leads.candidate]||leads.candidate} · 点击连接`:`${name} · 移至测点点击放下 · Esc 取消`}
  if(hit.type==='lead')return `${leads.info[hit.id]?.name||'导线'} · 点击拿起或拔出`;
@@ -709,6 +744,7 @@ function describe(hit){if(hit.type==='chip')return hit.target.describe(raycaster
  if(hit.type==='research')return '实验记录本 · 点击阅读';
  if(hit.type==='device')return controlTip(hit.target,true);
  if(hit.station==='lamp')return '工作台灯 · 点击开关';
+ if((hit.station==='board'&&guide?.step?.wiringReady)||nearInstrument(hit.station))return '';
  return names[hit.station]?`${names[hit.station]} · 点击靠近`:'';
 }
 let pendingHover=null;
@@ -821,6 +857,10 @@ canvas.addEventListener('pointerup',event=>{
  }
  if(pressed.hit?.type==='chip'&&hit.type==='chip'){hit.target.press(raycaster.ray);redraw();return;}
  if(leads.held){
+   if(guide?.step?.id==='intro:wiringView'){
+     if(hit.sceneStation==='board')focusStation('board');
+     return;
+   }
    if(!hit.sceneHit||['board','bench'].includes(hit.sceneStation)){
      leads.press(raycaster);
    } else show('请移到实验板上的测点',2000);
@@ -1344,7 +1384,9 @@ export async function enter(nextCourse,onIntroComplete){
     hardware=nextHardware;course=nextCourse;state=nextState;
     devices=nextDevices;leads=nextLeads;report=nextReport;openTask=nextTask;
     waveformCard?.dispose();
-    waveformCard=createWaveformCard({courseId:course.id,report,getState:()=>({reading:devices.scopeReading(),state})});
+    nearInstruments.clear();
+    waveformCard=createWaveformCard({courseId:course.id,report,getState:()=>({reading:devices.scopeReading(),state}),
+      onToggle:open=>guide?.waveformToggled(open)});
     const waveNav=document.getElementById('nav-waveform');
     waveNav.hidden=!waveformCard;
     waveNav.onclick=()=>{if(!guide?.demoLocked)waveformCard?.open();};
@@ -1418,6 +1460,30 @@ function prepareGuide(handout,onIntroComplete){
     return bounds.isEmpty()?null:bounds.getCenter(new THREE.Vector3());
   };
   const assist=hardware.setPatch?{
+    wiringReady(id,port){
+      const wasReady=guide?.step?.wiringReady===true;
+      if(travel||leads.connecting)return wasReady;
+      const socket=ports.get(port)?.pos;
+      if(!socket)return false;
+      const distance=camera.position.distanceTo(socket);
+      const {width,height}=canvasRect;
+      const slack=wasReady?1.08:1;
+      // Use the same physical hit radius as the jack picker. Portrait views
+      // also need a steeper angle or deliberate zoom to leave the overview.
+      if(screenPixels(.39,distance)*slack<Math.min(height/124,width/115))return false;
+      if((camera.position.z-socket.z)/distance<.58&&camera.fov>=baseFov()*.86)return false;
+      const margin=wasReady?14:18;
+      const top=courseNavigation.getBoundingClientRect().bottom+margin;
+      const bottom=height-(guide?.bottomClearance??0)-margin;
+      const inFrame=point=>{
+        if(!point)return false;
+        const p=direction.copy(point).project(camera);
+        const y=(1-p.y)*height/2;
+        return Math.abs(p.z)<1&&Math.abs(p.x)<1-2*margin/width&&y>top&&y<bottom;
+      };
+      // A held probe follows the pointer, so only the jack needs to stay in view.
+      return inFrame(socket)&&(leads.held===id||inFrame(leads.leadPosition(id)));
+    },
     showElevation(){
       goalPos.copy(homePos);goalPos.z+=12;
       goalTarget.copy(homeTarget);goalTarget.z+=12;
@@ -1488,14 +1554,14 @@ function prepareGuide(handout,onIntroComplete){
         pulseTimer=setTimeout(()=>button.classList.remove('is-pulse'),1800);
       }
     },
-    camera,canvas,report,meterLabelPositions,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
+    camera,canvas,report,meterLabelPositions,nearInstrument,task:()=>openTask(),assist,cursor:demoCursor,onFrame:requestFrame,
     lesson:course.id==='00'?createLab00Guide(shortcuts):course.id==='01'?undefined:createCourseGuide(course,{terminal:hardware.terminal,portLabel}),onIntroComplete,
     read:()=>({state,result:devices.measuredResult(),rawResult:result,panel:devices.panel,casePower:hardware.powered,caseSettings:hardware.settings,held:leads.held,patchOrigin:hardware.patchOrigin??null,
       candidate:leads.candidate??hardware.patchTarget??null,framedStation,interacting:!!down?.device,
       equivalent:hardware.equivalent,terminal:hardware.terminal,patchConnected:hardware.hasPatch,
       solverReady:hardware.solverReady,chipPhase:hardware.chipHolder?.phase,
       nextDmmRange:devices.nextDmmRange,deviceState:{dmmHold:state.dmmHold,relativeOn:state.dmmRelativeOn},
-      portLabel,
+      portLabel,wiringReady:assist?.wiringReady,
       leadName:id=>leads.info[id]?.name??'表笔',
       controlLabel:id=>{const control=devices.controls.get(id);const label=control?.label;return typeof label==='function'?label():label??id;}}),
     anchor:ref=>{

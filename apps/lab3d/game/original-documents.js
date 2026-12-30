@@ -124,7 +124,7 @@ function originalReader({pages=[],loadPages,scans=[],title,key,onSave,course,sou
     segment.setAttribute('role','group');
     segment.setAttribute('aria-label','记录表视图');
     segment.innerHTML='<button type="button" class="lab-segmented__item" aria-pressed="true">原版报告</button>'+
-      '<button type="button" class="lab-segmented__item" aria-pressed="false">仿真与实测</button>';
+      '<button type="button" class="lab-segmented__item" data-compare aria-pressed="false">仿真与实测</button>';
     $('h2').after(segment);
     modeButtons=[...segment.children];
     modeButtons.forEach((button,index)=>{button.onclick=()=>switchCompare(index===1);});

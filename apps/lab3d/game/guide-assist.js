@@ -171,7 +171,9 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     if(isReportStep(step))return;
     if(!step||step.action==='task'){await settleView(p,token);return;}
     const cmd=step.automation;
-    if(cmd?.type==='lead'||cmd?.type==='patch'){
+    if(cmd?.type==='lab00WiringView'){
+      focus('board');
+    }else if(cmd?.type==='lead'||cmd?.type==='patch'){
       const pts=wiringPoints(step);
       hideCursor();
       if(assist.wiring)assist.wiring(pts);
@@ -298,7 +300,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       assist.openWaveform(sandbox?.values);
       const captured=assist.captureWaveform();
       await nap(p.afterMove,token);
-      if(mode==='demo')assist.closeWaveform();
+      if(mode==='demo'||captured)assist.closeWaveform();
       return captured&&moved()?'moved':'blocked';
     }
     if(s.automation?.type==='lab00Compare'){
@@ -711,8 +713,8 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     status='正在演示：'+step.title;refresh();
     performStep(step,'demo',token,true).then(result=>{
       busy=false;
-      if(aborted(token)){if(locked())schedule(150);return;}
       refresh();
+      if(aborted(token)){if(locked())schedule(150);return;}
       const now=getStep();
       if(isDemoEnd(now)){end(true);return;}
       if(!sandbox&&(result==='moved'||result==='repeat'))saveCheckpoint(getIndex(now),true);
@@ -740,7 +742,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       else schedule(360);
     }).catch(err=>{
       busy=false;
-      if(err===ABORT){if(locked())schedule(150);return;}
+      if(err===ABORT){refresh();if(locked())schedule(150);return;}
       console.error('[演示]',err);
       if(demo==='playing'){
         demo='paused';status='演示停在这一步，可以继续演示或退出后手动操作。';hideCursor();refresh();

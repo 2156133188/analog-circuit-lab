@@ -126,7 +126,7 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
     activeSlot=slot.id;
     save(next);
     update();
-    $('[role="status"]').textContent=`已将 CH${channel} 填入${slot.destination}`;
+    $('[role="status"]').textContent=courseId==='00'?`CH${channel} 已录入，关闭面板后打开记录表。`:`已将 CH${channel} 填入${slot.destination}`;
     return true;
   }
 
@@ -207,6 +207,7 @@ export function createWaveformCard({courseId,getState,report,onToggle}){
       hint.textContent=active?'':waveformUnavailable;
       hint.hidden=!!active;
       const filled=saved.some(stroke=>belongsToSlot(stroke,slot,height));
+      if(courseId==='00')paste.parentElement.toggleAttribute('data-intro',!filled);
       stateLabel.textContent=`${slot.label}：${filled?'已录':'待录'}`;
       clear.disabled=!filled&&!legacy;
     }
