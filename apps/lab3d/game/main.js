@@ -391,16 +391,27 @@ function show(text,ms=3000){
   if(down?.device?.kind==='dial'&&tip.style.display==='block')return;
   hint.textContent=text;hint.classList.remove('hidden');clearTimeout(show.timer);if(ms)show.timer=setTimeout(()=>hint.classList.add('hidden'),ms);
 }
-// Keep both kinds of labels outside the printed scale as the user zooms.
 const dialCenter=new THREE.Vector3();
+function projectDial(mesh){
+  mesh.getWorldPosition(dialCenter).applyMatrix4(camera.matrixWorldInverse);
+  const depth=-dialCenter.z;
+  dialCenter.applyMatrix4(camera.projectionMatrix);
+  return {x:(1+dialCenter.x)*canvasRect.width/2,y:(1-dialCenter.y)*canvasRect.height/2,depth};
+}
+function dialPointerOffset(device,event){
+  const {x,y,depth}=projectDial(device.mesh);
+  return {
+    x:event.clientX-canvasRect.left-x,y:event.clientY-canvasRect.top-y,
+    radius:screenPixels(device.mesh.geometry.parameters.width/2,depth)
+  };
+}
+// Keep both kinds of labels outside the printed scale as the user zooms.
 function meterLabelPositions(w,h){
   const mesh=devices.controls.get('dmmMode')?.mesh;
   if(!mesh)return [];
-  mesh.getWorldPosition(dialCenter).applyMatrix4(camera.matrixWorldInverse);
-  if(dialCenter.z>=0)return [];
-  const gap=screenPixels(faces.dmm.width/2,-dialCenter.z)+h/3;
-  dialCenter.applyMatrix4(camera.projectionMatrix);
-  const x=(dialCenter.x+1)*canvasRect.width/2,y=(1-dialCenter.y)*canvasRect.height/2;
+  const {x,y,depth}=projectDial(mesh);
+  if(depth<=0)return [];
+  const gap=screenPixels(faces.dmm.width/2,depth)+h/3;
   const edge=h/3,right=canvasRect.width-w-edge;
   const top=courseNavigation.getBoundingClientRect().bottom+edge;
   const bottom=canvasRect.height-(guide?.bottomClearance??0)-edge-h;
@@ -803,7 +814,7 @@ canvas.addEventListener('pointerdown',event=>{
   try{canvas.setPointerCapture(event.pointerId);}catch{}
   if(!orbit){
     freezeView();
-    if(device)devices.press(device);
+    if(device)devices.press(device,device.kind==='dial'?dialPointerOffset(device,event):undefined);
     redraw();
   }
   requestFrame();
@@ -813,10 +824,10 @@ function isOrbiting(){
 }
 canvas.addEventListener('pointermove',event=>{
   if(!playing||!leads||(down&&down.pointerId!==event.pointerId))return;
-  const dx=event.clientX-lastX,dy=event.clientY-lastY;
-  lastX=event.clientX;lastY=event.clientY;
   if(down){
     if(Math.hypot(event.clientX-down.x,event.clientY-down.y)>3)moving=true;
+    const dx=event.clientX-lastX,dy=event.clientY-lastY;
+    if(moving||down.orbit){lastX=event.clientX;lastY=event.clientY;}
     if(moving){
       if(down.orbit){
         rotate(dx,dy);showTip('');return;

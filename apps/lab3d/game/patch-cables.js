@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const colors = [0xc8453e, 0xe1a339, 0x3d80b1, 0x348266, 0x7756a9];
 const radius = .085;
+const plugHeight = .64, rimRadius = .15, socketFloor = plugHeight - .085;
+const plugSides = 24;
 const bootLength = .29, bootCenter = .28, bootHeight = .36;
 const bootEnd = bootCenter + bootLength / 2;
 const maxBend = .15;
@@ -15,22 +17,33 @@ const zAxis = new THREE.Vector3(0, 0, 1);
 const midpoint = new THREE.Vector3();
 const separation = new THREE.Vector3();
 
+function plugProfile(points) {
+  return new THREE.LatheGeometry(points.map(([r, z]) => new THREE.Vector2(r, z)), plugSides)
+    .rotateX(Math.PI / 2);
+}
+
 export function createPatchCables(board, surface, deckBounds, sockets = []) {
   const rubber = colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .58 }));
   const metal = new THREE.MeshStandardMaterial({ color: 0xc2c7cf, roughness: .3, metalness: .75 });
   const opening = new THREE.MeshStandardMaterial({ color: 0x161922, roughness: .82 });
-  const socket = new THREE.RingGeometry(.103, .222, 20);
-  const rim = new THREE.RingGeometry(.11, .15, 20);
+  // The base, wall and shoulder are one surface. Both materials meet on the same ring.
+  const shell = plugProfile([
+    [.07, 0], [.2, 0], [.213, .012], [.248, plugHeight - .018],
+    [.243, plugHeight - .006], [.23, plugHeight], [rimRadius, plugHeight]
+  ]);
+  const rim = plugProfile([
+    [rimRadius, plugHeight], [.115, plugHeight], [.103, plugHeight - .012], [.103, socketFloor]
+  ]);
   const pin = new THREE.CylinderGeometry(.074, .085, .24, 12).rotateX(Math.PI / 2);
-  const shell = new THREE.CylinderGeometry(.248, .213, .64, 16, 1, true).rotateX(Math.PI / 2);
-  const hole = new THREE.CircleGeometry(.106, 18);
-  const boot = new THREE.CylinderGeometry(.089, .147, bootLength, 12).rotateZ(-Math.PI / 2);
+  const hole = new THREE.CircleGeometry(.106, plugSides);
+  // Bury the boot tip inside the jacket even across the flats of its octagonal section.
+  const boot = new THREE.CylinderGeometry(radius * .9, .147, bootLength, 12).rotateZ(-Math.PI / 2);
   const ring = new THREE.Mesh(new THREE.RingGeometry(.27, .34, 24),
     new THREE.MeshBasicMaterial({ color: 0xa0ffc3, side: THREE.DoubleSide, depthWrite: false }));
   ring.visible = false;
   ring.userData.skipStationRaycast = ring.userData.pickOnly = true;
   board.add(ring);
-  const geometry = [socket, rim, pin, shell, hole, boot];
+  const geometry = [rim, pin, shell, hole, boot];
   const materials = [...rubber, metal, opening];
   const wires = new Set();
   const fixedDelta = new THREE.Vector3();
@@ -48,11 +61,10 @@ export function createPatchCables(board, surface, deckBounds, sockets = []) {
       group.add(mesh);
       return mesh;
     }
-    body.push(piece(shell, material, .32), piece(socket, material, .64),
-      piece(rim, metal, .642), piece(boot, material, bootHeight, bootCenter));
+    body.push(piece(shell, material, 0), piece(rim, metal, 0), piece(boot, material, bootHeight, bootCenter));
     piece(pin, metal, -.09);
-    piece(hole, opening, .555);
-    const inlet = piece(hole, opening, .644);
+    piece(hole, opening, socketFloor);
+    const inlet = piece(hole, opening, plugHeight + .004);
     inlet.visible = false;
     return { group, body, inlet, axis: new THREE.Vector3() };
   }
@@ -313,7 +325,7 @@ export function createPatchCables(board, surface, deckBounds, sockets = []) {
     wire.tube.geometry.dispose();
   }
 
-  return { create, layout, remove, update, ring, height: .64,
+  return { create, layout, remove, update, ring, height: plugHeight,
     dispose() {
       for (const wire of wires) wire.tube.geometry.dispose();
       for (const item of [...geometry, ...materials]) item.dispose();

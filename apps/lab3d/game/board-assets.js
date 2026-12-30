@@ -85,7 +85,7 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
   if(course.id==='02'){
     control('RP1','bias',()=> 'RP1  '+Math.round(state.bias/1000)+' kΩ',(knob,dir)=>{
       state.bias=THREE.MathUtils.clamp(state.bias+dir*2500,0,100000);
-      rotateParts(knob,state.bias/100000*4.7-2.35,RP_MOVABLE);
+      rotateParts(knob,2.35-state.bias/100000*4.7,RP_MOVABLE);
     },'dial',RP_MOVABLE);
     control('RL','loadResistor',()=>state.load===1e9?'RL 已拔出（空载）':'RL '+state.load/1000+' kΩ',(part)=>{
       state.load=state.load===2400?5100:state.load===5100?1e9:2400;
@@ -115,7 +115,7 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     },'button',K_MOVABLE);
     control('RP','zero',()=> 'RP 调零 '+Math.round(state.balance*100)+'%',(knob,dir)=>{
       state.balance=THREE.MathUtils.clamp(state.balance+dir*.05,-1,1);
-      rotateParts(knob,state.balance*2.3,RP_MOVABLE);
+      rotateParts(knob,-state.balance*2.3,RP_MOVABLE);
     },'dial',RP_MOVABLE);
   }
   if(course.id==='09'){
@@ -125,7 +125,7 @@ export async function loadBoard({loader,root,course,caseModel,state,notify}) {
     });
     control('RP','feedback',()=> 'RP 反馈 '+Math.round(state.feedback*100)+'%',(knob,dir)=>{
       state.feedback=THREE.MathUtils.clamp(state.feedback+dir*.05,0,1);
-      rotateParts(knob,4.6*state.feedback-2.3,RP_MOVABLE);
+      rotateParts(knob,2.3-4.6*state.feedback,RP_MOVABLE);
     },'dial',RP_MOVABLE);
   }
   if(course.id==='08'){

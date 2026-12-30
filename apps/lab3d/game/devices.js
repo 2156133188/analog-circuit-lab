@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {worldPoint,stationAngle} from './layout.js';
 import {createScopePanel} from './scope-panel.js';
 import {createGeneratorPanel} from './generator-panel.js';
+import {createDialDrag} from './dial-drag.js';
 import {createPanelTraining,seedPractice} from './panel-training.js';
 import {drawGenerator,drawScope} from './instruments.js';
 import {DMM_RED_SOCKETS,DMM_VOLTAGE_SOCKET,dmmHasVoltageSocket} from './real-case-circuit.js';
@@ -14,7 +15,7 @@ const scopeGains=()=>({voltage:1+.002*variation(),time:1/(1+.00075*variation())}
 
 // Coordinates are the centimetre, Z-up coordinates of build_bench.py.
 // VC9806+ front-panel rotary switch, clockwise from the top 20kΩ detent.
-// A real meter has dozens of detents; each click / 12px drag advances one.
+// Each click or 12px straight drag advances one detent.
 export const DMM_DIAL=[
   {id:'ohm20k',mode:'OHM',range:20000,label:'20kΩ',unit:'kΩ',scale:.001,digits:3},
   {id:'ohm200k',mode:'OHM',range:200000,label:'200kΩ',unit:'kΩ',scale:.001,digits:2},
@@ -215,7 +216,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
     return label;
   }
   state.dmmHold=false;state.dmmRelative=0;
-  let result=null, hoverKey=null, pressed=null, dragPixels=0, dragged=false, heldDmm=null, relative=0, relativeOn=false, dmmHold=false;
+  let result=null, hoverKey=null, pressed=null, dialDrag=null, dragged=false, heldDmm=null, relative=0, relativeOn=false, dmmHold=false;
   const scope=createScopePanel(state,scopeGains);
   const generator=createGeneratorPanel(state);
   const panel=createPanelTraining(state,scope,generator);
@@ -312,14 +313,11 @@ export function createDevices({scene, state, course, extraControls, instruments,
     }
   }
   const mechanical=createMechanicalFeedback(controls,redraw);
-  const incrementalDials=new Set(['frequency','scopeVariable','scopeTrigLevel','scopeHPos']);
-  const dialOffsets=new Map();
   function turnFeedback(key,direction){
     const item=controls.get(key);
     const model=controlModels.get(key);
     if(!model||!item.physical||item.kind!=='dial'||key==='dmmMode'||!Number.isFinite(direction)||!direction)return false;
     const step=-Math.sign(direction)*.16;
-    dialOffsets.set(key,((dialOffsets.get(key)??0)+step)%(2*Math.PI));
     model.rotation.z=(model.rotation.z+step)%(2*Math.PI);
     redraw?.();
     return true;
@@ -342,7 +340,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   function rotate(){
     for(const [key,item] of controls){
       const model=groupFor(key);
-      if(!model||incrementalDials.has(key))continue;
+      if(!model)continue;
       if(key==='rc'||key==='load'||key==='rsOpen'){
         if(!groupOrigins.has(model))groupOrigins.set(model,model.position.clone());
         const origin=groupOrigins.get(model);
@@ -362,7 +360,9 @@ export function createDevices({scene, state, course, extraControls, instruments,
         else model.rotation.y=angle;
         continue;
       }
-      if(!item.top&&!item.physical&&model.rotation.order!=='ZYX')model.rotation.reorder('ZYX');
+      // Scope and generator encoders already rotate in turnFeedback, independently of their readouts.
+      if(item.physical)continue;
+      if(!item.top&&model.rotation.order!=='ZYX')model.rotation.reorder('ZYX');
       const param=key;
       const value=Number(state[param]);
       let angle=0;
@@ -373,7 +373,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
         const [lo,hi]=limits[param];
         angle=-2.2+4.4*(value-lo)/(hi-lo);
       }else if(key==='pos1'||key==='pos2')angle=(value||0)*.3;
-      model.rotation[item.top||item.physical?'z':'y']=angle+(dialOffsets.get(key)??0);
+      model.rotation[item.top?'z':'y']=angle;
     }
   }
   const scopeKeys=['ch1','ch2','pos1','pos2','scale1','scale2','timebase','run','single','auto','force'];
@@ -391,7 +391,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
   function change(key,dir){
     const extra=controls.get(key)?.execute;
     if(extra){extra(dir);return;}
-    if(incrementalDials.has(key)||handlers.has(key))turnFeedback(key,dir);
+    if(handlers.has(key))turnFeedback(key,dir);
     if(dispatchControl(key,dir))return;
     if(key==='dmmMode'){
       const next=THREE.MathUtils.clamp((state.dmmIndex??DMM_DEFAULT)+Math.sign(dir||1),0,DMM_DIAL.length-1);
@@ -483,25 +483,22 @@ export function createDevices({scene, state, course, extraControls, instruments,
     }
     return controls.get(key)||null;
   }
-  function press(target){
+  function press(target,dialOffset){
     const key=typeof target==='string'?target:keyOf(target);
     if(pressed||!controls.has(key))return false;
     if(hoverKey!==key)highlight(hoverKey,0);
-    pressed=key;dragPixels=0;dragged=false;
+    pressed=key;dragged=false;
+    if(controls.get(key).kind==='dial')dialDrag=createDialDrag(dialOffset);
     feedback.press(key);
     highlight(key,'active');
     return true;
   }
   function drag(target,dx,dy){
     const key=typeof target==='string'?target:keyOf(target);
-    if(!pressed||pressed!==key||controls.get(key).kind!=='dial')return false;
-    dragPixels+=(Number(dx)||0)-(Number(dy)||0);
-    while(Math.abs(dragPixels)>=12){
-      dragged=true;
-      const direction=Math.sign(dragPixels);
-      dragPixels-=direction*12;
-      change(key,direction);
-    }
+    if(!dialDrag||pressed!==key)return false;
+    const steps=dialDrag(Number(dx)||0,Number(dy)||0);
+    if(steps)dragged=true;
+    for(let i=0;i<Math.abs(steps);i++)change(key,Math.sign(steps));
     return true;
   }
   function release(target){
@@ -530,7 +527,7 @@ export function createDevices({scene, state, course, extraControls, instruments,
       if(pressed!==hoverKey)highlight(pressed,0);
       highlight(hoverKey,'hover');
     }
-    pressed=null;dragPixels=0;dragged=false;
+    pressed=null;dialDrag=null;dragged=false;
   }
   function clearDmmMemory(){
     dmmHold=false;
