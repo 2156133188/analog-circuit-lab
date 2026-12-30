@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {getStages} from './catalog.js';
+import {box} from './test-fixtures.mjs';
 
 const courses=['00','01','02','05','08','09'];
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const sheets=courses.flatMap(course=>{
   const {figures}=JSON.parse(read('./diagrams/'+course+'.json'));
-  return getStages(course).map(stage=>({stage,figure:figures[stage.drawing]}));
+  const snapshot=box(course);
+  const labels=Object.fromEntries(getStages(course).flatMap(stage=>stage.connections)
+    .flatMap(edge=>[edge.from??edge.lead,edge.to])
+    .map(id=>[id,snapshot.ports.get(snapshot.fixed.resolve(id))?.label??null]));
+  return getStages(course).map(stage=>({stage,figure:figures[stage.drawing],labels}));
 });
 
 test('all schematic stages keep their labels within the paper and separate their connections',async t=>{
@@ -36,8 +41,8 @@ test('all schematic stages keep their labels within the paper and separate their
     paper.className='schematic-paper';
     panel.append(paper);
     document.body.append(panel);
-    for(const {stage,figure} of sheets){
-      const {root,update}=renderSheet(stage,figure,()=>null);
+    for(const {stage,figure,labels:portLabels} of sheets){
+      const {root,update}=renderSheet(stage,figure,id=>portLabels[id]);
       paper.replaceChildren(root);
       // Inspect every connection as a visible stroke, including alternate paths
       // and closed switch contacts. Fixed artwork keeps its stage filtering.

@@ -210,7 +210,7 @@ async function navigate(to,historyMode,{dismiss=false}={}){
         timer=setInterval(updateStatus,200);
       }
       // Start importing while the old screen is still fading underneath the overlay.
-      const loadingRuntime=isBench?import('./runtime.js?v=ui-35').catch(error=>{reload=true;throw error;}):null;
+      const loadingRuntime=isBench?import('./runtime.js?v=ui-36').catch(error=>{reload=true;throw error;}):null;
       void loadingRuntime?.catch(()=>{});
       await view.cover(signal,isBench?110:100);
       signal.throwIfAborted();

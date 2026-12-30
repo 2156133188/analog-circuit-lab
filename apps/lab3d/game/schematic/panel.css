@@ -49,9 +49,11 @@
 .schematic-paper [data-layer="components"] { color: var(--schematic-fixed); }
 .schematic-paper [data-reset-closed] path[d="M321 44l31 -19"] { display: none; }
 .schematic-paper [data-connection] { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.schematic-paper [data-state="fixture"] { stroke: var(--schematic-fixture); stroke-width: 2.2; stroke-dasharray: 2 4; }
-.schematic-paper [data-state="matched"] { stroke: var(--schematic-matched); stroke-width: 2.8; animation: schematic-wire-in 90ms ease-out; }
-.schematic-paper [data-state="reference"] { stroke: var(--schematic-reference); stroke-width: 2; stroke-dasharray: 6 4; }
+.schematic-paper [data-connection][data-state="fixture"] { stroke: var(--schematic-fixture); stroke-width: 2.2; stroke-dasharray: 2 4; }
+.schematic-paper [data-connection][data-state="matched"] { stroke: var(--schematic-matched); stroke-width: 2.8; animation: schematic-wire-in 90ms ease-out; }
+.schematic-paper [data-connection][data-state="reference"] { stroke: var(--schematic-reference); stroke-width: 2; stroke-dasharray: 6 4; }
+.schematic-paper [data-fallback-row][data-local][data-row-state="hidden"] { display: none; }
+.schematic-paper [data-fallback-row][data-row-state="hidden"] { opacity: .35; }
 .schematic-paper .schematic-message { padding: .75rem; font-size: .875rem; text-align: center; }
 .schematic-foot { flex-wrap: wrap; min-height: 2.25rem; }
 .schematic-foot output { flex: 1; font-size: .75rem; font-variant-numeric: tabular-nums lining-nums; }
