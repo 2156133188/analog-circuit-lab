@@ -3,14 +3,13 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
+import {caseNetwork,solveCase} from '../../../apps/lab3d/game/real-case-circuit.js';
 
 const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../apps/lab3d');
 const file=(...names)=>path.join(base,...names);
 const assets=file('game','assets','real-case');
 const panel=JSON.parse(fs.readFileSync(path.join(assets,'panel.json')));
 const lib=createRequire(import.meta.url)(file('vendor','circuit.js'));
-const circuit=fs.readFileSync(file('game','real-case-circuit.js'),'utf8');
-const {caseNetwork,solveCase}=await import('data:text/javascript;base64,'+Buffer.from(circuit).toString('base64'));
 const toggles={power:false,pots:[.5,.5,.5],switches:Array(12).fill(false),pulse:[false,false],clockHz:10,chip:true};
 
 function glbManifest(file){

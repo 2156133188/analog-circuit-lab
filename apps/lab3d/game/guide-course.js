@@ -1,7 +1,7 @@
 import {createAnalogCourseGuide,patchCue} from './analog-course-guide.js';
 import {formatReportResistance,formatReportValue,roundReportNumber as formatReading} from './report-number.js';
 
-import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-27';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES as reportSweepFrequencies,sweepOutputRms} from './compare/schema.js?v=ui-28';
 const handoutSweepFrequencies=[200,500,800,900,950,1000,1050,1100,1200,2000];
 const sweepFrequencies=[...new Set([...handoutSweepFrequencies,...reportSweepFrequencies])].sort((a,b)=>a-b);
 const substitutionResistors={
@@ -79,6 +79,9 @@ function experiment09Steps(data={}){
     portLabel=id=>id,submitted}=data;
   const leads=state.leads??{};
   const scope=result?.scope;
+  // Keep the setup checks steady across repeated samples. Only the live
+  // channels below can supply values for a capture or report.
+  const setup=data.rawResult?.scope??scope;
   const control=(id,station)=>({type:'control',id,station});
   const display=station=>({type:'display',station});
   const steps=[];
@@ -124,13 +127,13 @@ function experiment09Steps(data={}){
     if(ch2)set(prefix+'-ch2','显示示波器 CH2','打开 CH2，观察第二路测量信号。','scope','ch2On',true,'ch2');
     set(prefix+'-run','运行示波器采集','按 RUN/STOP 恢复波形采集。','scope','scopeRunning',true,'run');
   }
-  function scopeScale(id,dual=false){
+  function scopeScale(id,dual=false,needCycles=false){
     const channels=dual?[1,2]:[1];
-    const waveformReady=scope?.frequency>0&&channels.every(channel=>scope['vpp'+channel]>=.01);
+    const waveformReady=scope?.frequency>0&&channels.every(channel=>scope['vpp'+channel]>0&&setup['vpp'+channel]>=.01);
     if(!waveformReady&&data.state)return;
-    const periods=scope?.frequency*state.timebase*10;
-    const inRange=periods>=.8&&periods<=5&&channels.every(channel=>{
-      const divisions=scope['vpp'+channel]/state['scale'+channel];
+    const periods=setup?.frequency*state.timebase*10;
+    const inRange=!needCycles&&periods>=.8&&periods<=5&&channels.every(channel=>{
+      const divisions=setup['vpp'+channel]/state['scale'+channel];
       return divisions>=.8&&divisions<=7.2;
     });
     add(id,'将波形调到可读','按 AUTO SET，或手动调节垂直档位与时基，让波形完整显示。',control('auto','scope'),inRange,
@@ -242,15 +245,18 @@ function experiment09Steps(data={}){
       set('sweep-output','开启函数发生器输出','打开发生器 MAIN 输出。','gen','genOn',true);
       scopeReady('sweep',true);
     }
-    const scopeFresh=Math.abs(scope?.frequency-freq)<=freq*.002;
-    const input=scopeFresh?readingRms(scope?.ch1):null;
-    const output=scopeFresh?readingRms(scope?.ch2):null;
-    const inputCalibrated=input>0&&Math.abs(input-3)<=.07;
+    const scopeFresh=scope?.frequency>0&&Math.abs(setup?.frequency-freq)<=freq*.002;
+    const [input,output]=scopeFresh?(scope.acRms??[readingRms(scope.ch1),readingRms(scope.ch2)]):[];
+    // Keep calibration stable across acquisitions. Allow for the scope's
+    // ±0.2% gain variation within the original 3 ± 0.07 Vrms requirement.
+    const calibration=input>0?input/(scope.voltageGain??1):null;
+    const variation=scope?.voltageGain!=null ? .002 : 0;
+    const inputCalibrated=calibration>0&&Math.abs(calibration-3)+calibration*variation<=.07;
     if(input>0||!data.state)add('sweep-calibrate:'+freq,'校准 CH1 输入到 3 Vrms',
       (input>0?'CH1 当前读数为 '+formatReading(input)+' Vrms。':'')+'调节发生器幅值，使 CH1 实测值接近 3.00 Vrms。',
-      control('vpp','gen'),inputCalibrated,{automation:{type:'setting',key:'vpp',value:input>0?clip(state.vpp*3/input,.01,18):6*Math.SQRT2}});
-    if(scopeFresh||!data.state)scopeScale('sweep-scale:'+freq,true);
-    const shift=phaseDifference(scope?.ch1,scope?.ch2,scope?.time,state.frequency);
+      control('vpp','gen'),inputCalibrated,{automation:{type:'setting',key:'vpp',value:calibration>0?clip(state.vpp*3/calibration,.01,18):6*Math.SQRT2}});
+    if(scopeFresh||!data.state)scopeScale('sweep-scale:'+freq,true,output==null);
+    const shift=phaseDifference(scope?.ch1,scope?.ch2,scope?.time,scope?.frequency);
     const reading=inputCalibrated&&output>0&&Number.isFinite(shift)?[freq,input,output,shift,1]:null;
     read('sweep-capture:'+freq,'测量 '+freq+' Hz','读取 CH1 输入和 CH2 输出。'+source,
       'scope','sweep:'+freq,reading,reportIndex>=0&&reading?[recordField(0,7+reportIndex,output)]:[],
@@ -365,7 +371,7 @@ function experiment09Steps(data={}){
   set('feedback-output','开启函数发生器','打开 MAIN 输出，观察两通道。','gen','genOn',true);
   scopeReady('feedback',true);
   finished=beforeInput||measuringUf;
-  const outputPeak=scope?.vpp2/2;
+  const outputPeak=scope?.vpp2>0?setup.vpp2/2:null;
   // Measure the feedback amplifier in its linear region. Driving it to the
   // oscillator's saturated swing clipped the output and understated AuF; keep
   // Uo near 1.0 V amplitude (~2.0 Vpp) so AuF and F=RE1/(RE1+RF+RP) agree.
@@ -438,6 +444,17 @@ function phaseDifference(input,output,time,frequency){
   while(difference>Math.PI)difference-=2*Math.PI;
   while(difference< -Math.PI)difference+=2*Math.PI;
   return difference*180/Math.PI;
+}
+
+function reference09(key,{scope,dmm}){
+  if(key.startsWith('static:')||key==='feedbackResistance')return [dmm];
+  if(key.startsWith('sweep:')){
+    const hz=Number(key.slice(6));
+    return [hz,readingRms(scope.ch1),readingRms(scope.ch2),phaseDifference(scope.ch1,scope.ch2,scope.time,hz),1];
+  }
+  if(key==='feedbackInput')return [scope.vpp1/2,scope.vpp2/2];
+  if(key==='feedbackUf')return [scope.vpp2/2];
+  return [scope.frequency,scope.vpp1/2];
 }
 
 function scoreLab09({captures,values}){
@@ -515,7 +532,7 @@ export function createCourseGuide(course,board){
           key.startsWith('sweep:')||key.startsWith('static:')));
         return {taken:saved.taken,captures};
       },
-      getStep(data){return experiment09Step(data);},
+      getStep(data){return experiment09Step(data);},referenceFor:reference09,
       advance(){},orderOf(step){return order.get(step.id)??-1;},timelineIndex,score:scoreLab09};
   }
   const steps=courseSteps[course.id];

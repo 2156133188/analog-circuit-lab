@@ -1,8 +1,9 @@
 import {rails} from './analog-case-data.js';
 import {reportAnswerFor} from './report-answers.js';
 import {roundReportNumber} from './report-number.js';
+import {defaults, movementKeys} from './shortcuts.js';
 
-const phases=['视角与聚焦','接线与操作','读数与交卷'];
+const phases=['视角与定位','接线与操作','读数与交卷'];
 const display=station=>({type:'display',station});
 const control=(id,station)=>({type:'control',id,station});
 const report={type:'report',station:'record'};
@@ -10,9 +11,9 @@ const chip={type:'chip',station:'board'};
 const lead=id=>({type:'lead',id,station:'home'});
 const scopeKey='intro:scope';
 const labels=['频率 Hz','峰峰值 V'];
-const definitions=[
-  ['intro:view','移动视角：WASD、左键拖动/滚轮、右键切提示','按 W、A、S、D 任一键走一步，左键拖动或滚轮缩放；再点鼠标右键试试隐藏和恢复详细提示。',display('board'),1],
-  ['intro:focus','聚焦仪器：点函数发生器与示波器外壳，各按 Esc 返回','依次点函数发生器和示波器外壳看近景，各按一次 Esc 返回总览。',display('gen'),1],
+const buildDefinitions=keys=>[
+  ['intro:view',`移动镜头 · ${keys.up} 上升，${keys.down} 下降`,`按 ${movementKeys(keys)} 任一键平移。按 ${keys.up} 上升、${keys.down} 下降，左键拖动或滚轮缩放，右键切换提示。`,display('board'),1],
+  ['intro:focus','查看函数发生器和示波器，再回总览',`点击函数发生器和示波器的外壳，可直接切换近景。看完两台仪器后，按 ${keys.overview} 或点击「回总览」。`,display('gen'),1],
   ['wire:genTip','信号源探头 → 分立器件区上接线孔','地夹和示波器已接好。点信号源探头，再点分立器件区上接线孔。',lead('genTip'),2],
   ['chip','用芯片夹将 µA741 装入第二组 8P（可跳过）','点夹具，再点架上的 µA741。移到第二组 8P，亮圈后点下，再点架子放回夹具。',chip,2],
   ['power','打开实验箱总电源','点击总电源，看指示灯亮起。',control('case:POWER','board'),2],
@@ -20,11 +21,15 @@ const definitions=[
   ['output','打开函数发生器 OUTPUT 送出正弦波','点函数发生器的 OUTPUT，让示波器收到信号。',control('genOn','gen'),2],
   ['read','点示波器确认 Freq 与 CH1 Vpp 读数','点示波器看右侧 Measure，找到 Freq 和 CH1 Vpp，再点「确认读数」。',display('scope'),3],
   ['waveform','点顶栏「波形入表」录入 CH1 波形','点顶栏「波形入表」，将鼠标移到绘图区（触屏点绘图区），再点「录入 CH1」。',display('scope'),3],
-  ['compare','打开记录表（J）切换「仿真与实测」','按 J 或点顶栏「记录表」，再点顶部「仿真与实测」，看一眼仿真参照与现场实测两栏。',report,3],
-  ['handout','按 T 打开讲义查看安全提示','按 T 看一页讲义，找出改线前要关什么，读完关闭。',{type:'task',station:'task'},3],
-  ['card','按 J 填频率与峰峰值并提交体验卡','按 J 把频率和峰峰值填入两格。关表后点「提交报告」。',report,3]
+  ['compare',`打开记录表（${keys.report}）切换「仿真与实测」`,`按 ${keys.report} 或点顶栏「记录表」，再点顶部「仿真与实测」，查看仿真参照与现场实测两栏。`,report,3],
+  ['handout',`按 ${keys.handout} 打开讲义查看安全提示`,`按 ${keys.handout} 看一页讲义，找出改线前要关什么，读完关闭。`,{type:'task',station:'task'},3],
+  ['card',`按 ${keys.report} 填频率与峰峰值并提交体验卡`,`按 ${keys.report} 把频率和峰峰值填入两格。关表后点「提交报告」。`,report,3]
 ];
-const timeline=definitions.map(([id,title,text,anchor,phase])=>[id,title,text,anchor.station,anchor,phase]);
+
+export function restoreLab00View(saved={}){
+  const completed=Boolean(saved.move&&saved.camera&&saved.hints&&saved.up==null&&saved.down==null);
+  return {compareVisited:false,up:completed,down:completed,...saved};
+}
 
 export function lab00Connections(terminal){
   return {genGnd:terminal('GND.1'),ch1Gnd:terminal('GND.2'),ch1Tip:terminal('SIGNAL.CH1'),dmmRed:rails.dc1,dmmBlack:terminal('GND.3')};
@@ -44,12 +49,11 @@ function score({captures,values}){
   return {total:2,correct,score:correct*50,errors};
 }
 
-function at(index,overrides){
-  const [id,title,text,anchor,phase]=definitions[index];
-  return {id,title,text,anchor,phase,index,...overrides};
-}
-
-function getStep({state,focused,casePower,caseSettings,chipPhase,solverReady,result,terminal,held,portLabel,leadName,deviceState,captures,taken,values,submitted,skipped}){
+function getStep(definitions,keys,{state,casePower,caseSettings,chipPhase,solverReady,result,terminal,held,portLabel,leadName,deviceState,captures,taken,values,submitted,skipped}){
+  function at(index,overrides){
+    const [id,title,text,anchor,phase]=definitions[index];
+    return {id,title,text,anchor,phase,index,...overrides};
+  }
   const reading=captures[scopeKey];
   if(reading){
     if(!Array.isArray(values['0:2'])||!values['0:2'].length)return at(8,{automation:{type:'lab00Waveform'}});
@@ -59,23 +63,29 @@ function getStep({state,focused,casePower,caseSettings,chipPhase,solverReady,res
     const {entries}=reportAnswerFor({courseId:'00',captures});
     const missing=entries.filter(({field})=>!Number.isFinite(number(values['0:'+field])));
     const text='已确认 '+roundReportNumber(reading[0],1)+' Hz · '+roundReportNumber(reading[1])+' Vpp。';
-    if(missing.length)return at(11,{text:text+' 点击「打开记录表填写」（或按 J / 点左侧纸面）填入两格，关表后提交。',action:'openReport',record:missing});
+    if(missing.length)return at(11,{text:text+` 按 ${keys.report} 或点击「打开记录表填写」填入两格，关表后提交。`,action:'openReport',record:missing});
     if(submitted?.errors.length)return at(11,{id:'review',title:'复核体验卡',text:text+' 查看错项，修改后再交。',action:'result'});
     return at(11,{id:'submit',title:'核对体验卡后点「提交报告」',text:text+' 核对体验卡后提交。',action:'submit'});
   }
   const view=state.lab00;
-  if(!view.move||!view.camera||!view.hints){
-    const remaining=[
-      !view.move&&'按 WASD 任一键移动一步',
-      !view.camera&&'左键拖动旋转视角或滚轮缩放',
-      !view.hints&&'点鼠标右键切换详细提示',
-    ].filter(Boolean);
-    return at(0,{title:remaining.length===3?definitions[0][1]:remaining.join('，'),automation:{type:'lab00View',stage:'view'}});
+  const remaining=[
+    !view.move&&`按 ${movementKeys(keys)} 任一键平移`,
+    !view.up&&`按 ${keys.up} 上升`,
+    !view.down&&`按 ${keys.down} 下降`,
+    !view.camera&&'左键拖动或滚轮缩放',
+    !view.hints&&'右键切换提示',
+  ].filter(Boolean);
+  if(remaining.length){
+    const current=view.move&&!view.up&&!view.down?2:1;
+    const title=remaining.slice(0,current).join('，');
+    const text=remaining.length===current?'完成后继续学习仪器定位。':'接着'+remaining.slice(current).join('，')+'。';
+    return at(0,{title,text,progress:5-remaining.length,automation:{type:'lab00View',stage:'view'}});
   }
-  if(!view.genEsc||!view.scopeEsc){
+  if(!view.overview){
     const automation={type:'lab00View',stage:'focus'};
-    if(view.genEsc)return at(1,{title:'再点示波器外壳看近景，按 Esc 返回总览',anchor:display('scope'),automation});
-    if(view.scopeEsc)return at(1,{title:'再点函数发生器外壳看近景，按 Esc 返回总览',anchor:display('gen'),automation});
+    if(view.genFocus&&view.scopeFocus)return at(1,{title:`按 ${keys.overview} 或点击「回总览」`,automation});
+    if(view.genFocus)return at(1,{title:'接着点击示波器外壳',anchor:display('scope'),automation});
+    if(view.scopeFocus)return at(1,{title:'接着点击函数发生器外壳',anchor:display('gen'),automation});
     return at(1,{secondary:display('scope'),automation});
   }
   const expected={genTip:terminal('KIT.SIG'),...lab00Connections(terminal)};
@@ -108,7 +118,7 @@ function getStep({state,focused,casePower,caseSettings,chipPhase,solverReady,res
   if(!state.genOn)return at(6,{text:'万用表读到 '+result.dmm.toFixed(2)+' V。'+definitions[6][2],automation:{type:'setting',key:'genOn',value:true}});
   if(!state.ch1On||!state.scopeRunning){
     const key=!state.ch1On?'ch1On':'scopeRunning';
-    return at(7,{title:!state.ch1On?'打开示波器 CH1':'按示波器 RUN/STOP 恢复采集',anchor:control(key,'scope'),automation:{type:'setting',key,value:true}});
+    return at(7,{title:!state.ch1On?'打开示波器 CH1':'按示波器 RUN/STOP 恢复采集',anchor:control(!state.ch1On?'ch1':'run','scope'),automation:{type:'setting',key,value:true}});
   }
   const scope=result?.scope;
   if(result?.fault)return at(7,{title:'检查信号与接地',text:result.fault,alert:true});
@@ -121,6 +131,15 @@ function getStep({state,focused,casePower,caseSettings,chipPhase,solverReady,res
   return at(7,{action:'capture',key:scopeKey,reading:[scope.frequency,scope.vpp1]});
 }
 
-export function createLab00Guide(){
-  return {id:'00',mode:'case',phases,timeline,timelineIndex:step=>step?.index??0,getStep,score};
+export function createLab00Guide(keys=defaults){
+  const timeline=[];
+  let definitions;
+  function refreshShortcuts(){
+    definitions=buildDefinitions(keys);
+    // The task drawer retains a reference to this array across edits.
+    timeline.splice(0,timeline.length,...definitions.map(([id,title,text,anchor,phase])=>[id,title,text,anchor.station,anchor,phase]));
+  }
+  refreshShortcuts();
+  return {id:'00',mode:'case',phases,timeline,timelineIndex:step=>step?.index??0,
+    getStep:data=>getStep(definitions,keys,data),refreshShortcuts,score};
 }

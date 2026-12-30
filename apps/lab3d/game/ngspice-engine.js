@@ -2,6 +2,7 @@
 // Uses eecircuit-engine (single-threaded ngspice WASM, ~58 MB flat memory across runs).
 
 import { buildSpiceNetlist } from './ngspice-translator.js';
+import { generatorSamplesPerPeriod } from './generator-panel.js';
 
 let simInstance = null;
 let simInitPromise = null;
@@ -194,7 +195,7 @@ export async function solveCaseWithNgspice(net, options = {}) {
   const measuredNodes = channels.filter(ready).flatMap(k => [l[k + 'Tip'], l[k + 'Gnd']]);
   const nodes = [...new Set([...measuredNodes, ...genNodes, ...(net.oscillator ? [net.oscNodes.out] : [])])];
   let waves = {}, time = [];
-  const samples = 64;
+  const samples = generatorSamplesPerPeriod(net.elements);
 
   if (net.oscillator) {
     f = net.oscHz || 1000;

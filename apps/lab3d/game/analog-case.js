@@ -36,7 +36,7 @@ async function json(url){
   return response.json();
 }
 
-export async function loadAnalogCase({loader,root,course,state,notify,redraw,onReading}){
+export async function loadAnalogCase({loader,root,course,state,notify,redraw,onReading,onWireEdit}){
   assetPromise??=Promise.all([json(path+'geometry.json'),loader.loadAsync(path+'trainer.glb')])
     .catch(error=>{assetPromise=null;throw error;});
   const [[geometry,source],kit]=await Promise.all([assetPromise,json('game/assets/real-case/kits/'+course.id+'.json')]);
@@ -94,7 +94,10 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     }
   }
   const deckBounds=new THREE.Box3().setFromObject(box);
-  const cables=createPatchCables(board,surface,deckBounds);
+  const sockets=geometry.sockets.map(seat=>({
+    center:world(seat),halfWidth:seat.u===1074?1.03:seat.u===756?.9:.52,halfDepth:.52
+  }));
+  const cables=createPatchCables(board,surface,deckBounds,sockets);
   const ring=cables.ring;
   const jumps=new Map();
   const stacks=new Map();
@@ -128,9 +131,32 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       left.push(wire);right.push(wire);lower.push(wire);
     }
   }
+  function snapshotPatches(){
+    const wires=[...jumps.values()];
+    return {patches:wires.map(({a,b})=>[a,b]),patchColors:wires.map(w=>w.color)};
+  }
+  function restorePatches({patches,patchColors}){
+    cancelPatch();
+    // Insertion order determines which plug is on top at a shared socket.
+    const previous=new Map(jumps);
+    jumps.clear();
+    patches.forEach(([a,b],i)=>{
+      const key=signature(a,b),existing=previous.get(key),color=patchColors?.[i];
+      if(existing&&existing.a===a&&(color==null||color===existing.color)){
+        jumps.set(key,existing);
+        previous.delete(key);
+      }else{
+        changePatch(a,b,true,cables.create(color??nextColor++),false);
+      }
+      if(color!=null)nextColor=Math.max(nextColor,color+1);
+    });
+    for(const wire of previous.values())cables.remove(wire);
+    relayCables();
+  }
   function changePatch(a,b,connected,loose,relay=true){
     const key=signature(a,b),existing=jumps.get(key);
     if(!!existing===connected)return;
+    if(relay)onWireEdit?.({type:'patch',connected,...snapshotPatches()});
     if(existing){
       cables.remove(existing);
       jumps.delete(key);
@@ -179,7 +205,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     let nearest=null;
     for(const wire of jumps.values()){
       if(!ray.intersectsBox(wire.bounds))continue;
-      const {nodes}=wire;
+      const nodes=wire.centers;
       // Leave the segments next to both plugs to the socket interaction.
       for(let i=2;i<nodes.length-3;i++){
         if(ray.distanceSqToSegment(nodes[i],nodes[i+1],aim)>.22**2)continue;
@@ -243,8 +269,6 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
       const loose=pending.wire;
       pending=null;showPatchTarget(null);
       changePatch(first.id,port.id,true,loose);
-      loose.awake=true;
-      loose.stillFor=0;
       changed('已接通 '+first.label+' → '+port.label);
     }
     return true;
@@ -358,7 +382,7 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
   function clearSolveTimer(){if(solveTimer){clearTimeout(solveTimer);solveTimer=0;}}
   function ensureWorker(){
     if(worker||closed)return worker;
-    worker=new Worker(new URL('./real-case-solver.js?v=ngspice-v1',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./real-case-solver.js?v=ui-28',import.meta.url),{type:'module'});
     worker.onmessage=({data})=>{
       if(closed)return;
       if(data?.type==='backend'){
@@ -444,8 +468,8 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     return solverBackend;
   }
   function measure(){
-    const key=JSON.stringify([state.leads,state.genOn,state.vpp,state.frequency,state.waveform,
-      state.psuOn,state.voltage,state.negOn,state.negativeVoltage,state.dmmMode,state.dmmRange,state.realCaseRevision]);
+    const key=JSON.stringify([state.leads,state.genOn,state.vpp,state.frequency,state.waveform,state.genOffset,state.genDuty,
+      state.psuOn,state.voltage,state.negOn,state.negativeVoltage,state.dmmMode,state.dmmRange,state.dmmSocket,state.realCaseRevision]);
     if(key===measurementKey)return reading;
     measurementKey=key;
     const net=analogNetwork(panel,kit,state,[...jumps.values()].map(({a,b})=>[a,b]),settings);
@@ -505,13 +529,10 @@ export async function loadAnalogCase({loader,root,course,state,notify,redraw,onR
     get solverReady(){return solvedRevision===revision;},
     get solverBackend(){return solverBackend;},
     setSolverBackend,
-    snapshotCase:()=>({patches:[...jumps.values()].map(({a,b})=>[a,b]),settings:structuredClone(settings)}),
+    snapshotCase:()=>({...snapshotPatches(),settings:structuredClone(settings)}),
+    undoPatch(saved){restorePatches(saved);changed();},
     restoreCase(saved){
-      cancelPatch();
-      const keep=new Set(saved.patches.map(([a,b])=>signature(a,b)));
-      for(const [key,{a,b}] of jumps)if(!keep.has(key))changePatch(a,b,false,undefined,false);
-      for(const [a,b] of saved.patches)changePatch(a,b,true,undefined,false);
-      relayCables();
+      restorePatches(saved);
       settings=structuredClone(saved.settings);
       if(chipHolder&&chipHolder.installed!==settings.chip)chipHolder.setInstalled(settings.chip);
       for(const update of visuals)update();

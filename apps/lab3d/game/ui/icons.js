@@ -1,5 +1,6 @@
 export const ICONS = {
   'arrow-left': '<path d="M19 12H5m7 7-7-7 7-7"/>',
+  undo: '<path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2"/>',
   'arrow-right': '<path d="M5 12h14m-7-7 7 7-7 7"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2 5.2-2Z"/>',
   sliders: '<path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',

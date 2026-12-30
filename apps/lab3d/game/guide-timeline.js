@@ -276,7 +276,7 @@ export function createTimeline(
     y = 18,
     drag;
   const buttons = [],
-    hay = entries.map((e) =>
+    searchText = (e) =>
       (
         e[1] +
         " " +
@@ -286,7 +286,6 @@ export function createTimeline(
       )
         .normalize("NFKC")
         .toLowerCase(),
-    ),
     zoomLabel = panel.querySelector("[data-zoom-reset]"),
     clearBtn = panel.querySelector("[data-search-clear]"),
     transform = () => {
@@ -471,7 +470,7 @@ export function createTimeline(
     updateCurrentButton();
     if (query) {
       const terms = query.split(/\s+/);
-      matches = hay.flatMap((v, i) =>
+      matches = entries.map(searchText).flatMap((v, i) =>
         terms.every((t) => v.includes(t)) ? [i] : [],
       );
       results.hidden = false;
@@ -692,28 +691,30 @@ export function createTimelineTools(
     canAuto = true,
     canRecord = false,
     demo = "idle",
+    demoActive = false,
     demoSync = false,
+    replay = false,
     busy = false,
     running = false,
     status: message = "",
   } = {}) => {
-    const showing = demo !== "idle";
     tools.dataset.demo = demo;
     tools.dataset.running = String(Boolean(running));
-    auto.hidden = showing || !canAuto;
+    auto.hidden = demoActive || !canAuto;
     record.hidden = !canRecord;
-    helpers.hidden = showing || (!canAuto && !canRecord);
+    helpers.hidden = demoActive || (!canAuto && !canRecord);
     auto.disabled = busy;
     record.disabled = busy;
     auto.classList.toggle('lab-btn--primary', !canRecord);
     auto.classList.toggle('lab-btn--accent-soft', canRecord);
     auto.setAttribute('aria-busy', String(running));
     updateDemoToggle(toggle, demo);
-    toggle.disabled = busy && !showing;
+    toggle.disabled = busy && !demoActive;
     sync.checked = demoSync;
+    sync.disabled = replay;
     step.hidden = demo !== "paused";
     step.disabled = busy;
-    stop.hidden = !showing;
+    stop.hidden = !demoActive;
     status.textContent = message;
     status.hidden = !status.textContent;
   };

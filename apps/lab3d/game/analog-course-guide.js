@@ -53,10 +53,11 @@ const load51=[['KIT.Uo','RL.A'],['KIT.GND','RL.B']];
 const rc12=[['RC.P','KIT.RC2'],['RC.C','RC.EXTRA.B']];
 const stages={
   '02':[
-    ...[['KIT.B','基极'],['KIT.C','集电极'],['KIT.E','发射极']].map(([pin,label])=>({
+    ...[['KIT.B','基极'],['KIT.C','集电极'],['KIT.E','发射极']].map(([pin,label],index)=>({
       title:'表 2-1 · 测'+label+'对地电压',phase:'静态工作点',
       leads:{...biGround,dmmRed:pin},read:meterReader,unit:'V',
-      record:reading=>[recordField(0,16+(['KIT.B','KIT.C','KIT.E'].indexOf(pin)),reading[0])],
+      readingText:([value])=>roundReportNumber(value,pin==='KIT.E'?4:3)+' V',
+      record:([value])=>[{page:0,field:16+index,value:roundReportNumber(value,pin==='KIT.E'?4:3)}],
       hint:'按讲义用 RP₁ 调整静态工作点，万用表接 C—E 时应约为 6 V。再测 B、C、E 对地电压。'
     })),
     ...[[30,1,2],[50,4,5],[70,6,7]].map(([input,outputField,gainField])=>({
@@ -243,6 +244,17 @@ export function createAnalogCourseGuide(course){
       setting('ch1','开启 CH1','scope','ch1On',true,'ch1');
       setting('ch2','开启 CH2','scope','ch2On',true,'ch2');
       setting('run','开启示波器采集','scope','scopeRunning',true,'run');
+    }else if(course.id==='02'&&state.dmmMode==='V'&&data.solverReady!==false&&
+        !result?.fault&&Number.isFinite(result?.dmm)&&state.dmmRange>2){
+      // IB is the small difference IE − IC. Resolve UE to 0.1 mV when possible.
+      const voltage=Math.abs(data.rawResult?.dmm??result.dmm);
+      if(recipe.leads.dmmRed==='KIT.E'&&voltage<2){
+        add('dmm','用直流 2 V 档细测发射极电压','当前电压在 2 V 以内。转到直流 2 V 档多读一位，减小计算基极电流和 β 时的舍入误差。',
+          control('dmmMode','dmm'),false,{automation:{type:'setting',key:'dmmMode',value:'dc2v'}});
+      }else{
+        add('dmm','切换到直流 20 V 档','用直流 20 V 档读取静态工作点电压。',control('dmmMode','dmm'),
+          state.dmmRange===20||voltage>20,{automation:{type:'setting',key:'dmmMode',value:'dc20v'}});
+      }
     }else{
       setting('dmm','切换万用表直流电压档','dmm','dmmMode','V');
     }
@@ -272,6 +284,7 @@ export function createAnalogCourseGuide(course){
   return {id:course.id,mode:course.mode,title:'实验 '+course.id+' · 操作时间线',phases,
     timeline:list.map(step=>[step.id,step.title,step.text,step.anchor.station,step.anchor,step.phase]),
     timelineIndex:step=>order.get(step.id)??0,
+    referenceFor:(key,raw)=>recipes[Number(key.split(':')[1])].read(raw),
     ...(score?{score}:{}),
     getStep(data){
       if(data.submitted)return {phase:phases.length,id:'done',title:'实验报告已提交',text:'打开报告复核得分与失分项。',anchor:{type:'report',station:'record'},action:'result'};

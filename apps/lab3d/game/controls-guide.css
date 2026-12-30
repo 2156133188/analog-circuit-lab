@@ -133,7 +133,7 @@
 .lab-tutorial-keys { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .5rem; }
 .lab-tutorial-keys .lab-kbd { color: var(--label-primary); }
 
-.lab-tutorial-progress { display: grid; grid-template-columns: repeat(5, 1fr); gap: .25rem; margin-top: .875rem; }
+.lab-tutorial-progress { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; margin-top: .875rem; }
 .lab-tutorial-progress span { height: .1875rem; border-radius: var(--radius-pill); background: var(--separator); }
 .lab-tutorial-progress [data-state="current"] { background: var(--accent); opacity: .65; }
 .lab-tutorial-progress [data-state="done"] { background: var(--status-success); }

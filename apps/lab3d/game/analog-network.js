@@ -1,4 +1,5 @@
-import {emptyReading,dmmTestConfig,dmmUsesVoltageInput,wienBridgeFrequency} from './real-case-circuit.js';
+import {emptyReading,dmmHasCourseInput,dmmTestConfig,dmmUsesVoltageInput,wienBridgeFrequency} from './real-case-circuit.js';
+import {GENERATOR_RESISTANCE,generatorSource} from './generator-panel.js';
 
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
@@ -31,7 +32,8 @@ export function analogNetwork(panel,kit,state,patches,settings){
   if(settings.freeSwitch)connect(physical('RESET.A'),physical('RESET.B'));
   const reading=emptyReading(), elements=[], drivers=new Map();
   const lead=Object.fromEntries(Object.entries(state.leads).map(([key,id])=>[key,id?node(id):null]));
-  const active=new Set([...patches.flat(),...Object.values(state.leads).filter(Boolean)].map(node));
+  if(!dmmHasCourseInput(state))lead.dmmRed=lead.dmmBlack=null;
+  const active=new Set([...patches.flat().map(node),...Object.values(lead).filter(Boolean)]);
   const kitNode=id=>find(aliases[course]?.[id]??id);
   const add=(type,a,b,value,extra={})=>{if(a&&b&&a!==b)elements.push({type,a,b,value,...extra});};
   const fail=message=>{reading.fault??=message;};
@@ -45,7 +47,7 @@ export function analogNetwork(panel,kit,state,patches,settings){
     const src='source/'+label;
     if(dynamic)elements.push({type:'VSIN',a:src,b,...dynamic});
     else add('V',src,b,volts);
-    add('R',src,a,dynamic?50:.1);
+    add('R',src,a,dynamic?GENERATOR_RESISTANCE:.1);
   }
   const connected=(pin,rail)=>pin&&node(pin)===node(rail);
   if(settings.power){
@@ -57,7 +59,7 @@ export function analogNetwork(panel,kit,state,patches,settings){
   }
   if(state.psuOn)drive(lead.psuPlus,lead.psuMinus,+state.voltage,'外置电源');
   if(state.negOn)drive(lead.negMinus,lead.negCommon,-state.negativeVoltage,'外置负电源');
-  if(state.genOn)drive(lead.genTip,lead.genGnd,0,'信号源',{freq:state.frequency,wave:state.waveform,amp:state.vpp/2});
+  if(state.genOn)drive(lead.genTip,lead.genGnd,0,'信号源',generatorSource(state));
   const differentialInputGround=course==='05'&&lead.genTip===node('KIT.A')&&lead.genGnd===node('KIT.B');
   const measurementGrounds=['ch1Gnd','ch2Gnd','meterGnd',...(differentialInputGround?[]:['genGnd'])]
     .map(key=>lead[key]).filter(Boolean);

@@ -4,6 +4,20 @@ import * as THREE from 'three';
 const clamp=THREE.MathUtils.clamp;
 const smooth=t=>t*t*(3-2*t);
 
+export function snapshotView(camera,target){
+  return {pos:camera.position.clone(),target:target.clone(),fov:camera.fov};
+}
+
+export function applyView(view,camera,target){
+  camera.position.copy(view.pos);
+  target.copy(view.target);
+  camera.fov=view.fov;
+}
+
+export function sameView(a,b){
+  return a.pos.distanceToSquared(b.pos)<1e-8&&a.target.distanceToSquared(b.target)<1e-8&&Math.abs(a.fov-b.fov)<1e-4;
+}
+
 function viewAngles(position,target){
   const vector=target.clone().sub(position);
   return {
@@ -50,7 +64,7 @@ export function createViewTravel(from,to,deck){
     target.set(Math.sin(yaw)*horizontal,Math.cos(yaw)*horizontal,Math.sin(pitch)*distance).add(camera.position);
     camera.fov=THREE.MathUtils.lerp(from.fov,to.fov,move);
     const done=time>=.999;
-    if(done){camera.position.copy(to.pos);target.copy(to.target);camera.fov=to.fov;}
+    if(done)applyView(to,camera,target);
     return done;
   };
 }

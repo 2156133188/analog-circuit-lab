@@ -1,6 +1,6 @@
 import {metrics05,kcmr05} from './analog-course-guide.js';
 import {lab01Specs} from './guide-lab01.js';
-import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-27';
+import {RC_SUBSTITUTIONS,SWEEP_FREQUENCIES,sweepOutputRms} from './compare/schema.js?v=ui-28';
 import {waveformTarget} from './waveform-card.js';
 import {formatReportMeasurement,formatReportResistance,roundReportNumber} from './report-number.js';
 
@@ -41,7 +41,7 @@ function answer02(captures){
   if(q.every(Boolean)){
     const [ub,uc,ue]=[q[0][0],q[1][0],q[2][0]];
     const icq=(12-uc)/2.4,ieq=ue/1.1,ibq=(ieq-icq)*1000,beta=ibq>0?icq/(ibq/1000):0;
-    map['0:16']=roundReportNumber(ub);map['0:17']=roundReportNumber(uc);map['0:18']=roundReportNumber(ue);
+    map['0:16']=roundReportNumber(ub);map['0:17']=roundReportNumber(uc);map['0:18']=roundReportNumber(ue,4);
     map['0:19']=roundReportNumber(ub-ue);map['0:20']=roundReportNumber(uc-ue);map['0:21']=roundReportNumber(icq);
     map['0:22']=roundReportNumber(ieq);map['0:23']=roundReportNumber(ibq);map['0:24']=roundReportNumber(beta);
   }
@@ -398,10 +398,10 @@ function lab01Answer(step,captures){
     const arr=captures['signal:'+a.row];
     const v=arr?.[a.column-1];
     switch(a.column){
-      case 1:return v>=1000?formatReportMeasurement(v,'kHz',.001):formatReportMeasurement(v,'Hz');
-      case 2:return v>=1000?formatReportMeasurement(v,'ms',.001):formatReportMeasurement(v,'μs');
-      case 5:return v<1?formatReportMeasurement(v,'mV',1000):formatReportMeasurement(v,'V');
-      default:return formatReportMeasurement(v,'V');
+      // Use the table's time units so rounding preserves the last LCD digit.
+      case 1:return formatReportMeasurement(v,'Hz');
+      case 2:return formatReportMeasurement(v,'μs');
+      default:return v<1?formatReportMeasurement(v,'mV',1000):formatReportMeasurement(v,'V');
     }
   }
   if(a.page===1&&a.row===0){

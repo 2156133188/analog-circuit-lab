@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import {getLab01Step,scoreLab01,lab01Specs} from './guide-lab01.js';
+import {getLab01Step,scoreLab01,reference01,lab01Specs} from './guide-lab01.js';
 import {roundReportNumber} from './report-number.js';
 import {bindDemoSyncSwitch,buildQuestNodes,createTimeline,createTimelineTools,demoSyncSwitch,helperLabels,timelineIndex,timelineEntries,updateDemoToggle} from './guide-timeline.js';
 import {createGuideAssist} from './guide-assist.js';
+import {instrumentStep,practiceOptions} from './instrument-guide.js';
 import { icon } from './ui/icons.js';
 
 const storageKey='modian-guided-01-original-report-v1';
@@ -59,6 +60,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
           <button type="button" class="lab-btn lab-btn--accent-soft lab-btn--sm" data-help-auto hidden>${helperLabels('帮我做')}</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-panel-record hidden>记录到报告</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-skip-chip hidden>略过夹片</button>
+          <select class="lab-btn lab-btn--toolbar lab-btn--sm" data-practice aria-label="选择可选的仪器调试练习" hidden>
+            <option value="">调试练习（可选）</option>
+            ${practiceOptions.map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}
+          </select>
+          <button type="button" class="lab-btn lab-btn--toolbar lab-btn--sm" data-end-practice hidden>结束练习</button>
           <button type="button" class="lab-btn lab-btn--toolbar lab-btn--warning-hover lab-btn--sm guide-reset-step" data-reset-step hidden>${icon('rotate-ccw',{size:13})} 重置本步</button>
           <section class="guide-principle" hidden>
             <button type="button" class="lab-btn lab-btn--ghost lab-btn--sm" data-more aria-controls="guide-principle-copy" aria-expanded="false">为什么这样做</button>
@@ -135,8 +141,12 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   const navStatusLine=card.querySelector('.guide-nav-status');
   const summary=card.querySelector('.guide-summary');
   let activeStep=null,connectionBusy=false;
-  const orderOf=current=>lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
+  const orderOf=step=>{
+    const current=step?.courseStep??step;
+    return lesson?.orderOf?.(current)??lesson?.timelineIndex?.(current)??timelineIndex(current);
+  };
   const entries=lesson?.timeline??timelineEntries;
+  if(lesson?.refreshShortcuts)window.addEventListener('lab:shortcuts-changed',lesson.refreshShortcuts);
   const timelineCount=entries.length;
   const updateTimeline=createTimeline(drawer,lesson?.timeline,{
     phases,
@@ -160,6 +170,25 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   const primary=card.querySelector('.guide-primary'),peek=card.querySelector('[data-peek]');
   const scratch=drawer.querySelector('.guide-scratch'),collapseButton=card.querySelector('[data-collapse]'),cues=root.querySelector('.guide-cues');
   const panelAuto=card.querySelector('[data-help-auto]'),panelRecord=card.querySelector('[data-panel-record]');
+  const practiceMenu=card.querySelector('[data-practice]'),endPractice=card.querySelector('[data-end-practice]');
+  let practice=null;
+  practiceMenu.onchange=()=>{
+    const key=practiceMenu.value;
+    practiceMenu.value='';
+    if(!key||!intro||practice||helper?.busy||helper?.locked||navigating)return;
+    practice={key,saved:assist.snapshot({temporary:true})};
+    const station=assist.practice(key);
+    focus(station);
+    refresh();
+  };
+  function finishPractice(){
+    if(!practice)return;
+    const {saved}=practice;
+    practice=null;
+    assist.restore(saved,true);
+    refresh();
+  }
+  endPractice.onclick=finishPractice;
   let drawerTrigger=null;
   function syncDemoExitPill(){
     if(demoExitPill)demoExitPill.hidden=root.hidden||!drawer.hidden||!helper?.locked;
@@ -205,8 +234,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   }
   function toggleDrawer(event){setDrawer(drawer.hidden,event.currentTarget);}
   function closeOnEscape(event){
-    if(drawer.hidden||root.hidden||document.querySelector('dialog:modal, dialog[open]:not(.original-reader)'))return;
+    if(drawer.hidden||root.hidden||document.querySelector('dialog[open]'))return;
     if(event.key==='Escape'){
+      if(event.repeat)return;
       event.preventDefault();event.stopPropagation();setDrawer(false);return;
     }
     if(event.key!=='Tab')return;
@@ -309,7 +339,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   introComplete.onclick=()=>{receipt.close();onIntroComplete?.();};
   receipt.querySelector('[data-export-report]').onclick=()=>report.exportReport?.();
   const local=new THREE.Vector3(),projected=new THREE.Vector3();
-  let step,taken=false,active=false,captures={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
+  let step,taken=false,active=false,captures={},references={},submitted=null,forced=false,detailsOpen=false,lastSide=-1;
   let reaction=null,flashUntil=0,keySignature='',lastFrame=0,guideStatus='';
   let layoutDirty=true,sceneDialog=false,linger=null;
   let skippedRows=new Set(),skippedFields=new Set(),skippedSteps=new Set();
@@ -325,12 +355,24 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   resizeObserver.observe(card);
   if(navigation)resizeObserver.observe(navigation);
   if(hudPills)resizeObserver.observe(hudPills);
+  // The panel controls whether a measurement can be recorded. Only then take
+  // a separate reference from this solve, before any later rewiring.
+  function referenceFor(key){
+    const {rawResult,state}=read();
+    return (lesson?.referenceFor??reference01)(key,rawResult,state);
+  }
+  function storeCapture({key,reading,reference=referenceFor(key)}){
+    captures[key]=[...reading];
+    references[key]=[...reference];
+    save();
+  }
   function persistProgress(){
-    return {taken,captures:structuredClone(captures),submitted:structuredClone(submitted),
+    return {taken,captures:structuredClone(captures),references:structuredClone(references),submitted:structuredClone(submitted),
       skippedRows:[...skippedRows],skippedFields:[...skippedFields],skippedSteps:[...skippedSteps]};
   }
   function restoreProgress(saved){
     taken=saved.taken;captures=structuredClone(saved.captures);submitted=structuredClone(saved.submitted);
+    references=structuredClone(saved.references??captures);
     skippedRows=new Set(saved.skippedRows??[]);skippedFields=new Set(saved.skippedFields??[]);skippedSteps=new Set(saved.skippedSteps??[]);
     save();
   }
@@ -343,7 +385,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   }
   if(assist){
     helper=createGuideAssist({onNotice,lesson,assist,report,cursor,point:anchor,refresh:()=>{refresh();layoutDirty=true;},
-      focus:name=>name==='record'?focus('record'):focus(name),onCapture:capture=>{captures[capture.key]=[...capture.reading];save();},
+      focus,isViewVisible,onCapture:storeCapture,referenceFor,
       onReset:restoreProgress,persistent:persistProgress,getStep:()=>activeStep,
       getIndex:activeIndex,isBrowsing:()=>false,exitBrowse,
       getCaptures:()=>captures,getValues:()=>report.values,openHandout:()=>task(),markTaskRead:()=>taskRead(true),
@@ -351,6 +393,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       checkpointStarts:new Set([0,...buildQuestNodes(entries,phases).map(node=>node.startIndex)])
       });
     function toggleDemo(){
+      finishPractice();
       if(helper.demo!=='playing'){setDrawer(false);setCollapsed(false);}
       helper.toggle();
     }
@@ -384,13 +427,20 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       lesson.migrateProgress(JSON.parse(localStorage.getItem(legacyProgressKey))):JSON.parse(current);
     if(saved){
       taken=Boolean(saved.taken);captures=saved.captures??{};submitted=saved.submitted??null;
+      references=saved.references??structuredClone(captures);
       skippedRows=new Set(saved.skippedRows??[]);skippedFields=new Set(saved.skippedFields??[]);skippedSteps=new Set(saved.skippedSteps??[]);
     }
   } catch {}
   helper?.resume();
+  // A student may edit an instrument without advancing the course step.
+  // Keep this final snapshot separate from the step's rewind checkpoint.
+  function saveOnExit(){
+    if(active&&!practice&&!navigating&&activeStep)helper?.saveCheckpoint(activeIndex(),true);
+  }
+  window.addEventListener('pagehide',saveOnExit);
   function save(){
     try{
-      localStorage.setItem(progressKey,JSON.stringify({taken,captures,submitted,
+      localStorage.setItem(progressKey,JSON.stringify({taken,captures,references,submitted,
         skippedRows:[...skippedRows],skippedFields:[...skippedFields],skippedSteps:[...skippedSteps]}));
       guideStatus='';
     }catch{guideStatus='本地存储不可用，本次核对只保留在当前窗口。';}
@@ -452,7 +502,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
             focus('record');
           }else{
             const key=item.page===0?'signal:'+item.row:'device:'+item.row+':'+item.col;
-            delete captures[key];save();refresh();focus('home');
+            delete captures[key];delete references[key];save();refresh();focus('home');
           }
         };
         chips.append(button);
@@ -507,11 +557,11 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       if(stuck>140){navStatus='这一步需要你手动完成，已停在这里。';break;}
       if(current.action==='task'){taken=true;lesson?.advance?.();save();continue;}
       if(current.action==='capture'){
-        if(!captureReady(current.reading)){
+        if(assist.ready===false||!captureReady(current.reading)){
           if(++waited>70){navStatus='仪器读数还没有稳定，已停在这里。';break;}
           await wait(90);continue;
         }
-        captures[current.key]=[...current.reading];save();continue;
+        storeCapture(current);continue;
       }
       if(current.action==='report'||current.action==='openReport'){skipReportStep(current);save();continue;}
       if(['submit','result'].includes(current.action))break;
@@ -537,6 +587,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     refresh();
   }
   async function jumpToTimeline(target,targetId=null){
+    finishPractice();
     if(!helper||navigating||helper.locked||helper.busy)return;
     target=THREE.MathUtils.clamp(Number(target)||0,0,timelineCount-1);
     navStatus='';linger=null;refresh();
@@ -553,6 +604,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     }
   }
   async function rewind(target){
+    finishPractice();
     if(!helper||helper.locked||helper.busy||navigating||target<0||target>activeIndex())return;
     navigating=true;navStatus='';linger=null;
     try{
@@ -567,6 +619,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
   function resetExperiment(){return rewind(0);}
   function resetCurrentStep(){return rewind(activeIndex());}
   function describeObject(current,data){
+    if(current.id==='intro:view')return '键盘与鼠标 · 镜头控制';
     const ref=current.anchor;
     const expected=current.expected;
     if(expected?.port){
@@ -583,6 +636,8 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     return label||station||'实验台';
   }
   function describeCompletion(current){
+    if(current.id==='intro:view')return `已完成 ${current.progress} / 5 项视角操作`;
+    if(current.id==='intro:focus')return '查看两台仪器后回总览';
     if(current.expected?.port)return '导线接入目标孔后自动推进';
     if(current.alert||current.wrong)return '排除提示中的异常后继续';
     if(current.waiting)return '等待仪表给出有效读数';
@@ -600,9 +655,10 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     const values=sandbox?.values??viewValues();
     const data={...read(),values,captures:sandbox?.captures??captures,taken:sandbox?sandbox.taken:taken,
       submitted:sandbox?null:submitted,skipped:sandbox?.skipped??skippedSteps};
-    activeStep=lesson?.getStep(data)??getLab01Step(data);
+    const courseStep=lesson?.getStep(data)??getLab01Step(data);
+    activeStep=instrumentStep(courseStep,data,lesson?.id??'01',practice?.key);
     const next=activeStep,index=activeIndex();
-    helper?.saveCheckpoint(index);
+    if(!practice)helper?.saveCheckpoint(index);
     const changed=step?.id!==next.id;
     const previous=step;
     step=next;
@@ -658,11 +714,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     more.setAttribute('aria-expanded',String(!details.hidden));
     const pair=!lesson&&step.action==='capture'&&step.anchor.station==='scope';
     peek.hidden=!pair;
-    if(pair){
-      const nextView=data.focused==='millivolt'?'scope':'millivolt';
-      peek.querySelector('span').textContent=nextView==='scope'?'看示波器':'看毫伏表';
-      peek.onclick=()=>focus(nextView);
-    }
+    if(pair)updatePeek();
     card.dataset.alert=String(Boolean(step.alert||step.wrong));
     const navigationMessage=navigating?'正在补齐前面步骤的实验台状态与读数…':navStatus||(!helper?.locked&&helper?.status)||'';
     navStatusLine.toggleAttribute('data-notice',Boolean(helper?.status&&!navStatus&&!navigating));
@@ -672,15 +724,21 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       const toolView=helper.view(activeStep);
       const busy=toolView.busy||navigating;
       timelineTools?.({...toolView,busy,status:navigationMessage||toolView.status});
-      const idle=!helper.locked;
+      const idle=!toolView.demoActive;
+      practiceMenu.hidden=!intro||!!practice||!idle||!(step.action==='capture'&&step.key==='intro:scope'||data.captures['intro:scope']);
+      practiceMenu.disabled=busy;
+      endPractice.hidden=!practice;
+      endPractice.disabled=busy;
+      endPractice.textContent=step.practiceComplete?'返回实验':'结束练习';
       demoSync.checked=toolView.demoSync;
+      demoSync.disabled=toolView.replay;
       demoSync.closest('label').hidden=idle;
       demoToggle.hidden=false;
-      demoStop.hidden=toolView.demo==='idle';
+      demoStop.hidden=idle;
       updateDemoToggle(demoToggle,toolView.demo);
       demoStep.hidden=toolView.demo!=='paused';
       demoStep.disabled=busy;
-      panelAuto.hidden=!idle||!toolView.canAuto;
+      panelAuto.hidden=!idle||!toolView.canAuto||!!step.practiceComplete;
       panelAuto.disabled=busy;
       panelAuto.setAttribute('aria-busy',String(toolView.running));
       panelRecord.hidden=!idle||!toolView.canRecord;
@@ -724,6 +782,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     scratch.replaceChildren(title,list);
   }
   function perform(){
+    if(practice)return;
     navStatus='';
     refresh();
     if(helper?.locked||navigating)return;
@@ -739,7 +798,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
         refresh();return;
       }
       const capture=step;
-      captures[capture.key]=[...capture.reading];save();refresh();
+      storeCapture(capture);refresh();
       if(capture.page===0||capture.row===0)report.openGuide(capture.page,capture.row,capture.column);
     }else if(step.action==='report'){
       openReport();
@@ -748,7 +807,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     }else if(step.action==='result')showResults();
   }
   function submitNow(){
-    submitted=lesson?.score?.({captures,values:report.values})??scoreLab01(captures,report.values);
+    submitted=lesson?.score?.({captures:references,values:report.values})??scoreLab01(references,report.values);
     if(intro&&submitted.correct===2&&submitted.errors.length===0){
       try{localStorage.setItem('lab3d.tutorial.done','1');}catch{}
     }
@@ -824,12 +883,27 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     return '';
   }
   function jumpToCue(ref){
+    onLocate?.();
     linger=null;forced=true;layoutDirty=true;wake();flash('curieux');
     focusRef(ref);
   }
   function occupiedRects(){
     return [card,navigation,hudPills,details.hidden?null:details,navStatusLine.hidden?null:navStatusLine,drawer.hidden?null:drawer].map(element=>element?.getBoundingClientRect())
       .filter(rect=>rect?.width&&rect.height);
+  }
+  function isViewVisible(ref){
+    if(!ref||document.querySelector('dialog[open]'))return false;
+    const {clientWidth:width,clientHeight:height}=canvas;
+    const world=anchor(ref);
+    const point=project(world,width,height);
+    if(!point||!visible(world,ref,true))return false;
+    const cover=document.elementFromPoint(point.x,point.y);
+    return cover===canvas||cover===null;
+  }
+  function updatePeek(){
+    const nextView=isViewVisible({type:'display',station:'millivolt'})?'scope':'millivolt';
+    peek.querySelector('span').textContent=nextView==='scope'?'看示波器':'看毫伏表';
+    peek.onclick=()=>{onLocate?.();focus(nextView);};
   }
   function updateCues(data,width,height,occupied,unit){
     const wanted=[];
@@ -963,13 +1037,14 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     if(!layoutDirty)return more();
     layoutDirty=false;
     const data=read();
+    if(!peek.hidden)updatePeek();
     const occupied=occupiedRects();
     const ref=linger?.anchor??step.anchor;
     const world=anchor(ref);
     const {clientWidth:width,clientHeight:height}=canvas;
     const point=project(world,width,height);
     const real=Boolean(point&&visible(world,ref));
-    const dmm=data.focused==='dmm';
+    const dmm=ref.station==='dmm';
     card.classList.toggle('guide-offscreen',!real);
     locate.classList.toggle('lab-btn--accent-soft',!real||Boolean(locateTimer));
     if(step.id==='done'&&!linger&&!reaction){hideCues();return more();}
@@ -981,8 +1056,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     // Keep the multimeter's digits visible when guiding a reading.
     if(!linger&&ref.type==='display'&&ref.station==='dmm')point.y+=50;
     const aligned=!linger&&step.aim&&world.distanceTo(camera.position)<43&&data.candidate===ref.id;
-    const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!data.focused;
-    const reading=step.action==='capture'&&data.focused===step.anchor.station&&!forced&&!dmm;
+    const detail=step.subtle||step.action==='capture'?visible(world,ref,true):false;
+    const quiet=step.subtle&&!forced&&!step.wrong&&!reaction&&!detail;
+    const reading=step.action==='capture'&&detail&&!forced&&!dmm;
     const blocked=data.interacting&&ref.type==='control'&&!dmm;
     if(!linger&&(quiet||reading||blocked))return more();
 
@@ -1005,25 +1081,29 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
     bubble.textContent=linger?'✓ 完成':characters.length>18?characters.slice(0,17).join('')+'…':label;
     bubble.dataset.mood=linger?'done':warning?'confus':'attentif';
     bubble.hidden=false;
-    const face=['scope','gen','dmm','millivolt'].includes(data.focused);
+    const face=['scope','gen','dmm','millivolt'].includes(data.framedStation)||(detail&&ref.type==='display');
     const protect=face?{left:width*(dmm?.19:.24),right:width*(dmm?.66:.76),top:height*(dmm?.14:.17),bottom:height*(dmm?.95:.83)}:
-      data.focused==='record'&&ref.type!=='report'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
+      data.framedStation==='record'&&ref.type!=='report'?{left:width*.23,right:width*.77,top:height*.22,bottom:height*.82}:null;
     positionLabel(point,width,height,occupied,protect,unit);
     return more();
   }
   return {
     get step(){return step;},
+    isViewVisible,
     getCaptures:()=>structuredClone(captures),
+    getReferences:()=>structuredClone(references),
     get drawerOpen(){return !drawer.hidden;},
     get hintsVisible(){return hintsVisible;},
     toggleHints:()=>setHintsVisible(!hintsVisible),
     setHintsVisible,
     get demoLocked(){return !!helper?.locked;},
     get operationLocked(){return Boolean(helper?.locked||helper?.busy||navigating);},
+    get wiringLocked(){return Boolean(helper?.locked||helper?.running||navigating);},
     stopDemo,
     refresh,
     frame,
     setActive(value){
+      if(!value)saveOnExit();
       active=value;layoutDirty=true;root.hidden=!value;
       syncDemoExitPill();
       if(value)refresh();
@@ -1055,7 +1135,9 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       save();refresh();
     },
     get cardInset(){return 0;},
+    get bottomClearance(){return root.hidden?0:Math.max(0,innerHeight-card.getBoundingClientRect().top);},
     dispose(){
+      window.removeEventListener('pagehide',saveOnExit);
       clearTimeout(resetTimer);
       clearTimeout(locateTimer);
       if(demoExitPill){
@@ -1066,6 +1148,7 @@ export function createGuide({camera,canvas,report,read,anchor,visible,focus,onLo
       helper?.dispose();
       resizeObserver.disconnect();
       window.removeEventListener('keydown',closeOnEscape,true);
+      if(lesson?.refreshShortcuts)window.removeEventListener('lab:shortcuts-changed',lesson.refreshShortcuts);
       window.removeEventListener('lab:reader-toggle',onReaderToggle);
       if(openReaders.size)document.body.style.removeProperty('--reader-guide-clearance');
       navToggle?.removeEventListener('click',toggleDrawer);

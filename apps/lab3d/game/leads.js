@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { worldPoint, stationAngle, worldPointInto, localPointInto } from './layout.js';
+import { DMM_RED_SOCKETS, DMM_VOLTAGE_SOCKET } from './real-case-circuit.js';
 
 // Reusable scratch values for the per-frame rope physics and tube updates so the
 // hot loop performs zero temporary allocations.
@@ -28,7 +29,7 @@ const TUBE_INDICES=(()=>{
 })();
 
 // All positions are Blender centimetres, with Z up.
-export function createLeads({ scene, course, courseTargets, boardBounds, extraSockets, onConnect = () => {}, onInteraction = () => {}, lowPower = () => false }) {
+export function createLeads({ scene, course, courseTargets, boardBounds, extraSockets, getDmmSocket = () => DMM_VOLTAGE_SOCKET, onConnect = () => {}, onInteraction = () => {}, onWireEdit, lowPower = () => false }) {
   const data = window.BENCH_WIRING;
   if (!data) throw new Error('BENCH_WIRING must be loaded before leads.js');
   const v = a => new THREE.Vector3(...a);
@@ -345,28 +346,28 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       branches[plug]={split,dir};
       const jacket=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),dark); jacket.position.copy(split); group.add(jacket);
     }
-    if((plug==='dmmRed'||plug==='dmmBlack')&&!dmmTails[plug]){
-      // Probe cables leave the front jacks, arc over the front edge and rest on
-      // the bench outside the meter, so they never lie across the dial/display.
-      const s=socket(plug), dir=socketDir(plug);
-      // Both probe leads curve around the right-front corner of the meter
-      // instead of sweeping across the dial or the lower faceplate.
-      const cfg=plug==='dmmRed'
-        ? {split:[36.2,-28.6,0],pts:[[36.0,-26.2,4.9],[36.1,-27.6,3.4],[36.2,-28.4,2.1]]}
-        : {split:[34.0,-28.6,0],pts:[[34.0,-26.2,4.9],[34.0,-27.6,3.4],[34.0,-28.4,2.1]]};
-      const split=v(worldPoint('dmm',cfg.split));
-      split.z=support(split.x,split.y)+.25;
-      const points=[s.clone().addScaledVector(dir,.62),...cfg.pts.map(p=>v(worldPoint('dmm',p))),split.clone()];
-      const tailWire=wire(cableColor,.14);
-      tailWire.mesh.geometry.dispose();
-      tailWire.mesh.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,false,'centripetal'),32,.14,7,false);
-      dmmTails[plug]={split,dir:new THREE.Vector3(-1,-.15,0).normalize()};
-    }
   }
   // Instrument-side strain relief stays fixed to its socket.
-  for(const plug of new Set(specs.map(([,plug])=>plug))) {
+  const dmmAlternates=DMM_RED_SOCKETS.filter(key=>key!==DMM_VOLTAGE_SOCKET&&extraSockets[key]);
+  for(const plug of new Set([...specs.map(([,plug])=>plug),...dmmAlternates])) {
     const fixed=new THREE.Group(); fixed.position.copy(socket(plug)); fixed.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),socketDir(plug)); group.add(fixed);
-    if(extraSockets[plug]?.kind==='bnc'){
+    if(plug.startsWith('dmm')){
+      const isBlack=plug==='dmmBlack';
+      cyl(.24,.24,.38,steel,.18,fixed);
+      cyl(.30,.25,.52,isBlack?black:red,.62,fixed);
+      cyl(.24,.24,.20,dark,.98,fixed);
+      // Route the cable toward the front edge of the meter below its printed scale.
+      const x=isBlack?34:plug===DMM_VOLTAGE_SOCKET?36.2:30.3;
+      const split=v(worldPoint('dmm',[x,-28.6,0]));
+      split.z=support(split.x,split.y)+.25;
+      const points=[fixed.position.clone().addScaledVector(socketDir(plug),1.03),
+        ...[[x,-26.2,4.9],[x,-27.6,3.4],[x,-28.4,2.1]].map(p=>v(worldPoint('dmm',p))),split];
+      const tail=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,false,'centripetal'),32,.14,7,false),
+        mat(isBlack?0x24292c:0xc72c32,.7));
+      tail.castShadow=true;
+      group.add(tail);
+      dmmTails[plug]={split,dir:new THREE.Vector3(-1,-.15,0).normalize(),fixed,tail};
+    }else if(extraSockets[plug]?.kind==='bnc'){
       cyl(.56,.56,.42,chrome,.17,fixed,32);
       cyl(.61,.61,.17,steel,.43,fixed,32);
       cyl(.43,.54,.26,dark,.64,fixed,24);
@@ -375,6 +376,11 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }else{
       cyl(.24,.24,.38,steel,.18,fixed); cyl(.30,.25,.52,dark,.62,fixed); cyl(.24,.24,.20,black,.98,fixed);
     }
+  }
+  let activeDmmSocket;
+  function requestedDmmSocket(){
+    const key=getDmmSocket();
+    return dmmTails[key]&&DMM_RED_SOCKETS.includes(key)?key:DMM_VOLTAGE_SOCKET;
   }
   const targets = courseTargets ?? Object.entries(data.points).map(([id,pos])=>({id,slot:id,pos:v(worldPoint('board',pos))}));
   // Physically separate ground contacts all represent the same electrical node.
@@ -418,7 +424,19 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }
     return best;
   }
+  // Picking up a seated probe opens the circuit immediately, but moving it to
+  // another socket should only create one undo entry.
+  let pickup=null;
+  function origin(lead) {
+    const port=lead.animation?.target??lead.connected;
+    return {type:'lead',id:lead.id,port,position:port===null?(lead.animation?.to??lead.obj.position).toArray():null};
+  }
+  function finishPickup(port) {
+    if(pickup&&pickup.port!==port)onWireEdit?.(pickup);
+    pickup=null;
+  }
   function setHeld(lead) {
+    pickup=origin(lead);
     if(lead.connected!==null){
       lead.connected=null; lead.slot=null; onConnect(lead.id,null);
       lead.detach={from:lead.obj.position.clone(),axis:new THREE.Vector3(0,0,1).applyQuaternion(lead.obj.quaternion),elapsed:0};
@@ -479,14 +497,17 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       height=support(spot.x,spot.y)+.17;
       lead.animation={from:lead.obj.position.clone(),to:spot.clone().setZ(height),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.35};
     }
+    finishPickup(lead.animation.target);
     candidate=null;onInteraction();return true;
   }
   function cancel() {
     if(!held)return;
+    finishPickup(null);
     const lead=held; held=null; cursor.visible=false; candidate=null;onInteraction();
     lead.animation={from:lead.obj.position.clone(),to:lead.start.clone(),target:null,fromQ:lead.obj.quaternion.clone(),toQ:lead.idleQ,elapsed:0,duration:.4};
   }
   function reset() {
+    pickup=null;
     held=null; candidate=null; cursor.visible=false;
     for(const lead of leads) {
       if(lead.connected!==null) onConnect(lead.id,null);
@@ -498,6 +519,10 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     const target=port===null?null:targets.find(item=>item.id===port);
     if(!lead||(port!==null&&!target))return false;
     if(held)cancel();
+    if(animate){
+      const before=origin(lead);
+      if(before.port!==port)onWireEdit?.(before);
+    }
     lead.detach=null;
     const angle={genTip:-.38,ch1Tip:.38,dmmRed:-.26,dmmBlack:.26}[id]??0;
     const orientation=target?new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),angle):lead.idleQ;
@@ -513,8 +538,29 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     }
     return true;
   }
+  function undoLead(before=pickup) {
+    if(!before)return;
+    const {id,port,position}=before;
+    const lead=leads.find(item=>item.id===id);
+    const previous=lead.connected;
+    pickup=held=candidate=null;
+    cursor.visible=false;
+    setConnection(id,port,false);
+    if(position)lead.obj.position.fromArray(position);
+    update(0,null);
+    if(previous!==port)onConnect(id,port);
+    onInteraction();
+  }
   function update(elapsed,raycaster) {
     const dt=Math.min(.05,Math.max(0,elapsed||0)); time+=dt;hoverChanged=false;
+    const redSocket=requestedDmmSocket();
+    if(activeDmmSocket!==redSocket){
+      activeDmmSocket=redSocket;
+      for(const plug of DMM_RED_SOCKETS){
+        const route=dmmTails[plug];
+        if(route)route.fixed.visible=route.tail.visible=plug===redSocket;
+      }
+    }
     heldConverging=false;markerAnimating=false;
     if(held && raycaster) {
       const p=pointer(raycaster); candidate=closest(p,raycaster);
@@ -564,7 +610,7 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
       _endTmp.set(0,0,lead.obj.userData.cableZ);
       lead.obj.localToWorld(_endTmp);
       _tailTmp.set(0,0,1).applyQuaternion(lead.obj.quaternion).normalize();
-      const dmmTail=dmmTails[lead.plug];
+      const dmmTail=dmmTails[lead.plug===DMM_VOLTAGE_SOCKET?activeDmmSocket:lead.plug];
       const branch=branches[lead.plug];
       if(branch) _startTmp.copy(branch.split).addScaledVector(branch.dir,-1.35);
       else if(dmmTail) _startTmp.copy(dmmTail.split);
@@ -587,9 +633,9 @@ export function createLeads({ scene, course, courseTargets, boardBounds, extraSo
     const lead=leads.find(item=>item.id===id);
     return lead?lead.obj.localToWorld(new THREE.Vector3(0,0,lead.obj.userData.cableZ*.5)):null;
   }
-  return {trace,leadPosition,pick,pickHit,hover,press,update,cancel,reset,setConnection,
+  return {trace,leadPosition,pick,pickHit,hover,press,update,cancel,reset,setConnection,undoLead,
     get connecting(){return leads.some(lead=>lead.animation);},
-    get moving(){return hoverChanged || heldConverging || markerAnimating ||
+    get moving(){return activeDmmSocket!==requestedDmmSocket() || hoverChanged || heldConverging || markerAnimating ||
       leads.some(l=>l.animation||l.wire.awake);},
     get candidate(){return candidate?.id||null;},get candidateLabel(){return candidate?.label; },get targets(){return targets},get held(){return held?.id||null;},markers,group,info:{negMinus:{name:'负电源 −V 蓝线'},negCommon:{name:'负电源 0V 灰线'},meterTip:{name:'交流毫伏表测量夹'},meterGnd:{name:'交流毫伏表地夹'},psuPlus:{name:'电源正极',color:'红色'},psuMinus:{name:'电源负极',color:'黑色'},genTip:{name:'信号源探头',color:'黄色'},genGnd:{name:'信号源地夹',color:'黑色'},ch1Tip:{name:'示波器 CH1 探头',color:'黄色'},ch1Gnd:{name:'CH1 地夹',color:'黑色'},ch2Tip:{name:'示波器 CH2 探头',color:'蓝色'},ch2Gnd:{name:'CH2 地夹',color:'黑色'},dmmRed:{name:'万用表红表笔',color:'红色'},dmmBlack:{name:'万用表黑表笔',color:'黑色'}}};
 }

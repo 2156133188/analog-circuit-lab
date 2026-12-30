@@ -1,4 +1,5 @@
 """Export the two editable GW Instek models as lightweight workbench assets."""
+import sys
 from pathlib import Path
 
 import bpy
@@ -18,6 +19,11 @@ PRESETS = {
             "CH1 VOLTS/DIV": "scale1", "CH2 VOLTS/DIV": "scale2", "TIME/DIV": "timebase",
             "CH 1": "ch1", "CH 2": "ch2", "Autoset": "auto", "Run/Stop": "run",
             "SINGLE": "single", "FORCE": "force", "CH1 position": "pos1", "CH2 position": "pos2",
+            "Measure": "scopeMeasure", "VARIABLE": "scopeVariable", "Cursor": "scopeCursor",
+            "Save/Recall": "scopeSaveRecall", "MENU · Trigger": "scopeTrigMenu",
+            "Trigger level": "scopeTrigLevel", "Horizontal position": "scopeHPos",
+            "MENU · Horizontal": "scopeHMenu",
+            **{f"Soft {i}": f"scopeF{i}" for i in range(1, 6)},
         },
     },
     "AFG-2005": {
@@ -30,6 +36,7 @@ PRESETS = {
             "AMPL": "vpp", "FUNC": "waveform", "Enter": "genEnter",
             "Left": "genLeft", "Right": "genRight", "Hz/Vpp": "genUnit",
             "kHz/Vrms": "genKiloRms", "MHz/dBm": "genMegaDbm",
+            "OFST": "genOffset", "DUTY": "genDuty", "%": "genPercent", "Shift": "genShift",
             **{"Digit " + key: "digit" + key for key in "0123456789."},
             "Digit +/-": "digit-",
         },
@@ -62,7 +69,7 @@ def join_parts(parts, name, origin, parent):
     return first
 
 
-def export(model, preset):
+def export(model, preset, output):
     bpy.ops.wm.open_mainfile(filepath=str(MODELS / (model + ".blend")))
     root = bpy.data.objects[model]
     root["station"] = preset["station"]
@@ -82,6 +89,7 @@ def export(model, preset):
     graph = bpy.context.evaluated_depsgraph_get()
     batches = {"fixed": []}
     pivots = {"fixed": Vector((0, 0, 0))}
+    pushbuttons = {}
     for part in list(bpy.context.scene.objects):
         if part in (root, screen):
             continue
@@ -95,11 +103,24 @@ def export(model, preset):
                 bpy.data.objects.remove(part, do_unlink=True)
             continue
 
-        control = part if part.get("component") else part.parent
-        panel_label = control.get("panel_label", control.name.removeprefix("ENCODER · "))
-        key = preset["keys"].get(panel_label, "fixed") if control.get("component") else "fixed"
+        control = part
+        while control is not None and not control.get("component"):
+            control = control.parent
+        key = "fixed"
+        if control is not None:
+            panel_label = control.get("panel_label", control.name.removeprefix("ENCODER · "))
+            key = preset["keys"].get(panel_label, "fixed")
+        if part != control and any(word in part.name.lower() for word in ("gasket", "seal", "washer", "collar")):
+            key = "fixed"
         if key != "fixed":
             pivots[key] = control.matrix_world.translation.copy()
+            if control.get("component") == "pushbutton":
+                # Source keys press along Blender local +Y, which exports as glTF -Z.
+                # Scale the stroke to the cap thickness; the static fascia stays in place.
+                axis = (control.matrix_world.to_3x3() @ Vector((0, 1, 0))).normalized()
+                depth = (max(c[1] for c in control.bound_box) - min(c[1] for c in control.bound_box))
+                stroke_cm = min(.12, depth * 100 * .65)
+                pushbuttons[key] = ([axis.x, axis.z, -axis.y], stroke_cm)
         # Freeze both mesh and lettering without modifying the source blend.
         mesh = bpy.data.meshes.new_from_object(part.evaluated_get(graph))
         mesh.transform(part.matrix_world)
@@ -115,14 +136,23 @@ def export(model, preset):
         if key != "fixed":
             node["gameKey"] = key
             node["instrumentControl"] = True
+            if key in pushbuttons:
+                node["pressAxis"], node["pressDepthCm"] = pushbuttons[key]
     bpy.ops.export_scene.gltf(
-        filepath=str(OUTPUT / (model + ".glb")), export_format="GLB",
+        filepath=str(output / (model + ".glb")), export_format="GLB",
         export_extras=True, export_texcoords=False, export_animations=False,
         export_cameras=False, export_lights=False, export_yup=True,
     )
 
 
 if __name__ == "__main__":
-    OUTPUT.mkdir(exist_ok=True)
+    # An explicit output directory keeps intermediate GLBs out of the runtime
+    # assets while optimize_glb.py and bake_panel_textures.py process them.
+    if "--" not in sys.argv or len(sys.argv) != sys.argv.index("--") + 2:
+        raise SystemExit("Usage: blender -b --python export-instruments.py -- <staging directory>")
+    output = Path(sys.argv[-1]).resolve()
+    if output == OUTPUT:
+        raise SystemExit("Export to a staging directory before optimizing and baking the runtime GLBs.")
+    output.mkdir(parents=True, exist_ok=True)
     for name, data in PRESETS.items():
-        export(name, data)
+        export(name, data, output)

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import {stationAngle,worldPoint} from './layout.js';
 import {batchRigid} from './classroom.js';
 import {applyLabMaterialStyle} from './material-quality.js';
+import {generatorReadout,generatorShape,generatorWaveforms} from './generator-panel.js';
+import {scopeDisplay} from './scope-panel.js';
+import {drawScopeDisplay} from './scope-screen.js';
 
 // Model coordinates are metre-scale Blender geometry with the origin at the front of the case.
 const models={
@@ -18,7 +21,7 @@ export function instrumentFace(station){
 
 export async function loadInstruments(loader){
   return Object.fromEntries(await Promise.all(Object.entries(models).map(async ([station,spec])=>{
-    const {scene:asset}=await loader.loadAsync('game/assets/instruments/'+spec.model+'.glb');
+    const {scene:asset}=await loader.loadAsync('game/assets/instruments/'+spec.model+'.glb?v=ui-28');
     const group=new THREE.Group();
     group.name=spec.model;
     group.userData.station=station;
@@ -65,6 +68,7 @@ export async function loadInstruments(loader){
       if(o.userData.socketKey)sockets[o.userData.socketKey]={
         position:o.getWorldPosition(new THREE.Vector3()),
         direction:station==='dmm'?new THREE.Vector3(0,0,1):direction.clone(),
+        label:o.userData.socketLabel,
         kind:o.userData.socketKind==='banana'?'banana':'bnc'
       };
       if(o.userData.instrumentControl){
@@ -72,32 +76,46 @@ export async function loadInstruments(loader){
         o.traverse(part=>{
           if(part.isMesh&&!/底部垫圈|密封圈/.test(part.name))visuals.push(part);
         });
+        const {pressAxis,pressDepthCm}=o.userData;
+        const meterButton=station==='dmm'&&o.userData.gameKey!=='dmmMode';
+        const motion=pressAxis&&pressDepthCm
+          ? {parts:[o],axis:new THREE.Vector3().fromArray(pressAxis).transformDirection(o.matrixWorld),depth:pressDepthCm}
+          : meterButton?{parts:visuals,axis:new THREE.Vector3(0,0,-1),depth:.11}:null;
         if(o.userData.widthCm&&o.userData.heightCm){
+          const position=o.getWorldPosition(new THREE.Vector3());
+          if(meterButton)position.z=new THREE.Box3().setFromObject(visuals[0]).max.z+.025;
           controls.set(o.userData.gameKey,{
-            position:o.getWorldPosition(new THREE.Vector3()),
-            width:o.userData.widthCm,height:o.userData.heightCm,visuals
+            position,width:o.userData.widthCm,height:o.userData.heightCm,visuals,motion
           });
           return;
         }
         const geometryBounds=new THREE.Box3();
-        o.traverse(part=>{
-          if(!part.isMesh)return;
+        const partToGroup=new THREE.Matrix4();
+        for(const part of visuals){
           part.geometry.computeBoundingBox();
-          geometryBounds.union(part.geometry.boundingBox.clone().applyMatrix4(toLocal.clone().multiply(part.matrixWorld)));
-        });
+          geometryBounds.union(part.geometry.boundingBox.clone().applyMatrix4(partToGroup.multiplyMatrices(toLocal,part.matrixWorld)));
+        }
         const size=geometryBounds.getSize(new THREE.Vector3());
         const position=geometryBounds.getCenter(new THREE.Vector3());
-        // Put the pick plane just above the face so a lying meter stays easy to press.
-        position.y=station==='dmm'?geometryBounds.max.y+.02:geometryBounds.min.y-.035;
+        // Keep the picking surface at the cap's unpressed position.
+        position.y=geometryBounds.min.y-.035;
         group.localToWorld(position);
-        controls.set(o.userData.gameKey,{position,width:size.x+.1,height:size.z+.1,visuals});
+        controls.set(o.userData.gameKey,{position,width:size.x,height:size.z,visuals,motion});
       }
     });
     if(station==='dmm'){
-      // The glTF socket anchors sit ~1 cm below the jack surface. Lift them just
-      // above the case so the probe plugs seat on the jacks instead of sinking
-      // into the meter body.
-      for(const socket of Object.values(sockets))socket.position.z=Math.max(socket.position.z+.12,4.26);
+      const rims=new Map();
+      asset.traverse(o=>{
+        const match=o.name.match(/^插孔_(.+)_[红黑]_外圈$/);
+        if(o.isMesh&&match)rims.set(match[1],new THREE.Box3().setFromObject(o));
+      });
+      for(const socket of Object.values(sockets)){
+        const rim=rims.get(socket.label);
+        if(!rim)continue;
+        socket.position.z=rim.max.z;
+        socket.width=rim.max.x-rim.min.x;
+        socket.height=rim.max.y-rim.min.y;
+      }
       // Use the real glass envelope for the live LCD so it sits exactly in the
       // bezel instead of inheriting the anchor's slightly offset origin.
       let glass=null;
@@ -131,102 +149,67 @@ export async function loadInstruments(loader){
   })));
 }
 
-const waves={
-  sine:[[0,0],[.15,-.75],[.30,-1],[.50,0],[.70,1],[.85,.75],[1,0]],
-  square:[[0,.8],[0,-.8],[.5,-.8],[.5,.8],[1,.8]],
-  ramp:[[0,.85],[1,-.85],[1,.85]],
-  pulse:[[0,.8],[.2,.8],[.2,-.8],[.55,-.8],[.55,.8],[1,.8]]
-};
-export const waveforms=Object.keys(waves);
+export const waveforms=generatorWaveforms;
 
-export function drawGenerator(c,state,{selected,entry,digit}){
+export function drawGenerator(c,state,panel){
+  const {selected,entry,digit,shift,fields,source,load,on}=panel?.fields?panel:generatorReadout(state,panel);
   const ink='#9de1c9', muted='#559386';
   c.fillStyle='#101f24';c.fillRect(0,0,640,480);
   c.strokeStyle=ink;c.lineWidth=3;c.beginPath();
-  const wave=waves[state.waveform]??waves.sine;
-  wave.forEach(([x,y],i)=>{
-    if(i)c.lineTo(56+x*58,58+y*14);
-    else c.moveTo(56+x*58,58+y*14);
+  const {timing}=source;
+  const phases=timing
+    ?[0,timing.delay,timing.delay+timing.rise,timing.delay+timing.rise+timing.hold,
+      timing.delay+timing.rise+timing.hold+timing.fall,1]
+    :Array.from({length:33},(_,i)=>i/32);
+  phases.forEach((phase,i)=>{
+    const x=56+phase*58,y=58-generatorShape(source,phase)*14;
+    if(i)c.lineTo(x,y);
+    else c.moveTo(x,y);
   });
   c.stroke();
-  c.textAlign='right';c.font='20px Consolas, monospace';c.fillStyle=state.genOn?ink:muted;
-  c.fillText(state.genOn?'OUTPUT':'OUTPUT OFF',596,64);
+  c.textAlign='right';c.font='20px Consolas, monospace';c.fillStyle=on?ink:muted;
+  c.fillText(on?'OUTPUT':'OUTPUT OFF',596,64);
   c.textAlign='left';
-  function field(x,y,w,h,label,value,unit,active,large=false){
+  c.fillStyle=ink;c.fillText(load,141,64);
+  if(shift)c.fillText('SHIFT',265,64);
+  function field(x,y,w,h,label,key,large=false){
+    const active=selected===key;
+    const {value:committed,unit}=fields[key];
+    const value=active&&entry?entry:committed;
     c.strokeStyle=active?ink:muted;c.lineWidth=2;c.strokeRect(x,y,w,h);
     c.fillStyle=active?ink:muted;c.font='18px Consolas, monospace';c.fillText(label,x+13,y+h-13);
     c.font=(large?'58':'43')+'px Consolas, monospace';c.textAlign='right';
-    const right=x+w-(large?100:59),baseline=y+(large?75:63);
-    c.fillText(value,right,baseline,w-(large?118:71));
+    const right=x+w-14,baseline=y+(large?75:63),maxWidth=w-28;
+    c.fillText(value,right,baseline,maxWidth);
     if(active&&digit!==null&&!entry){
-      const parts=value.split('.');
-      const characters=[...value].map((ch,i)=>ch!=='.'&&(parts[0].length-(i<parts[0].length?i+1:i))===digit?i:-1);
-      const index=characters.find(i=>i>=0);
-      if(index>=0){
-        const a=right-c.measureText(value.slice(index)).width,b=right-c.measureText(value.slice(index+1)).width;
+      const integer=value.split('.')[0].length;
+      const index=digit>=0?integer-digit-1:integer-digit;
+      if(/[0-9]/.test(value[index]??'')){
+        const ratio=Math.min(1,maxWidth/c.measureText(value).width);
+        const a=right-ratio*c.measureText(value.slice(index)).width;
+        const b=right-ratio*c.measureText(value.slice(index+1)).width;
         c.fillRect(a,baseline+6,b-a,3);
       }
     }
     c.font='23px Consolas, monospace';c.fillText(unit,x+w-14,y+h-13);
     c.textAlign='left';
   }
-  field(39,93,562,133,'FREQ',selected==='frequency'&&entry?entry:Number(state.frequency).toFixed(1),'Hz',selected==='frequency',true);
-  field(39,248,274,122,'AMPL',selected==='vpp'&&entry?entry:Number(state.vpp).toFixed(3),'Vpp',selected==='vpp');
-  field(327,248,274,122,'OFST','0.00','V',false);
+  field(39,93,562,133,'FREQ','frequency',true);
+  field(39,248,274,122,'AMPL','vpp');
+  field(327,248,274,122,'OFST','genOffset');
+  if(fields.genDuty.value!=='—'){
+    const active=selected==='genDuty';
+    const value=active&&entry?entry:fields.genDuty.value;
+    c.fillStyle=active?ink:muted;c.font='22px Consolas, monospace';
+    c.fillText(`DUTY  ${value} %`,52,417);
+    if(active&&digit!==null&&!entry){
+      const integer=value.split('.')[0].length;
+      const index=digit>=0?integer-digit-1:integer-digit;
+      c.fillRect(52+c.measureText('DUTY  '+value.slice(0,index)).width,423,c.measureText('0').width,3);
+    }
+  }
 }
 
-export function drawScope(c,state,reading,course,fault){
-  const left=30,top=38,width=474,height=386,dx=width/10,dy=height/8;
-  c.fillStyle='#111e35';c.fillRect(0,0,640,480);
-  c.fillStyle='#263c61';c.fillRect(516,0,124,480);c.fillRect(0,432,516,48);
-  c.save();c.strokeStyle='#617095';c.lineWidth=1;c.setLineDash([1,4]);c.beginPath();
-  for(let i=0;i<=10;i++){c.moveTo(left+dx*i,top);c.lineTo(left+dx*i,top+height);}
-  for(let i=0;i<=8;i++){c.moveTo(left,top+dy*i);c.lineTo(left+width,top+dy*i);}
-  c.stroke();c.restore();
-  function text(t,x,y,color='#d0ddf6',size=19){
-    c.fillStyle=color;c.font=size+'px Consolas, monospace';c.fillText(t,x,y);
-  }
-  function trace(channel,color){
-    const values=reading?.['ch'+channel],scale=state['scale'+channel];
-    if(!state['ch'+channel+'On']||!values?.length||!reading?.time?.length)return;
-    const end=reading.time.at(-1);
-    if(end<=0)return;
-    c.save();c.beginPath();c.rect(left,top,width,height);c.clip();
-    c.strokeStyle=color;c.lineWidth=2;c.beginPath();
-    for(let x=0;x<=width;x++){
-      let t=x/width*state.timebase*10;
-      if(t>end&&course.id==='02')break;
-      if(t>end)t%=end;
-      const index=Math.min(values.length-1,Math.round(t/end*(values.length-1)));
-      const y=top+height/2-(values[index]/scale+(state['pos'+channel]||0))*dy;
-      if(x)c.lineTo(left+x,y);else c.moveTo(left,y);
-    }
-    c.stroke();c.restore();
-  }
-  trace(1,'#ffdf67');trace(2,'#62d9ff');
-  text('GW INSTEK',20,25,'#a5b8d5',15);
-  text(state.scopeRunning?'Auto':'STOP',376,26,state.scopeRunning?'#9ad972':'#ffc064');
-  text('Measure',525,26);
-  if(fault){
-    c.fillStyle='#2d2735';c.fillRect(144,390,238,30);
-    text('CHECK CONNECTION',164,412,'#ffaaa1');
-  }
-  const hz=state.ch1On&&reading?.vpp1>0?reading.frequency:null;
-  let rms=null;
-  if(hz&&reading.ch1?.length>1){
-    const samples=reading.ch1.slice(0,-1);
-    rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);
-  }
-  const values=[['CH1 Vpp',state.ch1On?reading?.vpp1:null,'#ffdf67','V',3],
-    ['CH2 Vpp',state.ch2On?reading?.vpp2:null,'#62d9ff','V',3],
-    ['Freq',hz,'#d0ddf6','Hz',1],['Period',hz?1e6/hz:null,'#d0ddf6','µs',1],['CH1 RMS',rms,'#ffdf67','V',3]];
-  values.forEach(([label,value,color,unit,digits],i)=>{
-    const y=40+70*i;
-    c.strokeStyle='#45618c';c.strokeRect(520,y,116,66);
-    text(label,529,y+23,color,16);
-    text(value==null?'—':value.toFixed(digits)+unit,529,y+52,color,16);
-  });
-  text('1 '+state.scale1+'V',15,458,'#ffdf67');
-  text('2 '+state.scale2+'V',172,458,'#62d9ff');
-  text('M '+(state.timebase*1000)+'ms',326,458);
+export function drawScope(c,state,reading,course,fault,view=scopeDisplay(state,reading,fault)){
+  drawScopeDisplay(c,view);
 }

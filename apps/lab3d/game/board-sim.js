@@ -1,5 +1,7 @@
 import {measureCourse} from './course-circuits.js';
 import {boardNode} from './board-assets.js';
+import {dmmUsesVoltageInput} from './real-case-circuit.js';
+import {GENERATOR_RESISTANCE,generatorSamplesPerPeriod,generatorSource} from './generator-panel.js';
 
 const transistor=()=>globalThis.CircuitLab.MODELS.q9013;
 const span=values=>values?Math.max(...values)-Math.min(...values):null;
@@ -47,10 +49,10 @@ export function measureBoard(course,state,components) {
   if(result.negativePowered)add('V','vee','gnd',-state.negativeVoltage);
   if(course.id==='09'&&state.loop)add('R','netout','netin',.045);
   if(l.genTip&&l.genGnd&&l.genTip!==l.genGnd&&state.genOn){
-    elements.push({type:'VSIN',a:'_gen',b:l.genGnd,freq:state.frequency,amp:state.vpp/2,wave:state.waveform});
-    add('R','_gen',l.genTip,50);
+    elements.push({type:'VSIN',a:'_gen',b:l.genGnd,...generatorSource(state)});
+    add('R','_gen',l.genTip,GENERATOR_RESISTANCE);
   }
-  const dmmReady=!!(l.dmmRed&&l.dmmBlack);
+  const dmmReady=!!(l.dmmRed&&l.dmmBlack)&&dmmUsesVoltageInput(state);
   if(dmmReady)add('R',l.dmmRed,l.dmmBlack,1e7);
   const channels=['ch1','ch2'].map(ch=>[l[ch+'Tip'],l[ch+'Gnd']]);
   for(const [tip,ground] of channels)if(tip&&ground){add('R',tip,ground,1e7);add('C',tip,ground,15e-12);}
@@ -72,9 +74,10 @@ export function measureBoard(course,state,components) {
       result.scope={time,ch1,ch2,vpp1:span(ch1),vpp2:span(ch2),frequency};
       return result;
     }
-    const transient=simulator.transient({h:1/(frequency*80),tstop:7/frequency,nodes});
+    const samples=generatorSamplesPerPeriod(elements,80);
+    const transient=simulator.transient({h:1/(frequency*samples),tstop:7/frequency,nodes});
     if(!transient.ok)return reject('当前接线无法获得波形');
-    const from=Math.max(0,transient.t.length-321);
+    const from=Math.max(0,transient.t.length-4*samples-1);
     const offset=transient.t[from];
     const time=Array.from(transient.t.slice(from),t=>t-offset);
     const [ch1,ch2]=channels.map(([tip,ground])=>{

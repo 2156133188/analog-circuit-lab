@@ -1,5 +1,5 @@
 import {parseReportNumber} from './report-number.js';
-import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-27';
+import {METER_RANGES as meterRanges} from './compare/schema.js?v=ui-28';
 
 export const lab01Specs=[
   {hz:1000,vpp:2.263,amplitude:.8,unit:'Vrms'},
@@ -119,6 +119,14 @@ export function getLab01Step({state,result,held,values,captures,taken,submitted,
   const nextField=[1,2,3,4,5].find(col=>!values[ans(1,1,col)]);
   if(nextField)return stage(4,'transistor-result','记录三极管判定','按讲义填写基极、集电极、发射极、类型和材料。',report(1,1,nextField),{action:'report',sample:[3,2]});
   return stage(5,'submit','检查并提交','核对报告里的读数，确认后提交。',{type:'report',station:'record'},{action:'submit'});
+}
+
+export function reference01(key,{scope,dmm,meter},state){
+  if(key.startsWith('device:'))return [dmm];
+  if(key==='intro:scope')return [scope.frequency,scope.vpp1];
+  const samples=scope.ch1.slice(0,-1);
+  const rms=Math.sqrt(samples.reduce((sum,value)=>sum+value*value,0)/samples.length);
+  return [scope.frequency,1e6/scope.frequency,scope.vpp1,rms,meterRanges[state.meterRange],meter];
 }
 
 export function scoreLab01(captures,values){

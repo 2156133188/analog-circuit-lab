@@ -7,11 +7,11 @@
 <link rel="icon" href="favicon.ico?v=gdpu-1" sizes="any">
 <link rel="icon" type="image/png" href="game/assets/gdpu-emblem.png?v=gdpu-1" sizes="256x256">
 <link rel="apple-touch-icon" href="game/assets/gdpu-emblem.png?v=gdpu-1">
-<link rel="stylesheet" href="game/ui/tokens.css?v=ui-27">
-<link rel="stylesheet" href="game/ui/components.css?v=ui-27">
-<link rel="stylesheet" href="game/style.css?v=ui-27">
-<link rel="stylesheet" href="game/controls-guide.css?v=ui-27">
-<link rel="stylesheet" href="game/compare/compare.css?v=ui-27">
+<link rel="stylesheet" href="game/ui/tokens.css?v=ui-28">
+<link rel="stylesheet" href="game/ui/components.css?v=ui-28">
+<link rel="stylesheet" href="game/style.css?v=ui-28">
+<link rel="stylesheet" href="game/controls-guide.css?v=ui-28">
+<link rel="stylesheet" href="game/compare/compare.css?v=ui-28">
 </head>
 <body>
 <div id="view"></div>
@@ -71,6 +71,12 @@
   </div>
   <span class="lab-divider lab-divider--vertical nav-divider" aria-hidden="true"></span>
   <div class="nav-tools">
+    <button id="nav-overview" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="回总览" title="回总览 (Home)" aria-keyshortcuts="Home">
+      <span data-icon="home"></span><span class="nav-label">回总览</span>
+    </button>
+    <button id="nav-undo" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="撤销接线" title="撤销接线 (Ctrl+Z)" aria-keyshortcuts="Control+z Meta+z" disabled>
+      <span data-icon="undo"></span><span class="nav-label">撤销</span>
+    </button>
     <button id="nav-timeline-toggle" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="任务拓扑" title="打开任务拓扑" aria-expanded="false" hidden>
       <span data-icon="git-branch"></span><span class="nav-label">任务拓扑</span><span class="nav-progress"></span>
     </button>
@@ -87,8 +93,8 @@
     <button id="controls-help" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="操作指南" title="操作指南 (?)">
       <span data-icon="help-circle"></span><span class="nav-label">操作指南</span>
     </button>
-    <button id="lab-settings" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="视角与画质" title="视角与画质" aria-controls="lab-settings-dialog" aria-expanded="false">
-      <span data-icon="settings"></span><span class="nav-label">视角与画质</span>
+    <button id="lab-settings" class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" aria-label="设置" title="设置 · 视角、画质与快捷键" aria-controls="lab-settings-dialog" aria-expanded="false">
+      <span data-icon="settings"></span><span class="nav-label">设置</span>
     </button>
   </div>
 </nav>
@@ -97,18 +103,12 @@
     <span data-icon="stop" aria-hidden="true"></span>
     退出自动演示 <kbd class="lab-kbd">Esc</kbd>
   </button>
-  <div id="focus-pill" class="lab-glass-thin lab-reading" hidden>
-    <span data-icon="crosshair" aria-hidden="true"></span>
-    <span role="status"></span>
-    <button class="lab-btn lab-btn--primary lab-btn--sm" type="button" data-waveform hidden><span data-icon="activity"></span>波形入表</button>
-    <button class="lab-btn lab-btn--toolbar lab-btn--sm" type="button" data-exit-focus>退出聚焦 <kbd class="lab-kbd">Esc</kbd></button>
-  </div>
 </div>
 <div id="hint" class="hidden lab-glass-regular" role="status"></div>
 <div id="error"></div>
 <script src="vendor/circuit.js"></script>
 <script src="src/sim.js"></script>
-<script type="module" src="game/start.js?v=ui-27"></script>
+<script type="module" src="game/start.js?v=ui-28"></script>
 <script src="assets/wiring-geometry.js"></script>
 <!-- game/runtime.js -->
 </body>

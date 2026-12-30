@@ -36,7 +36,5 @@ export function createFeedback({volume = 0.13} = {}) {
   }
   function setMuted(value) {muted=!!value;if(master)master.gain.setTargetAtTime(muted?0:volume,ctx.currentTime,.015);return muted;}
   function toggleMute(){return setMuted(!muted);}
-  function onKey(e){if(e.key.toLowerCase()==='m'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||''))toggleMute();}
-  window.addEventListener('keydown',onKey);
-  return {unlock,play,setMuted,toggleMute,get muted(){return muted;},dispose(){window.removeEventListener('keydown',onKey);if(ctx)ctx.close();ctx=null;master=null;}};
+  return {unlock,play,setMuted,toggleMute,get muted(){return muted;},dispose(){if(ctx)ctx.close();ctx=null;master=null;}};
 }

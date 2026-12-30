@@ -8,9 +8,12 @@ const TIMING={
 const ABORT=Symbol('abort');
 const DEMO_SYNC_KEY='lab3d-demo-sync-v1';
 const isReportStep=step=>step?.action==='report'||step?.action==='openReport';
-const readingLabel=value=>Array.isArray(value)?'波形':formatReportValue(value);
-export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,refresh,focus,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
-  getCaptures,getValues=()=>report.values,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
+const isDemoEnd=step=>step?.action==='submit'||step?.action==='result';
+// A field may already be formatted at the instrument's resolution.
+const fieldValue=value=>typeof value==='number'?formatReportValue(value):value;
+const readingLabel=value=>Array.isArray(value)?'波形':fieldValue(value);
+export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,refresh,focus,isViewVisible,onCapture,onReset,persistent,getStep,getIndex,isBrowsing,exitBrowse,
+  getCaptures,referenceFor,getValues=()=>report.values,openHandout,markTaskRead,skipStep,submitNow,showResults,checkpointStarts}){
   const completed=new Map();
   let statusTimer;
   function setStatus(message){
@@ -96,6 +99,10 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     return true;
   }
   function capture(step,write){
+    refresh();
+    const current=getStep();
+    if(current?.action!=='capture'||current.id!==step?.id||current.key!==step.key)return false;
+    step=current;
     if(assist.ready===false){
       status='仪器正在更新读数，稍后再记录。';
       return false;
@@ -108,8 +115,10 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     // 09. They still need to be confirmed and included in the measurement
     // history. Only write when the step actually has report fields.
     if(write&&entriesFor(step).length&&!record(step,!!sandbox))return false;
-    if(sandbox)sandbox.captures[step.key]=[...step.reading];
-    else onCapture(step);
+    if(sandbox){
+      sandbox.captures[step.key]=[...step.reading];
+      sandbox.references[step.key]=referenceFor(step.key);
+    }else onCapture(step);
     if(!sandbox&&!write)setStatus('已确认读数 · '+step.reading.map(readingLabel).join(' / '));
     return true;
   }
@@ -172,9 +181,9 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       assist.wiring([locate(step.anchor)]);
     }else{
       const station=stationOf(step);
-      if(station){
-        const already=typeof assist.focused==='string'&&assist.focused===station;
-        if(!already){hideCursor();focus(station);}
+      if(station&&!isViewVisible?.(step.anchor)){
+        hideCursor();
+        focus(station);
       }
     }
     await settleView(p,token);
@@ -199,7 +208,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
   }
 
   function writeReportFields(fields){
-    const formatted=fields.map(entry=>({...entry,value:formatReportValue(entry.value)}));
+    const formatted=fields.map(entry=>({...entry,value:fieldValue(entry.value)}));
     if(!sandbox){report.setFields(formatted);return;}
     for(const {page,field,value} of formatted)sandbox.values[page+':'+field]=value;
   }
@@ -262,22 +271,25 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     const stepNow=()=>{refresh();return getStep();};
     const live=()=>{const s=stepNow();return s&&s.id===startId?s:null;};
     const moved=()=>{const s=stepNow();return !!s&&s.id!==startId;};
-    if(reaim)await aim(step,p,token);
+    if(reaim&&step.automation?.type!=='lab00View')await aim(step,p,token);
     if(aborted(token))throw ABORT;
     const s=live();
     if(!s)return 'moved';
 
     if(s.automation?.type==='lab00View'){
-      if(s.automation.stage==='focus'){
-        for(const station of ['gen','scope']){
-          await aim({anchor:{station}},p,token);
-          focus('home');
-          await settleView(p,token);
-        }
-      }else{
+      if(s.automation.stage==='view'){
         focus('home');
         await settleView(p,token);
+        assist.showElevation();
+        await settleView(p,token);
+      }else if(s.automation.stage==='focus'){
+        for(const station of ['gen','scope']){
+          focus(station);
+          await settleView(p,token);
+        }
       }
+      focus('home');
+      await settleView(p,token);
       return apply(s)&&moved()?'moved':'blocked';
     }
     if(s.automation?.type==='lab00Waveform'){
@@ -291,7 +303,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     }
     if(s.automation?.type==='lab00Compare'){
       assist.closeWaveform();
-      const snapshot=sandbox?{captures:sandbox.captures,reportValues:sandbox.values}:undefined;
+      const snapshot=sandbox?{captures:sandbox.references,reportValues:sandbox.values}:undefined;
       if(!report.openCompare(snapshot))return 'blocked';
       demoCompareOpen=mode==='demo';
       await nap(p.taskWait,token);
@@ -575,6 +587,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
   }
   function recordCurrent(){
     if(busy||assist.busy||locked()||isBrowsing())return;
+    refresh();
     const step=getStep();
     if(step?.action==='capture')capture(step,true);
     else record(step,false);
@@ -606,9 +619,9 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       restoring=true;
       try{assist.restore(previous.bench,true);}
       finally{restoring=false;sandbox=null;}
-      status='实验测量演示结束。已恢复你的工作台和报告。';
+      setStatus('演示结束，已恢复你的工作台和报告。');
     }else{
-      status=finished?'自动演示完成，步骤与数据已真实写入记录表，核对后即可提交。':'已退出自动演示，已完成的步骤与数据已保留。';
+      setStatus(finished?'自动演示完成，数据已写入记录表。':'已退出自动演示，已完成的步骤与数据已保留。');
     }
     refresh();
     if(!previous)saveCheckpoint(getIndex(getStep()),true);
@@ -621,16 +634,20 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     if(locked())end();
     exitBrowse();
     cancelRun();
-    if(!demoSync)sandbox={bench:assist.snapshot(),taken:false,captures:{},values:{},skipped:new Set()};
+    // At submission there are no steps left to sync. Replay from the initial
+    // bench in isolation, keeping both the student's report and sync preference.
+    const replay=isDemoEnd(getStep());
+    if(!demoSync||replay)sandbox={bench:assist.snapshot({temporary:true}),replay,taken:false,captures:{},references:{},values:{},skipped:new Set()};
     runUntil=target;
     demo='playing';status='';attempts=0;lastStep='';
     if(sandbox)assist.restore(initial,true);
     refresh();
+    if(replay)onNotice?.('正在从头重播，原有记录表将保留。');
     schedule(900);
   }
   function setDemoSync(enabled){
     enabled=Boolean(enabled);
-    if(demoSync===enabled)return;
+    if(sandbox?.replay||demoSync===enabled)return;
     demoSync=enabled;
     try{localStorage.setItem(DEMO_SYNC_KEY,String(enabled));}catch{}
     if(!locked()){refresh();return;}
@@ -641,7 +658,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       try{
         const realCaptures=getCaptures?.()??{};
         for(const [key,reading] of Object.entries(captures)){
-          if(JSON.stringify(realCaptures[key])!==JSON.stringify(reading))onCapture({key,reading});
+          if(JSON.stringify(realCaptures[key])!==JSON.stringify(reading))onCapture({key,reading,reference:sandbox.references[key]});
         }
         if(taken)markTaskRead?.();
         const fields=[];
@@ -669,21 +686,21 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     }
     const progress=persistent();
     saveCheckpoint(getIndex(getStep()),true);
-    sandbox={bench:assist.snapshot(),taken:progress.taken,captures:progress.captures,
+    sandbox={bench:assist.snapshot({temporary:true}),taken:progress.taken,captures:progress.captures,references:progress.references,
       values:structuredClone(getValues()),skipped:new Set(progress.skippedSteps)};
     status='已切回观摩模式：后续演示不再修改真实记录表。';
     onNotice?.(status);
     refresh();
   }
   function stepDemo(){
-    if(!['playing','paused'].includes(demo)||busy)return;
+    if(!locked()||busy)return;
     const step=getStep();
     if(!step)return;
+    if(isDemoEnd(step)){end(true);return;}
     if(assist.busy){schedule(180);return;}
     if(runUntil!==null&&getIndex(step)>=runUntil){
       runUntil=null;demo='paused';status='已演示到所选位置。可单步、继续或退出。';hideCursor();refresh();return;
     }
-    if(['submit','result'].includes(step.action)){end(true);return;}
     if(!isReportStep(step)&&assist.ready===false){
       status='等待当前接线和旋钮状态的电路计算完成…';
       refresh();schedule(120);return;
@@ -697,8 +714,8 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       if(aborted(token)){if(locked())schedule(150);return;}
       refresh();
       const now=getStep();
+      if(isDemoEnd(now)){end(true);return;}
       if(!sandbox&&(result==='moved'||result==='repeat'))saveCheckpoint(getIndex(now),true);
-      if(demo==='paused'&&result==='moved'&&isReportStep(step)&&['submit','result'].includes(now?.action)){end(true);return;}
       if(demo!=='playing')return;
       if(!now)return;
       if(result==='moved'){attempts=0;schedule(isReportStep(step)?200:760);return;}
@@ -739,15 +756,18 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     auto,recordCurrent,capture,start,toggle,end,stepDemo,setDemoSync,saveCheckpoint,returnTo,resume,
     get restoring(){return restoring;},
     get busy(){return busy||assist.busy;},
+    get running(){return busy;},
     get sandbox(){return sandbox;},
     get locked(){return locked();},
     get demoSync(){return demoSync;},
     get status(){return status;},
     get demo(){return demo;},
     view(step){
-      return {canAuto:courseId()!=='00'||step?.action!=='submit',canRecord:courseId()!=='00'&&entriesFor(step).length>0&&!isBrowsing(),demo,demoSync,
+      const replay=Boolean(sandbox?.replay);
+      return {canAuto:courseId()!=='00'||step?.action!=='submit',canRecord:courseId()!=='00'&&entriesFor(step).length>0&&!isBrowsing(),
+        demo,demoActive:locked(),demoSync:demoSync&&!replay,replay,
         busy:busy||assist.busy,running:busy,
-        status:status||(demoSync?'同步填表已开启：演示步骤与数据将真实写入记录表。':'演示使用独立读数，退出后恢复工作台。')};
+        status:status||(replay?'重播期间保留原有记录表。':demoSync?'同步填表已开启：演示步骤与数据将真实写入记录表。':'演示使用独立读数，退出后恢复工作台。')};
     },
     dispose(){if(locked())end();clearTimer();clearTimeout(statusTimer);cancelRun();}
   };

@@ -2,19 +2,20 @@ import * as THREE from 'three';
 
 const colors = [0xc8453e, 0xe1a339, 0x3d80b1, 0x348266, 0x7756a9];
 const radius = .085;
-const segments = 56;
+const bootLength = .29, bootCenter = .28, bootHeight = .36;
+const bootEnd = bootCenter + bootLength / 2;
+const maxBend = .15;
+const endSegments = 7;
+const segments = 56 + 2 * endSegments;
 const sides = 8;
 const particleCount = 28;
 const stepSize = 1 / 60;
 const gravity = 36;
 const zAxis = new THREE.Vector3(0, 0, 1);
-const samplePoint = new THREE.Vector3();
-const samplePrev = new THREE.Vector3();
-const sampleNext = new THREE.Vector3();
 const midpoint = new THREE.Vector3();
 const separation = new THREE.Vector3();
 
-export function createPatchCables(board, surface, deckBounds) {
+export function createPatchCables(board, surface, deckBounds, sockets = []) {
   const rubber = colors.map(color => new THREE.MeshStandardMaterial({ color, roughness: .58 }));
   const metal = new THREE.MeshStandardMaterial({ color: 0xc2c7cf, roughness: .3, metalness: .75 });
   const opening = new THREE.MeshStandardMaterial({ color: 0x161922, roughness: .82 });
@@ -23,7 +24,7 @@ export function createPatchCables(board, surface, deckBounds) {
   const pin = new THREE.CylinderGeometry(.074, .085, .24, 12).rotateX(Math.PI / 2);
   const shell = new THREE.CylinderGeometry(.248, .213, .64, 16, 1, true).rotateX(Math.PI / 2);
   const hole = new THREE.CircleGeometry(.106, 18);
-  const boot = new THREE.CylinderGeometry(.089, .147, .29, 12).rotateZ(-Math.PI / 2);
+  const boot = new THREE.CylinderGeometry(.089, .147, bootLength, 12).rotateZ(-Math.PI / 2);
   const ring = new THREE.Mesh(new THREE.RingGeometry(.27, .34, 24),
     new THREE.MeshBasicMaterial({ color: 0xa0ffc3, side: THREE.DoubleSide, depthWrite: false }));
   ring.visible = false;
@@ -48,12 +49,12 @@ export function createPatchCables(board, surface, deckBounds) {
       return mesh;
     }
     body.push(piece(shell, material, .32), piece(socket, material, .64),
-      piece(rim, metal, .642), piece(boot, material, .36, .28));
+      piece(rim, metal, .642), piece(boot, material, bootHeight, bootCenter));
     piece(pin, metal, -.09);
     piece(hole, opening, .555);
     const inlet = piece(hole, opening, .644);
     inlet.visible = false;
-    return { group, body, inlet };
+    return { group, body, inlet, axis: new THREE.Vector3() };
   }
 
   function updatePlug(wire, key, point, angle) {
@@ -61,24 +62,61 @@ export function createPatchCables(board, surface, deckBounds) {
     item.group.position.copy(point);
     item.group.rotation.z = angle;
     const exit = wire[key === 'aPlug' ? 'aExit' : 'bExit'];
-    exit.set(Math.cos(angle), Math.sin(angle), 0).multiplyScalar(.424).add(point);
-    exit.z += .36;
+    item.axis.set(Math.cos(angle), Math.sin(angle), 0);
+    exit.copy(point).addScaledVector(item.axis, bootEnd + wire.bend);
+    exit.z += bootHeight;
   }
 
   function sampleInto(wire, t, target) {
     const scaled = t * particleCount;
     const index = Math.min(particleCount - 1, Math.floor(scaled));
-    return target.copy(wire.nodes[index]).lerp(wire.nodes[index + 1], scaled - index);
+    target.copy(wire.nodes[index]).lerp(wire.nodes[index + 1], scaled - index);
+    // Fade out residual motion as the plugs approach one another.
+    if (wire.flex < 1) target.lerp(midpoint.lerpVectors(wire.aExit, wire.bExit, t), 1 - wire.flex);
+  }
+
+  // Recess the open end inside the boot. Round the turn from its horizontal
+  // axis into the hanging run, even when the first free segment is vertical.
+  function roundEnd({centers, bend}, start, step, pivot, axis) {
+    const mouth = centers[start + step].copy(pivot).addScaledVector(axis, -bend);
+    centers[start].copy(mouth).addScaledVector(axis, -.055);
+    const free = centers[start + step * endSegments];
+    for (let i = 2; i < endSegments; i++) {
+      const t = (i - 1) / (endSegments - 1);
+      centers[start + step * i].copy(mouth).multiplyScalar((1 - t) ** 2)
+        .addScaledVector(pivot, 2 * (1 - t) * t).addScaledVector(free, t * t);
+    }
   }
 
   function buildSurface(wire) {
+    const {centers} = wire;
+    const trim = Math.min(.23, wire.bend / wire.restLength);
+    for (let i = endSegments; i <= segments - endSegments; i++) {
+      const t = (i - endSegments) / (segments - 2 * endSegments);
+      sampleInto(wire, trim + (1 - 2 * trim) * t, centers[i]);
+    }
+    // Keep the jacket above the raised IC sockets. Blend into the deck
+    // on either side, including for spans longer than the particle spacing.
+    for (let i = endSegments; i <= segments - endSegments; i++) {
+      const p = centers[i];
+      for (const {center, halfWidth, halfDepth} of sockets) {
+        const edge = Math.max(Math.abs(p.x - center.x) - halfWidth, Math.abs(p.y - center.y) - halfDepth);
+        const height = center.z + radius - Math.max(0, edge - radius) * .55;
+        p.z = Math.max(p.z, height);
+      }
+    }
+    roundEnd(wire, 0, 1, wire.aExit, wire.aPlug.axis);
+    roundEnd(wire, segments, -1, wire.bExit, wire.bPlug.axis);
     for (let i = 0; i <= segments; i++) {
-      sampleInto(wire, i / segments, samplePoint);
-      sampleInto(wire, Math.min(1, (i + 1) / segments), sampleNext);
-      sampleInto(wire, Math.max(0, (i - 1) / segments), samplePrev);
-      tangent.subVectors(sampleNext, samplePrev).normalize();
+      const samplePoint = centers[i];
+      if (i <= 1) tangent.copy(wire.aPlug.axis);
+      else if (i >= segments - 1) tangent.copy(wire.bPlug.axis).negate();
+      else tangent.subVectors(centers[i + 1], centers[i - 1]).normalize();
       if (tangent.lengthSq() < .0001) tangent.set(1, 0, 0);
-      normal.crossVectors(tangent, zAxis);
+      // Transport the ring orientation through vertical sections without a flip.
+      if (i === 0) normal.crossVectors(tangent, zAxis);
+      else normal.addScaledVector(tangent, -normal.dot(tangent));
+      if (normal.lengthSq() < .0001) normal.crossVectors(tangent, zAxis);
       if (normal.lengthSq() < .0001) normal.set(1, 0, 0);
       normal.normalize();
       cross.crossVectors(tangent, normal).normalize();
@@ -93,7 +131,7 @@ export function createPatchCables(board, surface, deckBounds) {
     }
     wire.positions.needsUpdate = wire.normals.needsUpdate = true;
     wire.bounds ??= new THREE.Box3();
-    wire.bounds.setFromPoints(wire.nodes).expandByScalar(.57);
+    wire.bounds.setFromPoints(centers).expandByScalar(.57);
     wire.tube.geometry.boundingBox = wire.bounds;
     wire.tube.geometry.boundingSphere = wire.bounds.getBoundingSphere(
       wire.tube.geometry.boundingSphere ?? new THREE.Sphere());
@@ -103,7 +141,8 @@ export function createPatchCables(board, surface, deckBounds) {
   function floorAt(point) {
     const onBox = point.x >= deckBounds.min.x && point.x <= deckBounds.max.x &&
       point.y >= deckBounds.min.y && point.y <= deckBounds.max.y;
-    return (onBox ? surface : .24) + radius;
+    // The jack rims sit 1.64 mm above the printed panel.
+    return (onBox ? surface + .164 : .24) + radius;
   }
 
   function pinEnds(wire) {
@@ -175,7 +214,8 @@ export function createPatchCables(board, surface, deckBounds) {
     jacket.setIndex(indices);
     const tube = new THREE.Mesh(jacket, material);
     tube.frustumCulled = false;
-    const wire = { mesh, tube, aPlug: plug(material), bPlug: plug(material), positions, normals,
+    const wire = { color, mesh, tube, aPlug: plug(material), bPlug: plug(material), positions, normals,
+      centers: Array.from({length: segments + 1}, () => new THREE.Vector3()),
       aExit: new THREE.Vector3(), bExit: new THREE.Vector3(), nodes: [], previous: [],
       dirty: true, awake: false, stillFor: 0, accumulator: 0, lastA: new THREE.Vector3(), lastB: new THREE.Vector3() };
     wire.mesh.add(tube, wire.aPlug.group, wire.bPlug.group);
@@ -189,12 +229,29 @@ export function createPatchCables(board, surface, deckBounds) {
     const distance = separationVector.length();
     const angle = distance > .001 ? Math.atan2(separationVector.y, separationVector.x) : 0;
     const fan = slot => (slot % 2 ? 1 : -1) * Math.min(.94, Math.ceil(slot / 2) * .33);
-    const aAngle = angle + fan(aSlot), bAngle = angle + Math.PI - fan(bSlot);
+    // Shorten the transition inside a tight gap before turning either plug.
+    // Stacked plugs still need space to turn towards the other level.
+    wire.bend = THREE.MathUtils.clamp(Math.max((distance - 2 * bootEnd) / 4, Math.abs(a.z - b.z)), .03, maxBend);
+    const spread = Math.acos(THREE.MathUtils.clamp((distance - 2 * wire.bend) / (2 * (bootEnd + wire.bend)), 0, 1));
+    const aAngle = angle + spread + fan(aSlot), bAngle = angle + Math.PI - spread - fan(bSlot);
     updatePlug(wire, 'aPlug', a, aAngle);
     updatePlug(wire, 'bPlug', b, bAngle);
-    if (wire.nodes.length === 0) {
-      const span = wire.aExit.distanceTo(wire.bExit);
-      wire.restLength = Math.max(span * 1.025, span + .45);
+    const span = wire.aExit.distanceTo(wire.bExit);
+    // Measure only the free run between the two strain reliefs, in cm.
+    // Give adjacent jacks an exact fit and introduce slack gradually on longer runs.
+    wire.flex = THREE.MathUtils.smoothstep(span, 1, 4);
+    wire.restLength = span + wire.flex * Math.max(span * .025, .45);
+    if (wire.flex === 0) {
+      // Discard any sag and velocity left by a longer preview before snapping.
+      for (let i = 0; i <= particleCount; i++) {
+        const node = wire.nodes[i] ??= new THREE.Vector3();
+        node.lerpVectors(wire.aExit, wire.bExit, i / particleCount);
+        (wire.previous[i] ??= new THREE.Vector3()).copy(node);
+      }
+      wire.awake = false;
+      wire.accumulator = 0;
+      wire.dirty = true;
+    } else if (wire.nodes.length === 0) {
       for (let i = 0; i <= particleCount; i++) {
         const t = i / particleCount;
         const node = wire.aExit.clone().lerp(wire.bExit, t);
@@ -208,9 +265,10 @@ export function createPatchCables(board, surface, deckBounds) {
       wire.awake = false;
       wire.dirty = true;
     } else {
-      const moved = wire.lastA.distanceToSquared(wire.aExit) > .0025 ||
-        wire.lastB.distanceToSquared(wire.bExit) > .0025;
+      const moved = !wire.lastA.equals(wire.aExit) || !wire.lastB.equals(wire.bExit);
       if (moved) {
+        pinEnds(wire);
+        wire.dirty = true;
         wire.awake = true;
         wire.stillFor = 0;
       }

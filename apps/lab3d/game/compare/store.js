@@ -1,5 +1,5 @@
-import { COMPARE_PROFILES, COMPARE_THRESHOLDS, FIELD_STATES, METER_RANGES, REVIEW_METHOD, getCompareSchema, isEditable, sweepOutputRms } from './schema.js?v=ui-27';
-import { parseReportNumber, roundReportNumber } from '../report-number.js?v=ui-27';
+import { COMPARE_PROFILES, COMPARE_THRESHOLDS, FIELD_STATES, METER_RANGES, REVIEW_METHOD, getCompareSchema, isEditable, sweepOutputRms } from './schema.js?v=ui-28';
+import { parseReportNumber, roundReportNumber } from '../report-number.js?v=ui-28';
 
 const FORMAT = 'bench-field-compare-v1';
 const SOURCES = ['capture', 'report', 'mixed', 'same-round'];

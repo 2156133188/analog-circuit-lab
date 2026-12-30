@@ -8,9 +8,9 @@
   }
   function number(v, fallback, lo, hi) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback; }
   function peak(w) { if (!w || !w.length) return null; var lo=Infinity, hi=-Infinity; w.forEach(function(x){lo=Math.min(lo,x);hi=Math.max(hi,x);}); return hi-lo; }
-  function measure(s) {
+  function measure(s, generator, generatorResistance = 50, samples = 160) {
     s = s || initial(); var l = s.leads || {}, notes = [], fault = null;
-    var voltage = number(s.voltage,12,0,30), frequency = number(s.frequency,1000,20,20000), vpp = number(s.vpp,0.03,0,10);
+    var voltage = number(s.voltage,12,0,30), frequency = generator?.freq ?? number(s.frequency,1000,20,20000), vpp = number(s.vpp,0.03,0,10);
     var rb = number(s.rb,650000,10000,1e6), rc = number(s.rc,2400,100,1e6), load = number(s.load,1e9,100,1e12);
     names.forEach(function(k){ if (l[k] != null && nodes.indexOf(l[k]) < 0) fault = '未知接线端点：' + k; });
     var powered = !!(s.psuOn && l.psuPlus === 'vcc' && l.psuMinus === 'gnd');
@@ -36,8 +36,9 @@
     // With PSU disconnected, leave VCC floating; when switched off its output is modeled as 0 V.
     if (l.psuPlus && l.psuMinus && l.psuPlus !== l.psuMinus) es.push({type:'V',id:'VCC',a:l.psuPlus,b:l.psuMinus,value:s.psuOn?voltage:0});
     if (l.genTip && l.genGnd && l.genTip !== l.genGnd) {
-      es.push({type:'VSIN',id:'GEN',a:'generatorInternal',b:l.genGnd,offset:0,amp:s.genOn?vpp/2:0,freq:frequency,wave:['sine','square','ramp','pulse'].indexOf(s.waveform)>=0?s.waveform:'sine'});
-      es.push({type:'R',a:'generatorInternal',b:l.genTip,value:50});
+      if (s.genOn && generator) es.push({type:'VSIN',id:'GEN',a:'generatorInternal',b:l.genGnd,...generator});
+      else if (!generator) es.push({type:'VSIN',id:'GEN',a:'generatorInternal',b:l.genGnd,offset:0,amp:s.genOn?vpp/2:0,freq:frequency,wave:['sine','square','ramp','pulse'].indexOf(s.waveform)>=0?s.waveform:'sine'});
+      if (s.genOn || !generator) es.push({type:'R',a:'generatorInternal',b:l.genTip,value:generatorResistance});
     }
     // DMM DC input is 10 MΩ between its two connected leads. Each ×10 scope
     // probe loads its tip-to-ground pair with 10 MΩ in parallel with 15 pF.
@@ -58,7 +59,7 @@
       if (l.dmmRed && l.dmmBlack) result.dmm = sim.vAt(dc.v,l.dmmRed)-sim.vAt(dc.v,l.dmmBlack);
       if (!(l.ch1Tip && l.ch1Gnd) && !(l.ch2Tip && l.ch2Gnd)) return result;
       // Settle for several cycles then expose two full periods. DC is retained in the samples.
-      var h = 1/(frequency*160), tr = sim.transient({h:h,tstop:6/frequency,nodes:nodes.filter(function(n){return n!=='gnd';})});
+      var h = 1/(frequency*samples), tr = sim.transient({h:h,tstop:6/frequency,nodes:nodes.filter(function(n){return n!=='gnd';})});
       if (!tr.ok) { result.fault='电路瞬态求解失败'; return result; }
       var from = Math.max(0,tr.t.length-321), t = Array.from(tr.t.slice(from));
       var t0=t[0]; result.scope.time=t.map(function(x){return x-t0;});

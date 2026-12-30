@@ -157,8 +157,19 @@
       return v || 0;
     }
     // VSIN
-    if (mode !== 'tran') return e.offset || 0;
+    if (mode !== 'tran') return e.dc ?? (e.offset || 0);
     var f = e.freq || 1000, ph = (e.phase || 0) * Math.PI / 180;
+    if (e.timing) {
+      var { initial, delay, rise, hold, fall } = e.timing;
+      var phase = f * t;
+      var elapsed = phase - Math.floor(phase) - delay;
+      var shape;
+      if (elapsed < 0) shape = initial;
+      else if (elapsed < rise) shape = initial * (1 - 2 * elapsed / rise);
+      else if (elapsed < rise + hold) shape = -initial;
+      else shape = initial * (2 * Math.min((elapsed - rise - hold) / fall, 1) - 1);
+      return (e.offset || 0) + (e.amp || 0) * shape;
+    }
     var x = 2 * Math.PI * f * t + ph;
     var w = e.wave || 'sine';
     var s;

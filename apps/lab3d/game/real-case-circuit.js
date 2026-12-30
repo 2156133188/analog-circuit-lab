@@ -1,10 +1,20 @@
+import {GENERATOR_RESISTANCE,generatorSamplesPerPeriod,generatorSource} from './generator-panel.js';
 export const emptyReading=()=>({dmm:null,meter:null,powered:false,negativePowered:false,fault:null,notes:[],voltages:{},scope:{time:[],ch1:null,ch2:null,vpp1:null,vpp2:null}});
 
 // DMM input/test circuit: voltage modes look like 10 MΩ to ground, while
 // Ω/DIODE modes inject a compliance-limited test current instead of shunting
 // the unknown with a 10 MΩ resistor.
 export const DMM_TEST={diodeCurrent:1e-3,diodeCompliance:3,ohmCompliance:2,ohmDefaultRange:2e6};
+export const DMM_VOLTAGE_SOCKET='dmmRed';
+export const DMM_RED_SOCKETS=[DMM_VOLTAGE_SOCKET,'dmmMilliamp','dmmTwentyAmp'];
+export function dmmHasVoltageSocket(state){
+  return (state?.dmmSocket??DMM_VOLTAGE_SOCKET)===DMM_VOLTAGE_SOCKET;
+}
+export function dmmHasCourseInput(state){
+  return dmmHasVoltageSocket(state)&&['V','mV','OHM','DIODE'].includes(state?.dmmMode??'V');
+}
 export function dmmTestConfig(state){
+  if(!dmmHasCourseInput(state))return null;
   const mode=state?.dmmMode;
   if(mode==='DIODE')return {mode:'DIODE',current:DMM_TEST.diodeCurrent,compliance:DMM_TEST.diodeCompliance,range:null};
   if(mode==='OHM'){
@@ -17,7 +27,7 @@ export function dmmTestConfig(state){
 }
 export function dmmUsesVoltageInput(state){
   const mode=state?.dmmMode;
-  return mode!=='OHM'&&mode!=='DIODE';
+  return dmmHasCourseInput(state)&&mode!=='OHM'&&mode!=='DIODE';
 }
 const aliases={
   '01':{SIG:'in',COM:'gnd'},
@@ -75,13 +85,18 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     if(!pair.has(a)||!pair.has(b))throw new Error('未找到接线孔 '+a+' / '+b);
     touched.add(a);touched.add(b);join(pair.get(a),pair.get(b));
   }
-  for(const id of Object.values(state.leads))if(id)touched.add(id);
+  const dmmConnected=dmmHasCourseInput(state);
+  const lead={};
+  for(const [key,id] of Object.entries(state.leads)){
+    const active=id&&(dmmConnected||key!=='dmmRed'&&key!=='dmmBlack');
+    lead[key]=active?socket(id):null;
+    if(active)touched.add(id);
+  }
   let active=new Set([...touched].map(socket));
   const used=(...ids)=>ids.some(id=>active.has(socket(id)));
   const kitNode=id=>find(aliases[course]?.[id]||id);
   const elements=[],drivers={}, observed={};
   const add=(type,a,b,value,extras={})=>{if(a&&b&&a!==b)elements.push({type,a,b,value,...extras});};
-  const lead=Object.fromEntries(Object.entries(state.leads).map(([k,id])=>[k,id?socket(id):null]));
   const common=socket('GND.1'),high=socket('PSU.5V');
   const reading=emptyReading();
   function fail(message){reading.fault??=message;}
@@ -99,12 +114,12 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     const internal='source/'+label;
     if(dynamic)elements.push({type:'VSIN',a:internal,b,...dynamic});
     else add('V',internal,b,volts);
-    add('R',internal,a,dynamic&&label==='信号源'?50:.1);
+    add('R',internal,a,dynamic&&label==='信号源'?GENERATOR_RESISTANCE:.1);
   }
   if(builtInAnalogPower)driver(find('vcc'),find('gnd'),12,'实验箱内置 +12V');
   if(state.psuOn)driver(lead.psuPlus,lead.psuMinus,+state.voltage,'正电源');
   if(state.negOn)driver(lead.negMinus,lead.negCommon,-state.negativeVoltage,'负电源');
-  if(state.genOn)driver(lead.genTip,lead.genGnd,0,'信号源',{freq:state.frequency,wave:state.waveform,amp:state.vpp/2});
+  if(state.genOn)driver(lead.genTip,lead.genGnd,0,'信号源',generatorSource(state));
   if(new Set([lead.ch1Gnd,lead.ch2Gnd,lead.genGnd].filter(Boolean)).size>1)
     fail('信号源与示波器共地，地夹当前接在不同节点');
   if(settings.power){
@@ -204,7 +219,7 @@ export function caseNetwork(course,panel,kit,state,wires,settings,bindings=[]){
     else if(lead.dmmRed!==lead.dmmBlack)
       elements.push({type:'I',a:lead.dmmBlack,b:lead.dmmRed,value:dmmTest.current,compliance:dmmTest.compliance});
   }
-  if(lead.dmmRed&&lead.dmmBlack&&!dmmTest)add('R',lead.dmmRed,lead.dmmBlack,1e7);
+  if(lead.dmmRed&&lead.dmmBlack&&dmmUsesVoltageInput(state))add('R',lead.dmmRed,lead.dmmBlack,1e7);
   for(const p of ['ch1','ch2','meter']){
     if(lead[p+'Tip']&&lead[p+'Gnd']){
       add('R',lead[p+'Tip'],lead[p+'Gnd'],p==='meter'?1e6:1e7);
@@ -265,7 +280,7 @@ export function solveCase(net,library){
   const measuredNodes=channels.filter(ready).flatMap(k=>[l[k+'Tip'],l[k+'Gnd']]);
   const nodes=[...new Set([...measuredNodes,...genNodes,...(net.oscillator?[net.oscNodes.out]:[])])];
   let waves={},time=[];
-  const periods=4,samples=64;
+  const periods=4,samples=generatorSamplesPerPeriod(net.elements);
   if(net.oscillator){
     // Start the transistor loop from a small capacitor disturbance, then read
     // its natural transient. This preserves the actual wired RC values and

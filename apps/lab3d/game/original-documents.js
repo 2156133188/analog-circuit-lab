@@ -12,7 +12,7 @@ const DIR='game/assets/course-documents/';
 const preLabTitleY={'01':473,'02':544,'05':605,'08':699,'09':584};
 
 export async function loadCourseDocuments(id) {
-  const version=['00','05','09'].includes(id)?'?v=ui-27':'';
+  const version=['00','05','09'].includes(id)?'?v=ui-28':'';
   const response=await fetch(DIR+id+'/index.json'+version);
   if(!response.ok)throw new Error('无法打开本实验的讲义和记录表。');
   const manifest=await response.json();

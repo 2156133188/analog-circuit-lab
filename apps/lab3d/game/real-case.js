@@ -287,7 +287,7 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
   function sendNext(){
     if(busy||!queued||!active)return;
     if(!worker){
-      worker=new Worker(new URL('./real-case-solver.js',import.meta.url));
+      worker=new Worker(new URL('./real-case-solver.js?v=ui-28',import.meta.url),{type:'module'});
       worker.onmessage=e=>{
         if(!active)return;
         busy=false;
@@ -302,8 +302,8 @@ export async function loadRealCase({loader,root,course,state,notify,redraw,onRea
     busy=true;worker.postMessage(queued);queued=null;
   }
   function measure(){
-    const key=JSON.stringify([state.leads,state.genOn,state.vpp,state.frequency,state.waveform,state.psuOn,state.voltage,
-      state.negOn,state.negativeVoltage,state.dmmMode,state.tail,state.balance,state.load,state.K1,state.K2,state.realCaseRevision]);
+    const key=JSON.stringify([state.leads,state.genOn,state.vpp,state.frequency,state.waveform,state.genOffset,state.genDuty,state.psuOn,state.voltage,
+      state.negOn,state.negativeVoltage,state.dmmMode,state.dmmRange,state.dmmSocket,state.tail,state.balance,state.load,state.K1,state.K2,state.realCaseRevision]);
     if(measurementKey===key)return reading;
     measurementKey=key;
     const pairs=Array.from(leads.values(),v=>[v.a,v.b]);

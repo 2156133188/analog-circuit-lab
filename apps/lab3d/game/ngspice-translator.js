@@ -91,11 +91,19 @@ function sourceSpec(e, analysis, tstop) {
   const amp = Number(e.amp) || 0;
   const freq = Number(e.freq) || 1000;
   const phase = Number(e.phase) || 0;
+  const dc = Number(e.dc ?? off);
   if (analysis !== 'tran') {
-    if (analysis === 'ac') return `DC ${num(off)} AC ${num(amp || 1)}`;
-    return 'DC ' + num(off);
+    if (analysis === 'ac') return `DC ${num(dc)} AC ${num(amp || 1)}`;
+    return 'DC ' + num(dc);
   }
   const period = 1 / freq;
+  if (e.timing) {
+    const {initial,delay,rise,hold,fall}=e.timing;
+    const times=[delay,rise,fall,hold,1].map(fraction=>num(fraction*period));
+    // ngspice substitutes its transient step when PULSE width is exactly zero.
+    if (hold === 0) times[3] = num(period * 1e-12);
+    return `DC ${num(dc)} PULSE(${num(off+amp*initial)} ${num(off-amp*initial)} ${times.join(' ')})`;
+  }
   const wave = e.wave || 'sine';
   if (wave === 'sine') {
     return `SIN(${num(off)} ${num(amp)} ${num(freq)} 0 0 ${num(phase)})`;

@@ -1,16 +1,22 @@
+import {dmmHasCourseInput} from './real-case-circuit.js';
+
+import {GENERATOR_RESISTANCE,generatorRmsFactor,generatorSamplesPerPeriod,generatorShape,generatorSource} from './generator-panel.js';
+
 const clip=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
-const wave=(kind,p)=>{
-  const q=((p%1)+1)%1;
-  if(kind==='square')return q<.5?1:-1;
-  if(kind==='pulse')return q<.2?1:-1;
-  if(kind==='ramp')return 2*q-1;
-  return Math.sin(2*Math.PI*p);
-};
 const peak=values=>values?Math.max(...values)-Math.min(...values):null;
 export const rcValues={r1:[16000,18000,22000],r2:[16000,18000,22000],c1:[10e-9,12e-9,15e-9],c2:[10e-9,12e-9,15e-9]};
 
+function linearSegments({initial,delay,rise,hold,fall}) {
+  return [[0,delay,initial,initial],[delay,delay+rise,initial,-initial],
+    [delay+rise,delay+rise+hold,-initial,-initial],
+    [delay+rise+hold,delay+rise+hold+fall,-initial,initial]].filter(([a,b])=>b>a);
+}
+
 export function measureCourse(course,s,age=0) {
-  if(course.id==='02')return BenchSim.measure(s);
+  const source=generatorSource(s);
+  if(course.id==='02'){
+    return BenchSim.measure(dmmHasCourseInput(s)?s:{...s,leads:{...s.leads,dmmRed:null,dmmBlack:null}},source,GENERATOR_RESISTANCE,generatorSamplesPerPeriod([source],160));
+  }
   const l=s.leads;
   const blank={dmm:null,meter:null,scope:{ch1:null,ch2:null,time:[],vpp1:null,vpp2:null},fault:null,powered:false,negativePowered:false,notes:[]};
   const posConnected=l.psuPlus==='vcc'&&l.psuMinus==='gnd';
@@ -29,23 +35,22 @@ export function measureCourse(course,s,age=0) {
 
   const dc={gnd:0};
   const ac={};
-  let frequency=s.frequency;
+  let frequency=source.freq;
   const v=s.voltage, neg=s.negativeVoltage;
-  const input=t=>s.vpp*.5*wave(s.waveform,t*s.frequency);
+  const input=t=>source.offset+source.amp*generatorShape(source,t*source.freq);
   if(positive)dc.vcc=v;
   if(negative)dc.vee=-neg;
   const onBoth=positive&&negative&&v>=3&&neg>=3;
 
   if(course.id==='01'){
     if(drives&&l.genTip==='in'){
-      dc.in=s.waveform==='pulse'?-s.vpp*.3:0;
+      dc.in=source.dc;
       ac.in=input;
       if(l.meterTip==='in'&&l.meterGnd==='gnd'){
-        const rmsFactor={sine:1/Math.SQRT2,ramp:1/Math.sqrt(3),square:1,pulse:.8};
-        result.meter=s.vpp*.5*rmsFactor[s.waveform];
+        result.meter=source.amp*generatorRmsFactor(source);
       }
     }
-    if(s.dmmMode==='DIODE'&&l.dmmBlack&&l.dmmRed){
+    if(dmmHasCourseInput(s)&&s.dmmMode==='DIODE'&&l.dmmBlack&&l.dmmRed){
       const pair=l.dmmRed+'/'+l.dmmBlack;
       result.dmm={ 'A/B':.648,'2/1':.677,'2/3':.663 }[pair]??(l.dmmRed===l.dmmBlack?0:'OL');
     }
@@ -60,6 +65,8 @@ export function measureCourse(course,s,age=0) {
       const from1=drives&&l.genTip==='in1',from2=drives&&l.genTip==='in2';
       const a=t=>from1?input(t):from2?(s.inputMode==='diff'?-input(t):s.inputMode==='common'?input(t):0):0;
       const b=t=>from2?input(t):from1?(s.inputMode==='diff'?-input(t):s.inputMode==='common'?input(t):0):0;
+      dc.in1=dc.B1=from1?source.dc:from2?(s.inputMode==='diff'?-source.dc:s.inputMode==='common'?source.dc:0):0;
+      dc.in2=dc.B2=from2?source.dc:from1?(s.inputMode==='diff'?-source.dc:s.inputMode==='common'?source.dc:0):0;
       ac.in1=ac.B1=a;ac.in2=ac.B2=b;
       const commonGain=-4700/(2*(s.tail==='current'?240000:12000));
       const swing=(t,side)=>{
@@ -73,22 +80,29 @@ export function measureCourse(course,s,age=0) {
   if(course.id==='08'){
     const from1=drives&&l.genTip==='in1',from2=drives&&l.genTip==='in2';
     const reference=['SUM','DIFF'].includes(s.card)?s.reference:0;
-    const offsets=s.waveform==='pulse'?-s.vpp*.3:0;
-    dc.in1=from1?offsets:0;dc.in2=from2?offsets:reference;
+    dc.in1=from1?source.dc:0;dc.in2=from2?source.dc:reference;
     ac.in1=from1?input:()=>0;ac.in2=from2?input:()=>reference;
     dc.tp1=dc.in1;dc.tp2=dc.in2;ac.tp1=ac.in1;ac.tp2=ac.in2;
     if(onBoth){
       const limit=x=>clip(x,-neg+1.5,v-1.5);
       const gain={INV:[-2,0],NONINV:[3,0],SUM:[-1,-1],DIFF:[-1,1]};
       if(s.card==='INT'){
-        const omega=2*Math.PI*s.frequency,timeConstant=1e-3;
+        const omega=2*Math.PI*source.freq,timeConstant=1e-3;
+        const segments=source.timing?linearSegments(source.timing):null;
+        const shapeMean=source.amp?(source.dc-source.offset)/source.amp:0;
+        const centeredIntegral=segments?.reduce((sum,[a,b,y0,y1])=>{
+          const width=b-a;
+          return sum+(y0-shapeMean)*width*(1-a-width/2)+(y1-y0)*width*((1-a)/2-width/3);
+        },0);
         const linear=t=>{
           if(!from1)return 0;
-          const phase=(t*s.frequency)%1;
-          if(s.waveform==='square')return s.vpp*.5/(s.frequency*timeConstant)*(.25-Math.min(phase,1-phase));
-          if(s.waveform==='ramp')return -s.vpp*.5/(s.frequency*timeConstant)*(phase*phase-phase+1/6);
-          if(s.waveform==='pulse')return -s.vpp*.5/(s.frequency*timeConstant)*(Math.min(phase,.2)*2-phase*.4-.16);
-          return s.vpp*.5/(omega*timeConstant)*Math.cos(omega*t);
+          if(!segments)return source.amp/(omega*timeConstant)*Math.cos(omega*t);
+          const phase=(t*source.freq)%1;
+          const integral=segments.reduce((sum,[a,b,y0,y1])=>{
+            const elapsed=clip(phase-a,0,b-a);
+            return sum+(y0-shapeMean)*elapsed+(y1-y0)*elapsed**2/(2*(b-a));
+          },0);
+          return source.amp/(source.freq*timeConstant)*(centeredIntegral-integral);
         };
         dc.out=0;ac.out=t=>limit(linear(t));
       }else{
@@ -124,32 +138,33 @@ export function measureCourse(course,s,age=0) {
           return [1/Math.hypot(b,term),-Math.atan2(term,b)];
         }
         ac.netin=input;
+        dc.netin=source.dc;
         const harmonics=[];
+        const segments=source.timing?linearSegments(source.timing):null;
         for(let n=1;n<=23;n++){
           let sin=0,cos=0;
-          if(s.waveform==='sine'){if(n===1)sin=1;}
-          else if(s.waveform==='square'){if(n%2)sin=4/(Math.PI*n);}
-          else if(s.waveform==='ramp')sin=-2/(Math.PI*n);
-          else {
-            sin=2*(1-Math.cos(.4*Math.PI*n))/(Math.PI*n);
-            cos=2*Math.sin(.4*Math.PI*n)/(Math.PI*n);
+          if(!segments){if(n===1)sin=1;}
+          else for(const [a,b,y0,y1] of segments){
+            const angle=2*Math.PI*n,slope=(y1-y0)/(b-a);
+            sin+=2*slope*(Math.sin(angle*b)-Math.sin(angle*a))/angle**2;
+            cos+=2*slope*(Math.cos(angle*b)-Math.cos(angle*a))/angle**2;
           }
           if(sin||cos)harmonics.push([n,sin,cos,...response(n)]);
         }
-        ac.netout=ac.fb=ac.return=t=>s.vpp*.5*harmonics.reduce((sum,[n,sin,cos,ratio,phase])=>{
+        ac.netout=ac.fb=ac.return=t=>source.amp*harmonics.reduce((sum,[n,sin,cos,ratio,phase])=>{
           const x=w*n*t+phase;
           return sum+ratio*(sin*Math.sin(x)+cos*Math.cos(x));
         },0);
       }
     }
   }
-  if(result.dmm===null&&l.dmmRed&&l.dmmBlack&&s.dmmMode!=='DIODE'){
+  if(result.dmm===null&&dmmHasCourseInput(s)&&l.dmmRed&&l.dmmBlack&&s.dmmMode!=='DIODE'){
     const read=n=>dc[n]??(ac[n]?0:null);
     const a=read(l.dmmRed),b=read(l.dmmBlack);
     if(a!==null&&b!==null)result.dmm=a-b;
   }
   // Eight acquired periods allow the short timebase to show detail and the longer timebase to repeat a triggered sweep.
-  const count=960;
+  const count=8*generatorSamplesPerPeriod([source],120);
   const time=Array.from({length:count+1},(_,i)=>8*i/(count*frequency));
   function channel(k){
     const tip=l[k+'Tip'], ground=l[k+'Gnd'];

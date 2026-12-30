@@ -1,7 +1,7 @@
-import {courses} from './courses.js?v=ui-27';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-27';
+import {courses} from './courses.js?v=ui-28';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-28';
 
-import { icon } from './ui/icons.js?v=ui-27';
+import { icon } from './ui/icons.js?v=ui-28';
 
 for(const slot of document.querySelectorAll('[data-icon]')){
   slot.setAttribute('aria-hidden','true');
@@ -22,12 +22,6 @@ const controlsGuide=createControlsGuide({onRestart:()=>{
 }});
 document.getElementById('cover-help').addEventListener('click',()=>controlsGuide.open());
 navigation.querySelector('#controls-help').addEventListener('click',()=>controlsGuide.open());
-window.addEventListener('keydown',event=>{
-  if(event.key!=='?'||event.repeat||event.defaultPrevented||navigation.hidden||pending||
-      event.target.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;
-  event.preventDefault();
-  controlsGuide.open();
-});
 const names=new Map();
 const guidance=document.getElementById('guide-choice');
 const guideDescription=document.getElementById('guide-description');
@@ -133,7 +127,7 @@ async function open(definition,options={mode,guided,tutorial:tutorialOption()}){
   setLoading('正在准备实验 '+course.id+'…');
   try{
     if(intro)tutorial.hide();
-    runtime=await import('./runtime.js?v=ui-27');
+    runtime=await import('./runtime.js?v=ui-28');
     await runtime.enter(course,()=>void open(names.get('01'),{mode:'case',guided:true,tutorial:'0'}));
     const url=new URL(location.href);
     url.searchParams.set('lab',course.id);
