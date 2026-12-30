@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLab00Guide,lab00Connections,nearLab00Instrument} from './guide-lab00.js';
+import {createLab00Guide,lab00Connections,nearLab00Instrument,restoreLab00View} from './guide-lab00.js';
 import {defaults} from './shortcuts.js';
 import {createGuideAssist} from './guide-assist.js';
 
@@ -57,16 +57,62 @@ test('camera cues follow unfinished actions, including out-of-order input and re
   assert.deepEqual(next().coach.keys,[keys.overview]);
 });
 
-test('overview requires a usable wiring view before pointing at the probe, then the socket',()=>{
+test('the schematic step follows overview and responds to the current shortcut binding',()=>{
+  const keys={...defaults},lesson=createLab00Guide(keys),terminal=id=>id;
+  const lab00=restoreLab00View({move:true,up:true,down:true,camera:true,hints:true,genFocus:true,scopeFocus:true});
+  const data={state:{lab00,leads:lab00Connections(terminal)},terminal,captures:{},wiringReady:()=>false};
+  const next=()=>lesson.getStep(data);
+  assert.equal(next().id,'intro:focus');
+  lab00.overview=true;
+  const step=next();
+  assert.equal(step.id,'intro:schematic');
+  assert.equal(step.phase,2);
+  assert.deepEqual(step.coach,{button:'nav-schematic',label:'打开电路图',keys:['F']});
+  assert.deepEqual(step.automation,{type:'lab00Schematic'});
+  assert.match(step.text,/查缺补漏/);
+  assert.equal(lesson.timeline[step.index+1][0],'wire:genTip');
+  keys.schematic='G';
+  lesson.refreshShortcuts();
+  assert.deepEqual(next().coach.keys,['G']);
+  assert.match(next().title,/按 G/);
+  assert.equal(lab00.schematicVisited,false);
+  lab00.schematicVisited=true;
+  assert.equal(restoreLab00View(lab00).schematicVisited,true);
+  assert.equal(next().id,'intro:wiringView');
+});
+
+test('step assist and demo open the schematic briefly, then close it and advance',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const mode of ['auto','stepDemo']){
+    const calls=[];
+    const schematic={id:'intro:schematic',automation:{type:'lab00Schematic'}};
+    let step=schematic;
+    const helper=createGuideAssist({lesson:{id:'00'},getStep:()=>step,isBrowsing:()=>false,exitBrowse(){},refresh(){},
+      assist:{snapshot:()=>({}),restore(){},busy:false,
+        openSchematic(){calls.push('open');step={id:'intro:wiringView'};return true;},
+        closeSchematic(){calls.push('close');}}});
+    if(mode==='stepDemo')helper.start();
+    const run=helper[mode]();
+    assert.deepEqual(calls,['open']);
+    t.mock.timers.tick(1300);
+    await run;
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,['open','close']);
+    assert.equal(helper.busy,false);
+    helper.dispose();
+  }
+});
+
+test('after viewing the schematic, a usable wiring view points at the probe and then the socket',()=>{
   const lesson=createLab00Guide(),terminal=id=>id;
-  const lab00={move:true,up:true,down:true,camera:true,hints:true,genFocus:true,scopeFocus:true,overview:true};
+  const lab00={move:true,up:true,down:true,camera:true,hints:true,genFocus:true,scopeFocus:true,overview:true,schematicVisited:true};
   const state={lab00,leads:lab00Connections(terminal)};
   let ready=false;
   const data={state,terminal,captures:{},portLabel:()=> '上接线孔',leadName:()=> '信号源探头',wiringReady:()=>ready};
   const next=()=>lesson.getStep(data);
   const view=next();
   assert.equal(view.id,'intro:wiringView');
-  assert.equal(view.index,2);
+  assert.equal(lesson.timeline[view.index][0],'wire:genTip');
   assert.equal(view.anchor.station,'board');
   assert.equal(view.coach.gesture,'wiring');
   assert.equal(view.automation.type,'lab00WiringView');

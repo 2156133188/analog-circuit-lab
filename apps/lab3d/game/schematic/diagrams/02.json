@@ -65,7 +65,7 @@
           ["text",{"x":"222","y":"257","text-anchor":"middle"},"C₁ 10 μF",[]],
           ["text",{"x":"243","y":"209","text-anchor":"middle"},"+",[]],
           ["text",{"x":"387","y":"210","text-anchor":"middle"},"B",[]],
-          ["text",{"x":"420","y":"169","text-anchor":"end"},"C",[]],
+          ["text",{"x":"426","y":"153","text-anchor":"end"},"C",[]],
           ["text",{"x":"452","y":"269","text-anchor":"start"},"E",[]],
           ["text",{"x":"453","y":"225","text-anchor":"start"},"V₁",[]],
           ["text",{"x":"452","y":"99","text-anchor":"start"},"RC₁ 2.4 kΩ",[]],
@@ -75,14 +75,14 @@
           ["text",{"x":"419","y":"325","text-anchor":"end"},"100 Ω",[]],
           ["text",{"x":"419","y":"380","text-anchor":"end"},"RE₁",[]],
           ["text",{"x":"419","y":"402","text-anchor":"end"},"1 kΩ",[]],
-          ["text",{"x":"554","y":"366","text-anchor":"start"},"CE₁ 100 μF",[]],
+          ["text",{"x":"550","y":"360","text-anchor":"start"},"CE₁ 100 μF",[]],
           ["text",{"x":"518","y":"360","text-anchor":"middle"},"+",[]],
           ["text",{"x":"614","y":"309","text-anchor":"end","data-stage":"measure:6 measure:7 measure:8 measure:9"},"RL",[]],
           ["text",{"x":"614","y":"332","text-anchor":"end","data-stage":"measure:6 measure:7 measure:8 measure:9"},"2.4 kΩ",[]],
           ["text",{"x":"650","y":"169","text-anchor":"middle"},"+",[]],
           ["text",{"x":"651","y":"321","text-anchor":"start"},"uₒ",[]],
           ["text",{"x":"650","y":"420","text-anchor":"middle"},"−",[]],
-          ["text",{"x":312,"y":76,"font-size":15,"data-stage":"measure:8 measure:9"},"Rc₂ 2.4 kΩ",[]]
+          ["text",{"x":380,"y":104,"text-anchor":"end","font-size":15,"data-stage":"measure:8 measure:9"},"Rc₂ 2.4 kΩ",[]]
         ]]
       ],
       "routes": {
@@ -135,7 +135,7 @@
           ["text",{"x":"269","y":"170","text-anchor":"end"},"Uᵢ",[]],
           ["text",{"x":"350","y":"170","text-anchor":"start"},"Rᵢ",[]],
           ["text",{"x":"502","y":"130","text-anchor":"start"},"Rₒ",[]],
-          ["text",{"x":"513","y":"188","text-anchor":"middle"},"U′ₒ",[]],
+          ["text",{"x":"517","y":"189","text-anchor":"middle"},"U′ₒ",[]],
           ["text",{"x":"599","y":"132","text-anchor":"start"},"K",[]],
           ["text",{"x":"601","y":"190","text-anchor":"start"},"RL",[]],
           ["text",{"x":"651","y":"163","text-anchor":"start"},"Uₒ (UₒL)",[]]

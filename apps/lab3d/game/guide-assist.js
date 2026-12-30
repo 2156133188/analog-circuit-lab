@@ -137,7 +137,13 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     if(aborted(token))throw ABORT;
   }
   function hideCursor(){cur()?.hide?.();}
-  function cancelRun(){runToken++;hideCursor();}
+  let schematicOpen=false;
+  function closeSchematic(){
+    if(!schematicOpen)return;
+    schematicOpen=false;
+    assist.closeSchematic();
+  }
+  function cancelRun(){runToken++;hideCursor();closeSchematic();}
   function stationOf(step){
     if(step.action==='submit')return 'record';
     const s=step.anchor?.station;
@@ -273,7 +279,7 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
     const stepNow=()=>{refresh();return getStep();};
     const live=()=>{const s=stepNow();return s&&s.id===startId?s:null;};
     const moved=()=>{const s=stepNow();return !!s&&s.id!==startId;};
-    if(reaim&&step.automation?.type!=='lab00View')await aim(step,p,token);
+    if(reaim&&!['lab00View','lab00Schematic'].includes(step.automation?.type))await aim(step,p,token);
     if(aborted(token))throw ABORT;
     const s=live();
     if(!s)return 'moved';
@@ -293,6 +299,13 @@ export function createGuideAssist({lesson,assist,report,onNotice,cursor,point,re
       focus('home');
       await settleView(p,token);
       return apply(s)&&moved()?'moved':'blocked';
+    }
+    if(s.automation?.type==='lab00Schematic'){
+      if(!assist.openSchematic())return 'blocked';
+      schematicOpen=true;
+      try{await nap(p.taskWait,token);}
+      finally{if(!aborted(token))closeSchematic();}
+      return moved()?'moved':'blocked';
     }
     if(s.automation?.type==='lab00Waveform'){
       assist.openWaveform(sandbox?.values);

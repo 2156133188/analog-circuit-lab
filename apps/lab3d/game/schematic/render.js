@@ -18,36 +18,48 @@ function artwork(data,stage){
   for(const child of children){const rendered=artwork(child,stage);if(rendered)node.append(rendered);}
   return node;
 }
-export function connectionDisplay(edge,mode,matched){
-  if(matched)return 'matched';
+export function connectionDisplay(edge,mode,entry){
+  if(edge.fixture||entry?.reason==='fixture')return 'fixture';
+  if(entry)return 'matched';
   return mode==='missing'||edge.kind==='switch'||edge.local?'hidden':'reference';
 }
 export function renderSheet(stage,figure,portLabel){
   const [x,y,width,height]=figure.viewBox;
   const fallback=stage.connections.filter(edge=>!figure.routes[edge.id]);
-  const rowHeight=28, rows=Math.ceil(fallback.length/2);
-  const paperWidth=Math.max(width,620), paperHeight=height+(rows?rows*rowHeight+28:0);
+  const label=key=>instruments[key]??key.replace(/^KIT[.]/,'');
+  const fontSize=16, rowHeight=26, headerHeight=34, margin=24, wireWidth=72;
+  // Reserve one em per character, including full-width instrument labels.
+  const labelWidth=Math.max(0,...fallback.flatMap(edge=>[edge.from??edge.lead,edge.to])
+    .map(key=>[...label(key)].length*fontSize));
+  const paperWidth=Math.max(width,620,2*(margin+labelWidth+10)+wireWidth);
+  const paperHeight=height+(fallback.length?headerHeight+fallback.length*rowHeight+10:0);
   const root=svg('svg',{viewBox:[0,0,paperWidth,paperHeight].join(' '),role:'img','aria-label':stage.title});
   root.append(svg('title',{},stage.title),svg('desc',{},'教材电路和实验箱接点。未在主图定位的表笔与跳线单独绘在下方。'));
   const base=svg('g',{'data-layer':'components',transform:'translate('+((paperWidth-width)/2-x)+' '+(-y)+')'});
   const wires=svg('g',{'data-layer':'connections',transform:base.getAttribute('transform')});
-  const terminals=svg('g',{'data-layer':'terminals'});
+  const extras=svg('g',{'data-layer':'fallback','font-family':'Segoe UI, Microsoft YaHei, sans-serif','font-size':fontSize});
   const items=new Map(), states=new Map();
   for(const item of figure.art){const node=artwork(item,stage);if(node)base.append(node);}
-  root.append(base,wires,terminals);
+  root.append(base,wires,extras);
+  if(fallback.length)extras.append(
+    svg('path',{d:'M'+margin+' '+(height+2)+'H'+(paperWidth-margin),stroke:'#CBD5E1'}),
+    svg('text',{x:paperWidth/2,y:height+24,'text-anchor':'middle','font-weight':600},'其他接线'));
   for(const [i,edge] of fallback.entries()){
-    const columnWidth=paperWidth/2, left=12+(i%2)*columnWidth, cy=height+24+Math.floor(i/2)*rowHeight;
-    const start=left+columnWidth*.46,end=left+columnWidth*.55;
-    const from=edge.from??edge.lead, label=key=>instruments[key]??key.replace(/^KIT[.]/,'');
+    const cy=height+headerHeight+(i+.5)*rowHeight;
+    const start=(paperWidth-wireWidth)/2,end=start+wireWidth;
+    const row=svg('g');
+    const path=svg('path',{d:'M'+(start+3)+' '+cy+'H'+(end-3),'data-connection':edge.id});
+    row.append(path);
+    const from=edge.from??edge.lead;
     for(const [key,cx,align] of [[from,start,'end'],[edge.to,end,'start']]){
-      const suffix=align==='end'?-8:8;
+      const suffix=align==='end'?-10:10;
       const node=svg('g',{class:'schematic-terminal',tabindex:0,'aria-label':portLabel(key)??label(key)});
       node.append(svg('title',{},portLabel(key)??label(key)),svg('circle',{cx,cy,r:3,fill:'#FFFFFF',stroke:'currentColor'}),
-        svg('text',{x:cx+suffix,y:cy+5,'text-anchor':align,'font-size':14},label(key)));
-      terminals.append(node);
+        svg('text',{x:cx+suffix,y:cy+5,'text-anchor':align},label(key)));
+      row.append(node);
     }
-    const path=svg('path',{d:'M'+(start+4)+' '+cy+'H'+(end-4),'data-connection':edge.id});
-    root.insertBefore(path,terminals);items.set(edge.id,path);
+    extras.append(row);
+    items.set(edge.id,path);
   }
   for(const edge of stage.connections){
     const d=figure.routes[edge.id];
@@ -61,7 +73,7 @@ export function renderSheet(stage,figure,portLabel){
     root.dataset.mode=mode;
     root.toggleAttribute('data-reset-closed',evidence.has('switch.reset'));
     for(const edge of stage.connections){
-      const display=connectionDisplay(edge,mode,evidence.has(edge.id));
+      const display=connectionDisplay(edge,mode,evidence.get(edge.id));
       if(states.get(edge.id)===display)continue;
       states.set(edge.id,display);
       const node=items.get(edge.id);

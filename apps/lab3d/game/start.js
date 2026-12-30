@@ -1,8 +1,8 @@
 import {courses} from './courses.js?v=ui-29';
-import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-34';
+import {createControlsGuide,createLabTutorial} from './controls-guide.js?v=ui-35';
 
-import { icon } from './ui/icons.js?v=ui-34';
-import {createNavigation,createTransitionView,foregroundClock,paintOpportunity} from './transition.js?v=ui-34';
+import { icon } from './ui/icons.js?v=ui-35';
+import {createNavigation,createTransitionView,foregroundClock,paintOpportunity} from './transition.js?v=ui-35';
 
 for(const slot of document.querySelectorAll('[data-icon]')){
   slot.setAttribute('aria-hidden','true');
@@ -210,7 +210,7 @@ async function navigate(to,historyMode,{dismiss=false}={}){
         timer=setInterval(updateStatus,200);
       }
       // Start importing while the old screen is still fading underneath the overlay.
-      const loadingRuntime=isBench?import('./runtime.js?v=ui-34').catch(error=>{reload=true;throw error;}):null;
+      const loadingRuntime=isBench?import('./runtime.js?v=ui-35').catch(error=>{reload=true;throw error;}):null;
       void loadingRuntime?.catch(()=>{});
       await view.cover(signal,isBench?110:100);
       signal.throwIfAborted();

@@ -73,7 +73,7 @@ export const getStages=course=>figures[course]??[];
 
 export async function loadSheet(course,signal){
   if(!figures[course])throw new Error('没有此实验的图纸');
-  const response=await fetch('game/schematic/diagrams/'+course+'.json?v=ui-34',{signal});
+  const response=await fetch('game/schematic/diagrams/'+course+'.json?v=ui-35',{signal});
   if(!response.ok)throw new Error('图纸请求失败（'+response.status+'）');
   return response.json();
 }

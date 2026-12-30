@@ -1366,7 +1366,7 @@ export async function enter(nextCourse,onIntroComplete,{transitionId,signal,onCo
     bias:50000,load:2400,loop:true,feedback:.5,K1:false,K2:false,patches:{}
   });
   if(nextCourse.id==='01')nextState.vpp=2.263;
-  if(intro)Object.assign(nextState,{waveform:'sine',frequency:1000,vpp:1,genOn:false,ch2On:false,scale1:.2,dmmMode:'V',lab00:{up:false,down:false,hints:false,compareVisited:false}});
+  if(intro)Object.assign(nextState,{waveform:'sine',frequency:1000,vpp:1,genOn:false,ch2On:false,scale1:.2,dmmMode:'V',lab00:restoreLab00View({hints:false})});
   if(nextCourse.id==='09')nextState.vpp=1;
   if(nextCourse.dual)Object.assign(nextState.leads,{negMinus:null,negCommon:null});
   if(nextCourse.meter)Object.assign(nextState.leads,{meterTip:null,meterGnd:null});
@@ -1466,7 +1466,11 @@ export async function enter(nextCourse,onIntroComplete,{transitionId,signal,onCo
       guide.setActive(true);
     }
     schematic=createSchematicPanel({course,hardware,nav:schematicNav,read:()=>({state,step:guide?.step}),
-      onLayout:()=>guide?.schematicLayoutChanged()});
+      onLayout:()=>guide?.schematicLayoutChanged(),onOpen:()=>{
+        if(course.id!=='00'||state.lab00.schematicVisited)return;
+        state.lab00.schematicVisited=true;
+        guide?.refresh();
+      }});
     schematic.setKey(shortcuts.schematic);
     lessonDisposers.push(schematic.dispose);
     error.replaceChildren();
@@ -1591,6 +1595,8 @@ function prepareGuide(handout,onIntroComplete){
     get settled(){return !travel&&!dampActive&&Math.abs(camera.fov-goalFov)<.02;},
     leadPort:id=>state.leads?.[id]??null,
     wiring:points=>focusWiring(points),
+    openSchematic:()=>{schematic?.open();return schematic?.visible;},
+    closeSchematic:()=>schematic?.close(false),
     openWaveform:values=>waveformCard?.open(values),
     captureWaveform:()=>waveformCard?.capture(1,'main'),
     practice:key=>devices.practice(key),

@@ -69,16 +69,16 @@
           ["text",{"x":"168","y":"221","text-anchor":"middle"},"RB₁ 10 kΩ",[]],
           ["text",{"x":"168","y":"411","text-anchor":"middle"},"RB₂ 10 kΩ",[]],
           ["text",{"x":"359","y":"285","text-anchor":"middle"},"RP 100 Ω",[]],
-          ["text",{"x":"325","y":"442","text-anchor":"end"},"RE 10 kΩ",[]],
+          ["text",{"x":"314","y":"437","text-anchor":"end"},"RE 10 kΩ",[]],
           ["text",{"x":"306","y":"466","text-anchor":"end"},"IE",[]],
           ["text",{"x":"435","y":"487","text-anchor":"start"},"RE₃ 5.1 kΩ",[]],
           ["text",{"x":"609","y":"229","text-anchor":"start"},"R₁ 68 kΩ",[]],
           ["text",{"x":"609","y":"511","text-anchor":"start"},"R₂ 36 kΩ",[]],
           ["text",{"x":"56","y":"222","text-anchor":"middle"},"A",[]],
           ["text",{"x":"56","y":"264","text-anchor":"middle"},"+",[]],
-          ["text",{"x":"56","y":"370","text-anchor":"middle"},"−",[]],
+          ["text",{"x":"85","y":"370","text-anchor":"middle"},"−",[]],
           ["text",{"x":"56","y":"408","text-anchor":"middle"},"B",[]],
-          ["text",{"x":"56","y":"322","text-anchor":"middle"},"uᵢ",[]],
+          ["text",{"x":"88","y":"332","text-anchor":"middle"},"uᵢ",[]],
           ["text",{"x":"285","y":"241","text-anchor":"start"},"V₁",[]],
           ["text",{"x":"431","y":"241","text-anchor":"end"},"V₂",[]],
           ["text",{"x":"402","y":"453","text-anchor":"end"},"V₃",[]],
@@ -97,7 +97,7 @@
         "patch.SUP.-12--KIT.VEE": "M631 540H682",
         "patch.KIT.A--KIT.B": "M56 238H27V381H56",
         "patch.KIT.A--KIT.GND": "M56 238H26V314H48",
-        "patch.KIT.B--KIT.GND": "M56 381H26V314H48"
+        "patch.KIT.B--KIT.GND": "M56 381V347H72V314H48"
       }
     }
   }

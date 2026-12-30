@@ -23,8 +23,6 @@
           ["circle",{"cx":"432","cy":"257","r":"3.5","fill":"#FFFFFF"},"",[]],
           ["circle",{"cx":"579","cy":"219","r":"3.5","fill":"#FFFFFF"},"",[]],
           ["circle",{"cx":"579","cy":"271","r":"3.5","fill":"#FFFFFF"},"",[]],
-          ["circle",{"cx":"251","cy":"219","r":"3","fill":"currentColor","stroke":"none"},"",[]],
-          ["circle",{"cx":"229","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
           ["circle",{"cx":"307","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
           ["circle",{"cx":"432","cy":"271","r":"3","fill":"currentColor","stroke":"none"},"",[]],
           ["path",{"d":"M188 231v27"},"",[]],
@@ -53,8 +51,8 @@
       "routes": {
         "lead.genTip": "M147 219H307",
         "lead.genGnd": "M147 271H307",
-        "lead.meterTip": "M251 73V219H307",
-        "lead.meterGnd": "M229 73V271H307",
+        "lead.meterTip": "M251 73V197H280L307 219",
+        "lead.meterGnd": "M229 73V211q-14 8 0 16V251H285L307 271",
         "lead.ch1Tip": "M579 219H547V197H307V219",
         "lead.ch1Gnd": "M579 271H307"
       }

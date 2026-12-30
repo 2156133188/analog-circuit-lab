@@ -3,15 +3,18 @@ import {getStages,loadSheet} from './catalog.js';
 import {followStage} from './stage.js';
 import {createTopology,snapshotTopology} from './topology.js';
 import {matchConnections} from './match.js';
-import {renderSheet} from './render.js';
+import {connectionDisplay,renderSheet} from './render.js';
 
 const controls={left:['arrow-left','停靠左侧'],right:['arrow-right','停靠右侧'],collapse:['chevron-up','收起图纸'],
   close:['x','关闭电路图'],less:['zoom-out','缩小'],fit:['maximize-2','适配纸面'],more:['zoom-in','放大']};
 const button=(key,[shape,label])=>'<button type="button" class="lab-btn lab-btn--toolbar" data-action="'+key+'" aria-label="'+label+'" title="'+label+'">'+icon(shape)+'</button>';
 const buttonGroup=keys=>keys.map(key=>button(key,controls[key])).join('');
+const legend='<div class="schematic-legend" role="group" aria-label="图例"><span>图例</span>'+
+  [['fixed','板内固定'],['fixture','预接'],['matched','已接'],['reference','待接']].map(([state,label])=>
+    '<span><i aria-hidden="true" data-state="'+state+'"></i>'+label+'</span>').join('')+'</div>';
 const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
 
-export function createSchematicPanel({course,hardware,nav,read,onLayout}){
+export function createSchematicPanel({course,hardware,nav,read,onLayout,onOpen}){
   const stages=getStages(course.id);
   const topology=createTopology(course.id,hardware);
   const panel=document.createElement('aside');
@@ -22,7 +25,7 @@ export function createSchematicPanel({course,hardware,nav,read,onLayout}){
     '<div class="schematic-body"><div class="schematic-tools"><select aria-label="电路图阶段"></select>'+
     '<div class="lab-segmented" role="group" aria-label="电路图模式"><button type="button" class="lab-segmented__item" data-mode="full" aria-pressed="true">完整模式</button>'+
     '<button type="button" class="lab-segmented__item" data-mode="missing" aria-pressed="false">查缺补漏</button></div></div>'+
-    '<div class="schematic-paper" tabindex="0" aria-label="图纸，方向键平移，加减键缩放"></div><p class="schematic-note" hidden></p>'+
+    legend+'<div class="schematic-paper" tabindex="0" aria-label="图纸，方向键平移，加减键缩放"></div><p class="schematic-note" hidden></p>'+
     '<footer class="schematic-foot"><output aria-live="polite"></output><kbd class="lab-kbd"></kbd>'+buttonGroup(['less','fit','more'])+'</footer></div>';
   document.body.append(panel);
   const $=selector=>panel.querySelector(selector);
@@ -122,14 +125,22 @@ export function createSchematicPanel({course,hardware,nav,read,onLayout}){
       evidence=matchConnections(stage,snapshot);
     }
     diagram.update(mode,evidence);
-    const count=stage.connections.filter(edge=>edge.kind!=='switch'&&!edge.fixture&&!edge.local);
-    const complete=count.filter(edge=>evidence.has(edge.id)).length;
-    const summary=topology.supported?'已接 '+complete+' / '+count.length:'当前载体仅提供完整参考图';
+    let fixtureCount=0,count=0,complete=0;
+    for(const edge of stage.connections){
+      const display=connectionDisplay(edge,'full',evidence.get(edge.id));
+      if(display==='fixture')fixtureCount++;
+      else if(edge.kind!=='switch'&&!edge.local){
+        count++;
+        if(display==='matched')complete++;
+      }
+    }
+    const summary=topology.supported
+      ?'已接 '+complete+' / '+count+(fixtureCount?' · 预接 '+fixtureCount+' 条':'')
+      :'当前载体仅提供完整参考图';
     if(output.textContent!==summary)output.textContent=summary;
     const settingsNote=course.id==='08'&&!snapshot.settings.chip?'芯片未安装':course.id==='05'?
       (snapshot.settings.tail==='current'?'K · 恒流源':'K · 尾电阻'):'';
-    const fixtureCount=[...evidence.values()].filter(item=>item.reason==='fixture').length;
-    const text=[stage.note,settingsNote,fixtureCount?'预接 '+fixtureCount+' 条':''].filter(Boolean).join(' · ');
+    const text=[stage.note,settingsNote].filter(Boolean).join(' · ');
     if(note.textContent!==text)note.textContent=text;
     note.hidden=!text;
   }
@@ -156,12 +167,14 @@ export function createSchematicPanel({course,hardware,nav,read,onLayout}){
     trigger=null;onLayout?.();
     return true;
   }
-  function toggle(source){
-    if(close())return;
+  function show(source){
+    if(open)return;
     open=true;trigger=source;waveCollapsed=false;nav.setAttribute('aria-expanded','true');
     update();void fetchSheet();
+    onOpen?.();
     if(source&&!panel.hidden)$('[data-action="close"]').focus({preventScroll:true});
   }
+  function toggle(source){if(!close())show(source);}
   const actions={left:()=>{side='left';schedule();},right:()=>{side='right';schedule();},
     collapse:()=>{collapsed=!collapsed;waveCollapsed=false;schedule();},close:()=>close(),less:()=>zoom(1/1.2),more:()=>zoom(1.2),
     fit:()=>{x=y=0;scale=1;paintView();}};
@@ -195,7 +208,7 @@ export function createSchematicPanel({course,hardware,nav,read,onLayout}){
     if(type==='contextmenu')event.preventDefault();
     event.stopPropagation();
   });
-  return {toggle,close,bounds,refresh:schedule,contains:node=>panel.contains(node),
+  return {open:show,toggle,close,bounds,refresh:schedule,contains:node=>panel.contains(node),
     cancelDrag(){if(!drag)return false;const {surface,id}=drag;drag=null;if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);return true;},
     get visible(){return open&&!panel.hidden;},
     setKey:key=>{$('kbd').textContent=key;},
